@@ -1,0 +1,194 @@
+namespace Aero2D.Core.Solvers;
+
+/// <summary>
+/// Шаг по псевдовремени. Вызывается после вычисления невязки <see cref="FvSolver.Residual"/> и локальных шагов
+/// <see cref="FvSolver.TimeStep"/>; обновляет W и Q (через <see cref="FvSolver.ApplyUpdate"/> или напрямую).
+/// Новая схема реализует этот интерфейс и регистрируется в <see cref="TimeIntegrators"/>.
+/// </summary>
+public interface ITimeIntegrator
+{
+    void Step(FvSolver s, bool secondOrder);
+}
+
+public static class TimeIntegrators
+{
+    private static readonly Dictionary<TimeScheme, Func<ITimeIntegrator>> Registry = new()
+    {
+        [TimeScheme.ImplicitGmres] = () => new NewtonKrylovIntegrator(),
+        [TimeScheme.ImplicitLuSgs] = () => new LuSgsIntegrator(),
+        [TimeScheme.ExplicitRungeKutta] = () => new RungeKuttaIntegrator(),
+    };
+
+    public static void Register(TimeScheme kind, Func<ITimeIntegrator> factory) => Registry[kind] = factory;
+
+    public static ITimeIntegrator Create(TimeScheme kind) =>
+        Registry.TryGetValue(kind, out var f) ? f() : throw new NotSupportedException($"Схема {kind} не поддерживается");
+}
+
+/// <summary>Явная 4-стадийная схема Рунге–Кутты (Джеймсон) с локальным шагом.</summary>
+public sealed class RungeKuttaIntegrator : ITimeIntegrator
+{
+    private static readonly double[] Alpha = { 0.25, 1.0 / 3.0, 0.5, 1.0 };
+
+    public void Step(FvSolver s, bool second)
+    {
+        int nv = s.NVar, nc = s.Mesh.CellCount, nf = s.Flow.NFlow;
+        var W = s.W; var Q = s.Q; var res = s.Residual; var dt = s.TimeStep;
+        var w0 = (double[])W.Clone();
+        Span<double> q = stackalloc double[nv];
+        for (int st = 0; st < 4; st++)
+        {
+            if (st > 0) s.ComputeResidual(second);
+            for (int c = 0; c < nc; c++)
+            {
+                double f = Alpha[st] * dt[c] / s.Mesh.CellArea[c];
+                for (int k = 0; k < nv; k++) W[c * nv + k] = w0[c * nv + k] - f * res[c * nv + k];
+                for (int k = nf; k < nv; k++) if (s.Turbulence!.IsPositive(k - nf) && W[c * nv + k] < 0) W[c * nv + k] = 0;
+                s.ConsToPrim(W.AsSpan(c * nv, nv), q);
+                if (!s.Flow.IsAdmissible(q)) { for (int k = 0; k < nv; k++) W[c * nv + k] = w0[c * nv + k]; s.ConsToPrim(W.AsSpan(c * nv, nv), q); }
+                for (int k = 0; k < nv; k++) Q[c * nv + k] = q[k];
+            }
+            if (st < 3) s.UpdateViscosity();
+        }
+    }
+}
+
+/// <summary>Матрично-свободный LU-SGS с несколькими симметричными проходами Гаусса–Зейделя.</summary>
+public sealed class LuSgsIntegrator : ITimeIntegrator
+{
+    public void Step(FvSolver s, bool second)
+    {
+        var mesh = s.Mesh;
+        int nv = s.NVar, nc = mesh.CellCount, nfc = mesh.FaceCount, nfl = s.Flow.NFlow, nt = nv - nfl;
+        var dW = new double[nc * nv];
+        var D = new double[nc];
+        for (int c = 0; c < nc; c++) D[c] = mesh.CellArea[c] / s.TimeStep[c];
+        for (int f = 0; f < nfc; f++)
+        {
+            double l = s.FaceSpectralRadius[f] * mesh.FaceLength[f];
+            D[mesh.Owner[f]] += l;
+            if (mesh.Neighbour[f] >= 0) D[mesh.Neighbour[f]] += l;
+        }
+        Span<double> q0 = stackalloc double[nv], w1 = stackalloc double[nv], q1 = stackalloc double[nv];
+        Span<double> f0 = stackalloc double[nv], f1 = stackalloc double[nv], acc = stackalloc double[nv];
+        var res = s.Residual; var srcJac = s.SourceJacobian;
+
+        int sweeps = Math.Max(1, s.Setup.Controls.ImplicitSweeps);
+        for (int sw = 0; sw < sweeps; sw++)
+        {
+            for (int dir = 0; dir < 2; dir++)
+            {
+                for (int ii = 0; ii < nc; ii++)
+                {
+                    int c = dir == 0 ? ii : nc - 1 - ii;
+                    for (int k = 0; k < nv; k++) acc[k] = -res[c * nv + k];
+                    foreach (int f in mesh.CellFaces[c])
+                    {
+                        int nb = mesh.Owner[f] == c ? mesh.Neighbour[f] : mesh.Owner[f];
+                        if (nb < 0) continue;
+                        // в самом первом прямом проходе верхние соседи ещё нулевые
+                        if (sw == 0 && dir == 0 && nb > c) continue;
+                        OffDiag(s, c, nb, f, dW, q0, w1, q1, f0, f1, acc);
+                    }
+                    for (int k = 0; k < nv; k++)
+                    {
+                        double dd = D[c] + (k >= nfl ? srcJac[c * nt + (k - nfl)] * mesh.CellArea[c] : 0);
+                        dW[c * nv + k] = acc[k] / dd;
+                    }
+                }
+            }
+        }
+        s.ApplyUpdate(dW, s.Setup.Controls.UnderRelaxation);
+    }
+
+    /// <summary>acc -= [0.5 ΔF_nb(ΔW_nb)·n ℓ − λ'ℓ ΔW_nb] (n — наружу из c).</summary>
+    private static void OffDiag(FvSolver s, int c, int nb, int f, double[] dW, Span<double> q0, Span<double> w1, Span<double> q1,
+        Span<double> f0, Span<double> f1, Span<double> acc)
+    {
+        var mesh = s.Mesh;
+        int nv = s.NVar;
+        var n = mesh.FaceNormal[f]; double len = mesh.FaceLength[f];
+        double nx = n.X / len, ny = n.Y / len;
+        if (mesh.Owner[f] != c) { nx = -nx; ny = -ny; }
+        for (int k = 0; k < nv; k++) { q0[k] = s.Q[nb * nv + k]; w1[k] = s.W[nb * nv + k] + dW[nb * nv + k]; }
+        s.ConsToPrim(w1, q1);
+        if (!s.Flow.IsAdmissible(q1)) for (int k = 0; k < nv; k++) q1[k] = q0[k];
+        s.PhysicalFlux(q0, nx, ny, f0); s.PhysicalFlux(q1, nx, ny, f1);
+        double lam = s.FaceSpectralRadius[f];
+        for (int k = 0; k < nv; k++)
+            acc[k] -= (0.5 * (f1[k] - f0[k]) - lam * dW[nb * nv + k]) * len;
+    }
+}
+
+/// <summary>
+/// Неявная схема Ньютона–Крылова: якобиан первого порядка (конечные разности по граням, включая
+/// двухточечный вязкий поток), ILU(0), GMRES с правым предобуславливанием.
+/// </summary>
+public sealed class NewtonKrylovIntegrator : ITimeIntegrator
+{
+    private BlockSparse? _jac;
+    private readonly System.Diagnostics.Stopwatch _sw = new();
+
+    public void Step(FvSolver s, bool second)
+    {
+        var mesh = s.Mesh;
+        int nv = s.NVar, nn = nv * nv, nc = mesh.CellCount, nfl = s.Flow.NFlow, nt = nv - nfl;
+        if (_jac == null || _jac.N != nc || _jac.B != nv)
+        {
+            var nbrs = new int[nc][];
+            for (int c = 0; c < nc; c++)
+                nbrs[c] = mesh.CellFaces[c].Select(f => mesh.Owner[f] == c ? mesh.Neighbour[f] : mesh.Owner[f]).Where(x => x >= 0).Distinct().ToArray();
+            _jac = new BlockSparse(nc, nv, nbrs);
+        }
+        var J = _jac;
+        var W = s.W; var wScale = s.ConservativeScales; var srcJac = s.SourceJacobian;
+        _sw.Restart();
+        J.Clear();
+        for (int c = 0; c < nc; c++) for (int k = 0; k < nv; k++)
+            J.AddDiagScalar(c, k, mesh.CellArea[c] / s.TimeStep[c] + (k >= nfl ? srcJac[c * nt + (k - nfl)] * mesh.CellArea[c] : 0));
+        var dFL = new double[nn]; var dFR = new double[nn];
+        Span<double> wL = stackalloc double[nv], wR = stackalloc double[nv], F0 = stackalloc double[nv], F1 = stackalloc double[nv];
+        Span<double> qL = stackalloc double[nv], qR = stackalloc double[nv];
+        for (int f = 0; f < mesh.FaceCount; f++)
+        {
+            int cL = mesh.Owner[f], cR = mesh.Neighbour[f];
+            double len = mesh.FaceLength[f];
+            for (int k = 0; k < nv; k++) { wL[k] = W[cL * nv + k]; wR[k] = cR >= 0 ? W[cR * nv + k] : 0; }
+            s.FaceFluxFirstOrder(f, wL, wR, F0, qL, qR);
+            for (int m = 0; m < nv; m++)
+            {
+                double h = 1e-7 * Math.Max(Math.Abs(wL[m]), wScale[m]);
+                double save = wL[m]; wL[m] += h;
+                s.FaceFluxFirstOrder(f, wL, wR, F1, qL, qR);
+                wL[m] = save;
+                for (int k = 0; k < nv; k++) dFL[k * nv + m] = (F1[k] - F0[k]) / h;
+                if (cR >= 0)
+                {
+                    h = 1e-7 * Math.Max(Math.Abs(wR[m]), wScale[m]);
+                    save = wR[m]; wR[m] += h;
+                    s.FaceFluxFirstOrder(f, wL, wR, F1, qL, qR);
+                    wR[m] = save;
+                    for (int k = 0; k < nv; k++) dFR[k * nv + m] = (F1[k] - F0[k]) / h;
+                }
+            }
+            J.Add(cL, cL, dFL, len);
+            if (cR >= 0)
+            {
+                J.Add(cL, cR, dFR, len);
+                J.Add(cR, cL, dFL, -len);
+                J.Add(cR, cR, dFR, -len);
+            }
+        }
+        s.Timing[0] += _sw.Elapsed.TotalMilliseconds; _sw.Restart();
+        J.FactorIlu0();
+        s.Timing[1] += _sw.Elapsed.TotalMilliseconds; _sw.Restart();
+        var res = s.Residual;
+        var rhs = new double[nc * nv];
+        for (int i = 0; i < rhs.Length; i++) rhs[i] = -res[i];
+        var dW = new double[nc * nv];
+        var ctl = s.Setup.Controls;
+        s.LastLinearIterations = J.Gmres(rhs, dW, ctl.GmresRestart, ctl.GmresMaxIterations, ctl.GmresTolerance);
+        s.Timing[2] += _sw.Elapsed.TotalMilliseconds; _sw.Restart();
+        s.ApplyUpdate(dW, ctl.UnderRelaxation);
+    }
+}
