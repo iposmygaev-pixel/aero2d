@@ -49,6 +49,10 @@ public static class Labels
         // Общие
         ["FlowSetup.Solver"] = "Тип решателя", ["FlowSetup.Viscous"] = "Модель вязкости",
         ["FlowSetup.ConvergenceCriterion"] = "Критерий сходимости невязок",
+        ["FlowSetup.ForceTolerance"] = "Сходимость по силам (0 — нет)", ["FlowSetup.ForceWindow"] = "Окно для сил, итераций",
+        ["PolarSettings.AlphaStart"] = "Угол потока: от, °", ["PolarSettings.AlphaEnd"] = "Угол потока: до, °",
+        ["PolarSettings.AlphaStep"] = "Шаг, °", ["PolarSettings.IterationsPerPoint"] = "Итераций на точку (макс.)",
+        ["PolarSettings.ForceTolerance"] = "Сходимость по силам",
         // Материал
         ["Material.Name"] = "Название", ["Material.Gamma"] = "Показатель адиабаты γ", ["Material.R"] = "Газовая постоянная R, Дж/(кг·К)",
         ["Material.ViscosityLaw"] = "Закон вязкости", ["Material.Viscosity"] = "Вязкость μ, Па·с",

@@ -123,5 +123,6 @@ public partial class MainWindow
         AsyncButton("Данные в ячейках (CSV)…", () => Export("csv"));
         AsyncButton("История невязок и сил (CSV)…", () => Export("hist"));
         AsyncButton("Распределение по стенке (CSV)…", () => Export("wall"));
+        AsyncButton("Поляра (CSV)…", () => Export("polar"));
     }
 }

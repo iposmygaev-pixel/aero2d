@@ -107,6 +107,8 @@ public partial class MainWindow : Window
         On(MiImportDat, () => ImportDat(0));
         On(MiExportVtk, () => Export("vtk")); On(MiExportCsv, () => Export("csv"));
         On(MiExportHist, () => Export("hist")); On(MiExportWall, () => Export("wall"));
+        On(MiExportPolar, () => Export("polar")); On(MiSaveImage, SaveImage);
+        OnS(MiPolar, () => SelectPage("polar"));
         OnS(MiExit, Close);
         On(MiMesh, BuildMesh);
         OnS(MiMeshCheck, MeshCheck);
@@ -143,6 +145,7 @@ public partial class MainWindow : Window
         else if (ctrl && e.Key == Key.S) { e.Handled = true; await Safe(Save); }
         else if (ctrl && e.Key == Key.O) { e.Handled = true; await Safe(OpenDialog); }
         else if (ctrl && e.Key == Key.N) { e.Handled = true; if (!_busy) NewProject(); }
+        else if (ctrl && e.Key == Key.P) { e.Handled = true; await Safe(SaveImage); }
     }
 
     private async Task Safe(Func<Task> a)
@@ -325,6 +328,16 @@ public partial class MainWindow : Window
 
     private async Task Export(string what)
     {
+        if (what == "polar")
+        {
+            if (_p.Polar.Count == 0) { Log("Поляра ещё не рассчитана."); return; }
+            if (await AskSavePath("Экспорт поляры", _p.Name + "_polar", "csv") is { } pp)
+            {
+                await File.WriteAllTextAsync(pp, PolarSweep.ToCsv(_p.Polar), new UTF8Encoding(true));
+                Log("Записан " + pp);
+            }
+            return;
+        }
         if (_p.Mesh == null) { Log("Нет сетки."); return; }
         if (what != "vtk" && _p.Solver == null) { Log("Нет решения."); return; }
         if (_busy) { Log("Дождитесь окончания расчёта."); return; }
@@ -350,6 +363,24 @@ public partial class MainWindow : Window
                 }
                 break;
         }
+    }
+
+    /// <summary>Сохранить текущий вид (графика или график на активной вкладке) в PNG с удвоенным разрешением.</summary>
+    private async Task SaveImage()
+    {
+        Control view = ViewTabs.SelectedIndex switch { 1 => ResidualPlot, 2 => XyPlot, 3 => ForcePlot, _ => Graphics };
+        string[] names = { "graphics", "residuals", "xy", "forces" };
+        if (await AskSavePath("Сохранить изображение", _p.Name + "_" + names[Math.Clamp(ViewTabs.SelectedIndex, 0, 3)], "png") is not { } path) return;
+        SaveControlPng(view, path);
+        Log("Записан " + path);
+    }
+
+    private static void SaveControlPng(Control view, string path, double scale = 2)
+    {
+        var size = new PixelSize(Math.Max(1, (int)(view.Bounds.Width * scale)), Math.Max(1, (int)(view.Bounds.Height * scale)));
+        using var bmp = new Avalonia.Media.Imaging.RenderTargetBitmap(size, new Vector(96 * scale, 96 * scale));
+        bmp.Render(view);
+        bmp.Save(path);
     }
 
     private async Task About()
@@ -743,6 +774,85 @@ public partial class MainWindow : Window
         if (_currentPage is "run" or "forces") ShowPage(_currentPage);
     }
 
+    private async Task RunPolar()
+    {
+        if (_busy) return;
+        if (_p.Mesh == null) { Log("Сначала постройте сетку."); return; }
+        if (_autoReference) _p.UpdateReference();
+        var ps = _p.PolarSettings;
+        var angles = ps.Angles();
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+        SetBusy(true, "Поляра…");
+        Log(string.Create(Ci, $"Поляра: {angles.Count} точек, α от {ps.AlphaStart} до {ps.AlphaEnd}° с шагом {ps.AlphaStep}°, до {ps.IterationsPerPoint} итераций на точку."));
+        var sw = Stopwatch.StartNew();
+        var lastUi = Stopwatch.StartNew();
+        _p.Polar = new();
+        var live = new List<PolarPoint>();
+        try
+        {
+            await Task.Run(() => PolarSweep.Run(_p, ps,
+                (alpha, it, r) =>
+                {
+                    if (lastUi.ElapsedMilliseconds < 500) return;
+                    lastUi.Restart();
+                    var copy = r.Max();
+                    Dispatcher.UIThread.Post(() => SetStatus(string.Create(Ci, $"Поляра: α = {alpha}°, итерация {it}, невязка {copy:0.00e+00}")));
+                },
+                (pt, solver) => Dispatcher.UIThread.Post(() =>
+                {
+                    Log(string.Create(Ci, $"  α = {pt.Alpha,6:F2}°  Cl = {pt.Cl,9:F5}  Cd = {pt.Cd,9:F6}  Cm = {pt.Cm,9:F5}  итераций {pt.Iterations}") +
+                        (pt.Converged ? $" (сходимость: {pt.StopReason})" : " — не сошлась"));
+                    live.Add(pt);
+                    PlotPolar(live);
+                }), ct), ct);
+        }
+        catch (OperationCanceledException) { Log("Поляра остановлена пользователем."); }
+        catch (Exception ex) { Error(ex); }
+        finally
+        {
+            _cts?.Dispose(); _cts = null;
+            SetBusy(false);
+        }
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        _setupChanged = false;
+        if (_p.Solver != null) { _eqNames = _p.Solver.EquationNames; }
+        Log($"Поляра: рассчитано {_p.Polar.Count} точек за {sw.Elapsed.TotalSeconds:F0} с. Поле решения — для последней точки.");
+        SetStatus("Поляра рассчитана");
+        PlotPolar();
+        if (_currentPage == "polar") ShowPage("polar");
+    }
+
+    private void PlotPolar() => PlotPolar(_p.Polar);
+
+    private void PlotPolar(IReadOnlyList<PolarPoint> points)
+    {
+        if (points.Count == 0) return;
+        XyPlot.Series.Clear();
+        XyPlot.InvertY = false; XyPlot.LogY = false;
+        XyPlot.Title = "Поляра: " + PolarPlotNames[_polarPlot];
+        var sr = new PlotSeries { Name = _p.Name, Color = PlotView.Palette[0], Markers = true };
+        foreach (var pt in points)
+        {
+            double k = Math.Abs(pt.Cd) > 1e-12 ? pt.Cl / pt.Cd : 0;
+            sr.Points.Add(_polarPlot switch
+            {
+                0 => new Point(pt.Alpha, pt.Cl),
+                1 => new Point(pt.Alpha, pt.Cd),
+                2 => new Point(pt.Alpha, pt.Cm),
+                3 => new Point(pt.Cd, pt.Cl),
+                _ => new Point(pt.Alpha, k),
+            });
+        }
+        (XyPlot.XLabel, XyPlot.YLabel) = _polarPlot switch
+        {
+            0 => ("α, °", "Cl"), 1 => ("α, °", "Cd"), 2 => ("α, °", "Cm"), 3 => ("Cd", "Cl"), _ => ("α, °", "Cl/Cd"),
+        };
+        XyPlot.Series.Add(sr);
+        XyPlot.Refresh();
+        ViewTabs.SelectedIndex = 2;
+    }
+
     private void Stop()
     {
         if (_cts != null) { _cts.Cancel(); SetStatus("Остановка…"); }
@@ -866,6 +976,12 @@ public partial class MainWindow : Window
         SelectPage("bc:farfield"); await Shot("8-bc");
         PanelFromSetup(); RunPanel(); SelectPage("panel"); await Shot("9-panel");
         SelectPage("mesh-quality"); await Shot("10-quality");
+        if (Environment.GetEnvironmentVariable("A2D_SHOT_POLAR") == "1")
+        {
+            _p.PolarSettings.AlphaStart = -2; _p.PolarSettings.AlphaEnd = 6; _p.PolarSettings.AlphaStep = 2;
+            SelectPage("polar"); await RunPolar(); SelectPage("polar"); await Shot("11-polar");
+            SaveControlPng(XyPlot, Path.Combine(dir, "12-polar-plot.png"));
+        }
         Close();
     }
 

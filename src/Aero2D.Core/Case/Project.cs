@@ -81,6 +81,9 @@ public sealed class Project
     public FlowSetup Setup { get; set; } = DefaultSetup();
     public PanelSettings Panel { get; set; } = new();
     public int IterationsToRun { get; set; } = 500;
+    public PolarSettings PolarSettings { get; set; } = new();
+    /// <summary>Результат последнего расчёта поляры (сохраняется в проекте).</summary>
+    public List<PolarPoint> Polar { get; set; } = new();
 
     [JsonIgnore] public Mesh2D? Mesh { get; set; }
     [JsonIgnore] public FvSolver? Solver { get; set; }

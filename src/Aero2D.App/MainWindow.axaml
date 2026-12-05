@@ -19,7 +19,9 @@
           <MenuItem Header="Данные в ячейках (CSV)…" x:Name="MiExportCsv"/>
           <MenuItem Header="История невязок и сил (CSV)…" x:Name="MiExportHist"/>
           <MenuItem Header="Распределение по стенке (CSV)…" x:Name="MiExportWall"/>
+          <MenuItem Header="Поляра (CSV)…" x:Name="MiExportPolar"/>
         </MenuItem>
+        <MenuItem Header="Сохранить изображение вида (PNG)…" x:Name="MiSaveImage" InputGesture="Ctrl+P"/>
         <Separator/>
         <MenuItem Header="Выход" x:Name="MiExit"/>
       </MenuItem>
@@ -39,6 +41,7 @@
         <MenuItem Header="Контуры" x:Name="MiContours"/>
         <MenuItem Header="Векторы" x:Name="MiVectors"/>
         <MenuItem Header="Распределение по стенке" x:Name="MiWallPlot"/>
+        <MenuItem Header="Поляра…" x:Name="MiPolar"/>
         <MenuItem Header="Отчёт: силы" x:Name="MiForces"/>
       </MenuItem>
       <MenuItem Header="_Вид">

@@ -151,6 +151,13 @@ public sealed class FlowSetup
     public SolutionControls Controls { get; set; } = new();
     /// <summary>Критерий сходимости по нормированным невязкам.</summary>
     public double ConvergenceCriterion { get; set; } = 1e-6;
+    /// <summary>
+    /// Сходимость по силам (0 — не используется): расчёт останавливается, когда за последние
+    /// <see cref="ForceWindow"/> итераций размах Cl и Cd не превышает этой доли их величины.
+    /// </summary>
+    public double ForceTolerance { get; set; }
+    /// <summary>Окно (число итераций) для проверки сходимости по силам.</summary>
+    public int ForceWindow { get; set; } = 50;
     /// <summary>Зоны, по которым считаются силы (пусто — все стенки).</summary>
     public List<string> ForceZones { get; set; } = new();
 

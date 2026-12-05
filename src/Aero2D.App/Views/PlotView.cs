@@ -151,14 +151,17 @@ public sealed class PlotView : Control
         double lw = Series.Count == 0 ? 0 : Series.Max(s => T(s.Name, 11).Width) + 34;
         if (Series.Count > 0)
         {
-            ctx.FillRectangle(new SolidColorBrush(Color.FromArgb(230, 255, 255, 255)), new Rect(area.Right - lw - 6, ly - 2, lw, Series.Count * 16 + 4));
+            ctx.FillRectangle(Brushes.White, new Rect(area.Right - lw - 6, ly - 2, lw, Series.Count * 16 + 4));
             foreach (var s in Series)
             {
                 var pen = new Pen(new SolidColorBrush(s.Color), 2);
                 double lx = area.Right - lw;
                 if (s.Line) ctx.DrawLine(pen, new Point(lx, ly + 7), new Point(lx + 20, ly + 7));
                 if (s.Markers) ctx.DrawEllipse(null, pen, new Point(lx + 10, ly + 7), 2.5, 2.5);
-                ctx.DrawText(T(s.Name, 11), new Point(lx + 26, ly));
+                // текст легенды — геометрией: DrawText здесь пропадает при отрисовке в RenderTargetBitmap (экспорт PNG)
+                var ft = T(s.Name, 11);
+                var geo = ft.BuildGeometry(new Point(lx + 26, ly));
+                if (geo != null) ctx.DrawGeometry(Brushes.Black, null, geo); else ctx.DrawText(ft, new Point(lx + 26, ly));
                 ly += 16;
             }
         }

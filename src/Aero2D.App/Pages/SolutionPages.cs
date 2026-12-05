@@ -59,9 +59,10 @@ public partial class MainWindow
     {
         var s = _p.Setup;
         TaskTitle.Text = "Мониторы";
-        Note("Невязки нормируются на максимум первых пяти итераций; расчёт останавливается, когда все невязки ниже критерия сходимости.");
+        Note("Невязки нормируются на максимум первых пяти итераций; расчёт останавливается, когда все невязки ниже критерия сходимости " +
+             "или (если задано) когда Cl и Cd перестали меняться: размах за окно итераций меньше заданной доли их величины.");
         var g = NewGrid();
-        g.AddObject(s, "ConvergenceCriterion");
+        g.AddObject(s, "ConvergenceCriterion", "ForceTolerance", "ForceWindow");
         g.Changed += _ => SetupChanged();
         Header("Силы считаются по зонам");
         var walls = s.Boundaries.Where(b => b.Type == BcType.Wall).Select(b => b.Zone).ToList();
@@ -128,5 +129,31 @@ public partial class MainWindow
         pr.Children.Add(calc);
         pr.Children.Add(MakeButton("Взять α, M, Re из постановки", () => { PanelFromSetup(); ShowPage(tag); }));
         if (_p.PanelResult != null) Report(PanelReport(_p.PanelResult));
+    }
+
+    private string[] PolarPlotNames { get; } = { "Cl(α)", "Cd(α)", "Cm(α)", "Поляра Cl(Cd)", "Качество K(α) = Cl/Cd" };
+    private int _polarPlot;
+
+    private void PagePolar(string tag)
+    {
+        TaskTitle.Text = "Поляра (серия по углу потока)";
+        Note("Серия расчётов по углу потока во всех зонах дальнего поля и входа. Каждая точка стартует с решения предыдущей; " +
+             "точка считается сошедшейся по невязкам или по установлению сил.");
+        var g = NewGrid();
+        g.AddObject(_p.PolarSettings, "AlphaStart", "AlphaEnd", "AlphaStep", "IterationsPerPoint", "ForceTolerance");
+        var r = Row();
+        var run = MakeButton("▶ Рассчитать поляру", () => _ = Safe(RunPolar)); run.Classes.Add("accent");
+        r.Children.Add(run);
+        r.Children.Add(MakeButton("■ Стоп", Stop));
+        Note($"Точек: {_p.PolarSettings.Angles().Count}. Угол отсчитывается от оси x; при угле установки тела θ угол атаки = угол потока + θ.");
+        if (_p.Polar.Count > 0)
+        {
+            var g2 = NewGrid();
+            Combo(g2, "График", PolarPlotNames, _polarPlot, i => { _polarPlot = i; PlotPolar(); });
+            var r2 = Row();
+            r2.Children.Add(MakeButton("Показать график", PlotPolar));
+            r2.Children.Add(MakeButton("Экспорт CSV…", () => _ = Safe(() => Export("polar"))));
+            Report(PolarSweep.Report(_p.Polar));
+        }
     }
 }

@@ -68,6 +68,7 @@ public partial class MainWindow
         RegisterPage(PageInit, "init");
         RegisterPage(PageRun, "run");
         RegisterPage(PagePanel, "panel");
+        RegisterPage(PagePolar, "polar");
         // Результаты
         RegisterPage(PageGraphics, "results", "graphics", "show-mesh");
         RegisterPage(PageContours, "contours");
@@ -104,6 +105,7 @@ public partial class MainWindow
             new OutlineNode("Мониторы", "monitors"),
             new OutlineNode("Инициализация", "init"),
             new OutlineNode("Запуск расчёта", "run"),
+            new OutlineNode("Поляра", "polar"),
             new OutlineNode("Панельный метод", "panel"));
         yield return new OutlineNode("Результаты", "results",
             new OutlineNode("Графика", "graphics",

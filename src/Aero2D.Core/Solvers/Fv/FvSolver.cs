@@ -616,6 +616,7 @@ public sealed class FvSolver
     /// <summary>Запуск итераций до сходимости или исчерпания числа итераций.</summary>
     public bool Run(int maxIterations, Func<int, double[], bool>? callback = null, CancellationToken ct = default)
     {
+        StopReason = null;
         for (int i = 0; i < maxIterations; i++)
         {
             if (ct.IsCancellationRequested) return false;
@@ -623,9 +624,31 @@ public sealed class FvSolver
             if (!r.All(double.IsFinite) || W.Any(x => !double.IsFinite(x)))
                 throw new InvalidOperationException("Решение разошлось. Уменьшите CFL (максимальный) или начните с первого порядка.");
             if (callback != null && !callback(Iteration, r)) return false;
-            if (Iteration > 10 && r.All(x => x < Setup.ConvergenceCriterion)) return true;
+            if (Iteration > 10 && r.All(x => x < Setup.ConvergenceCriterion)) { StopReason = "невязки"; return true; }
+            if (ForcesConverged()) { StopReason = "силы"; return true; }
         }
         return false;
+    }
+
+    /// <summary>По какому критерию сошёлся последний <see cref="Run"/>: «невязки» или «силы» (null — не сошёлся).</summary>
+    public string? StopReason { get; private set; }
+
+    /// <summary>Размах Cl и Cd за последние ForceWindow итераций мал относительно их величины.</summary>
+    public bool ForcesConverged()
+    {
+        double tol = Setup.ForceTolerance;
+        int w = Math.Max(10, Setup.ForceWindow);
+        if (tol <= 0 || ForceHistory.Count < w || Iteration < Setup.Controls.FirstOrderIterations + w) return false;
+        double clMin = double.MaxValue, clMax = double.MinValue, cdMin = double.MaxValue, cdMax = double.MinValue;
+        for (int i = ForceHistory.Count - w; i < ForceHistory.Count; i++)
+        {
+            var f = ForceHistory[i];
+            clMin = Math.Min(clMin, f.Cl); clMax = Math.Max(clMax, f.Cl);
+            cdMin = Math.Min(cdMin, f.Cd); cdMax = Math.Max(cdMax, f.Cd);
+        }
+        var last = ForceHistory[^1];
+        return clMax - clMin <= tol * Math.Max(Math.Abs(last.Cl), 0.1)
+            && cdMax - cdMin <= tol * Math.Max(Math.Abs(last.Cd), 0.005);
     }
 
     // ================= силы =================

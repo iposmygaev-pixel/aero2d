@@ -64,6 +64,16 @@ public partial class MainWindow
             a => { Initialize(a.Length > 1 && a[1].StartsWith("pot")); });
         RegisterCommand("it|iterate", "it N | iterate N", "выполнить N итераций",
             a => RunSolver(a.Length > 1 ? int.Parse(a[1], Ci) : _p.IterationsToRun));
+        RegisterCommand("polar", "polar [от до шаг]", "поляра по углу потока", a =>
+        {
+            if (a.Length >= 4)
+            {
+                _p.PolarSettings.AlphaStart = double.Parse(a[1], Ci);
+                _p.PolarSettings.AlphaEnd = double.Parse(a[2], Ci);
+                _p.PolarSettings.AlphaStep = double.Parse(a[3], Ci);
+            }
+            return RunPolar();
+        });
         RegisterCommand("stop", "stop", "остановить расчёт", _ => Stop());
         RegisterCommand("forces", "forces", "отчёт по силам", _ => Log(_p.Solver != null ? ForceReport() : "Нет решения."));
         RegisterCommand("panel", "panel [alpha]", "панельный метод", a =>
