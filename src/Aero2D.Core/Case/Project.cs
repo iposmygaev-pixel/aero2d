@@ -1,0 +1,233 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Aero2D.Core.Geometry;
+using Aero2D.Core.Mesh;
+using Aero2D.Core.Solvers;
+
+namespace Aero2D.Core.Case;
+
+public enum BodySource { Naca, Points, Circle, Ellipse }
+
+public enum MeshKind { OGrid, CGrid, Triangular, Hybrid, Channel }
+
+/// <summary>Описание тела (геометрия задаётся параметрически или точками).</summary>
+public sealed class BodySpec
+{
+    public string Name { get; set; } = "profile";
+    public string Zone { get; set; } = "wall";
+    public BodySource Source { get; set; } = BodySource.Naca;
+    public string NacaCode { get; set; } = "0012";
+    public int PointsPerSide { get; set; } = 150;
+    /// <summary>Координаты для импортированного контура.</summary>
+    public List<Vec2> Points { get; set; } = new();
+    /// <summary>Хорда / диаметр, м.</summary>
+    public double Chord { get; set; } = 1;
+    /// <summary>Отношение осей эллипса (b/a).</summary>
+    public double AspectRatio { get; set; } = 0.5;
+    /// <summary>Установочный угол (поворот вокруг 1/4 хорды, + нос вверх), градусы.</summary>
+    public double AngleDeg { get; set; } = 0;
+    public double OffsetX { get; set; } = 0;
+    public double OffsetY { get; set; } = 0;
+
+    public Polyline Build()
+    {
+        Polyline baseShape = Source switch
+        {
+            BodySource.Naca => Airfoils.Naca(NacaCode, PointsPerSide),
+            BodySource.Points => new Polyline(Points, true, Name),
+            BodySource.Circle => Polyline.Circle(new Vec2(0.5, 0), 0.5, 2 * PointsPerSide, Name),
+            BodySource.Ellipse => Polyline.Ellipse(new Vec2(0.5, 0), 0.5, 0.5 * AspectRatio, 2 * PointsPerSide, Name),
+            _ => throw new NotSupportedException(),
+        };
+        if (baseShape.Points.Count < 3) throw new InvalidOperationException($"Тело «{Name}»: недостаточно точек контура");
+        if (baseShape.SignedArea < 0) baseShape = baseShape.Reversed();
+        // нормировать хорду базовой формы к 1 (для импортированных контуров)
+        var (mn, mx) = baseShape.Bounds();
+        double c0 = Math.Max(mx.X - mn.X, 1e-12);
+        var pivot = new Vec2(mn.X + 0.25 * c0, 0);
+        double k = Chord / c0, ang = -AngleDeg * Math.PI / 180;
+        // передняя кромка базовой формы -> (OffsetX, OffsetY); поворот вокруг 1/4 хорды
+        var le = new Vec2(mn.X, 0);
+        var shift = new Vec2(OffsetX, OffsetY) - (pivot + (le - pivot) * k);
+        var res = new Polyline(baseShape.Points.Select(p => pivot + ((p - pivot) * k).Rotate(ang) + shift), true, Name);
+        return res;
+    }
+}
+
+/// <summary>Канал (внутренняя задача) с необязательным бугорком на нижней стенке.</summary>
+public sealed class ChannelSpec
+{
+    public double Length { get; set; } = 3;
+    public double Height { get; set; } = 1;
+    public int Nx { get; set; } = 150;
+    public int Ny { get; set; } = 50;
+    /// <summary>Коэффициент сгущения к нижней стенке (1 — равномерно).</summary>
+    public double WallGrowth { get; set; } = 1.0;
+    /// <summary>Высота бугорка (доля высоты канала; 0 — без бугорка).</summary>
+    public double BumpHeight { get; set; } = 0.1;
+    public double BumpStart { get; set; } = 1;
+    public double BumpEnd { get; set; } = 2;
+}
+
+/// <summary>Проект: геометрия, сетка, постановка, результаты (аналог case + data).</summary>
+public sealed class Project
+{
+    public string Name { get; set; } = "Новый проект";
+    public List<BodySpec> Bodies { get; set; } = new() { new BodySpec() };
+    public MeshKind MeshKind { get; set; } = MeshKind.CGrid;
+    public StructuredMeshSettings Structured { get; set; } = new();
+    public UnstructuredMeshSettings Unstructured { get; set; } = new();
+    public ChannelSpec Channel { get; set; } = new();
+    public FlowSetup Setup { get; set; } = DefaultSetup();
+    public PanelSettings Panel { get; set; } = new();
+    public int IterationsToRun { get; set; } = 500;
+
+    [JsonIgnore] public Mesh2D? Mesh { get; set; }
+    [JsonIgnore] public FvSolver? Solver { get; set; }
+    [JsonIgnore] public PanelResult? PanelResult { get; set; }
+
+    public static FlowSetup DefaultSetup()
+    {
+        var s = new FlowSetup { Solver = SolverKind.DensityBased, Viscous = ViscousModel.Inviscid };
+        s.Boundaries.Add(new BoundaryCondition { Zone = "farfield", Type = BcType.PressureFarfield, Mach = 0.5, FlowAngleDeg = 2 });
+        s.Boundaries.Add(new BoundaryCondition { Zone = "outlet", Type = BcType.PressureFarfield, Mach = 0.5, FlowAngleDeg = 2 });
+        s.Boundaries.Add(new BoundaryCondition { Zone = "wall", Type = BcType.Wall });
+        s.Controls.Cfl = 5; s.Controls.CflMax = 200; s.Controls.CflRamp = 1.2; s.Controls.FirstOrderIterations = 20;
+        s.Methods.VenkatK = 20;
+        return s;
+    }
+
+    public IEnumerable<Polyline> BuildBodies() => Bodies.Select(b => b.Build());
+
+    public Mesh2D BuildMesh()
+    {
+        switch (MeshKind)
+        {
+            case MeshKind.OGrid:
+            case MeshKind.CGrid:
+            {
+                if (Bodies.Count != 1) throw new InvalidOperationException("Структурированные O/C-сетки строятся для одного тела. Для нескольких тел используйте треугольную или гибридную сетку.");
+                Structured.WallZone = Bodies[0].Zone;
+                var body = Bodies[0].Build();
+                // Расстояния заданы в хордах — пересчёт в метры
+                var st = Clone(Structured);
+                st.FarfieldDistance *= Bodies[0].Chord; st.WakeLength *= Bodies[0].Chord; st.FirstCellHeight *= Bodies[0].Chord;
+                return MeshKind == MeshKind.OGrid ? StructuredGenerator.OGrid(body, st) : StructuredGenerator.CGrid(body, st);
+            }
+            case MeshKind.Triangular:
+            case MeshKind.Hybrid:
+            {
+                var u = Clone(Unstructured);
+                u.PrismLayers = MeshKind == MeshKind.Hybrid;
+                return UnstructuredGenerator.Generate(Bodies.Select(b => new BodyDef { Shape = b.Build(), Zone = b.Zone }).ToList(), u);
+            }
+            case MeshKind.Channel:
+            {
+                var c = Channel;
+                double bh = c.BumpHeight * c.Height, x0 = c.BumpStart, x1 = c.BumpEnd;
+                Func<double, double>? bump = bh > 0 && x1 > x0
+                    ? x => x <= x0 || x >= x1 ? 0 : bh * Math.Sin(Math.PI * (x - x0) / (x1 - x0)) * Math.Sin(Math.PI * (x - x0) / (x1 - x0))
+                    : null;
+                return StructuredGenerator.Rectangle(new Vec2(0, 0), new Vec2(c.Length, c.Height), c.Nx, c.Ny, c.WallGrowth,
+                    "inlet", "outlet", "bottom-wall", "top-wall", bump);
+            }
+        }
+        throw new NotSupportedException();
+    }
+
+    private static T Clone<T>(T o) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(o, CaseIO.Options), CaseIO.Options)!;
+
+    /// <summary>Дополнить ГУ для зон новой сетки (существующие сохраняются).</summary>
+    public void SyncBoundaries()
+    {
+        if (Mesh == null) return;
+        var zones = Mesh.Zones.Select(z => z.Name).ToList();
+        Setup.AutoAssign(zones);
+        var ff = Setup.Boundaries.FirstOrDefault(b => b.Type == BcType.PressureFarfield);
+        foreach (var b in Setup.Boundaries.Where(b => zones.Contains(b.Zone) && b.Type == BcType.PressureFarfield && ff != null && b != ff))
+        { b.Mach = ff.Mach; b.FlowAngleDeg = ff.FlowAngleDeg; b.Pressure = ff.Pressure; b.Temperature = ff.Temperature; }
+    }
+
+    /// <summary>Опорные величины: по первому дальнему полю/входу, длина — хорда первого тела.</summary>
+    public void UpdateReference()
+    {
+        var src = Setup.Boundaries.FirstOrDefault(b => b.Type == BcType.PressureFarfield)
+               ?? Setup.Boundaries.FirstOrDefault(b => b.Type == BcType.VelocityInlet);
+        if (src != null) Setup.ComputeReferenceFrom(src);
+        if (MeshKind != MeshKind.Channel && Bodies.Count > 0)
+        {
+            Setup.Reference.Length = Bodies[0].Chord;
+            Setup.Reference.Area = Bodies[0].Chord;
+            Setup.Reference.MomentCenter = new Vec2(Bodies[0].OffsetX + 0.25 * Bodies[0].Chord, Bodies[0].OffsetY);
+        }
+    }
+}
+
+/// <summary>Сохранение/загрузка проекта вместе с сеткой и полем решения (один файл JSON *.a2d).</summary>
+public static class CaseIO
+{
+    public static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    private sealed class MeshDto
+    {
+        public double[] Xy { get; set; } = Array.Empty<double>();
+        public int[][] Cells { get; set; } = Array.Empty<int[]>();
+        /// <summary>Граничные рёбра: n0, n1, индекс зоны.</summary>
+        public int[] Boundary { get; set; } = Array.Empty<int>();
+        public string[] Zones { get; set; } = Array.Empty<string>();
+    }
+
+    private sealed class FileDto
+    {
+        public string Format { get; set; } = "Aero2D-1";
+        public Project Project { get; set; } = new();
+        public MeshDto? Mesh { get; set; }
+        public double[]? Data { get; set; }
+        public int Iteration { get; set; }
+    }
+
+    public static void Save(string path, Project p)
+    {
+        var dto = new FileDto { Project = p };
+        if (p.Mesh is { } m)
+        {
+            var md = new MeshDto
+            {
+                Xy = m.Nodes.SelectMany(v => new[] { v.X, v.Y }).ToArray(),
+                Cells = m.Cells,
+                Zones = m.Zones.Select(z => z.Name).ToArray(),
+            };
+            var b = new List<int>();
+            for (int f = m.InternalFaceCount; f < m.FaceCount; f++) { b.Add(m.FaceN0[f]); b.Add(m.FaceN1[f]); b.Add(m.FaceZoneId[f]); }
+            md.Boundary = b.ToArray();
+            dto.Mesh = md;
+            if (p.Solver != null && p.Solver.Mesh == m) { dto.Data = p.Solver.ExportState(); dto.Iteration = p.Solver.Iteration; }
+        }
+        File.WriteAllText(path, JsonSerializer.Serialize(dto, Options));
+    }
+
+    public static Project Load(string path)
+    {
+        var dto = JsonSerializer.Deserialize<FileDto>(File.ReadAllText(path), Options) ?? throw new InvalidDataException("Пустой файл");
+        var p = dto.Project;
+        if (dto.Mesh is { } md)
+        {
+            var nodes = new List<Vec2>();
+            for (int i = 0; i + 1 < md.Xy.Length; i += 2) nodes.Add(new Vec2(md.Xy[i], md.Xy[i + 1]));
+            var tags = new Dictionary<long, string>();
+            for (int i = 0; i + 2 < md.Boundary.Length; i += 3) tags[DelaunayMesher.Key(md.Boundary[i], md.Boundary[i + 1])] = md.Zones[md.Boundary[i + 2]];
+            p.Mesh = new Mesh2D(nodes, md.Cells, (a, b) => tags.TryGetValue(DelaunayMesher.Key(a, b), out var z) ? z : null);
+            if (dto.Data != null)
+            {
+                var s = new FvSolver(p.Mesh, p.Setup);
+                if (dto.Data.Length == s.W.Length) { s.ImportState(dto.Data); p.Solver = s; }
+            }
+        }
+        return p;
+    }
+}

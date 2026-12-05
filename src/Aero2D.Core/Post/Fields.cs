@@ -1,0 +1,183 @@
+using System.Globalization;
+using System.Text;
+using Aero2D.Core.Geometry;
+using Aero2D.Core.Mesh;
+using Aero2D.Core.Solvers;
+
+namespace Aero2D.Core.Post;
+
+/// <summary>Величины для контуров и графиков.</summary>
+public enum FieldKind
+{
+    StaticPressure, PressureCoefficient, TotalPressure, VelocityMagnitude, VelocityX, VelocityY,
+    Mach, Density, Temperature, Vorticity, TurbulentViscosityRatio, WallDistance,
+    CellOrthogonalQuality, CellSkewness, CellAspectRatio, CellArea,
+}
+
+public static class Fields
+{
+    public static string Title(FieldKind k) => k switch
+    {
+        FieldKind.StaticPressure => "Статическое давление, Па",
+        FieldKind.PressureCoefficient => "Коэффициент давления Cp",
+        FieldKind.TotalPressure => "Полное давление, Па",
+        FieldKind.VelocityMagnitude => "Модуль скорости, м/с",
+        FieldKind.VelocityX => "Скорость u, м/с",
+        FieldKind.VelocityY => "Скорость v, м/с",
+        FieldKind.Mach => "Число Маха",
+        FieldKind.Density => "Плотность, кг/м³",
+        FieldKind.Temperature => "Температура, К",
+        FieldKind.Vorticity => "Завихренность, 1/с",
+        FieldKind.TurbulentViscosityRatio => "Отношение μt/μ",
+        FieldKind.WallDistance => "Расстояние до стенки, м",
+        FieldKind.CellOrthogonalQuality => "Ортогональное качество ячеек",
+        FieldKind.CellSkewness => "Скошенность ячеек",
+        FieldKind.CellAspectRatio => "Удлинение ячеек",
+        FieldKind.CellArea => "Площадь ячеек, м²",
+        _ => k.ToString(),
+    };
+
+    public static bool NeedsSolution(FieldKind k) => k < FieldKind.CellOrthogonalQuality;
+
+    /// <summary>Значения в центрах ячеек.</summary>
+    public static double[] CellValues(Mesh2D m, FvSolver? s, FieldKind k, MeshQualityReport? q = null)
+    {
+        int n = m.CellCount;
+        var v = new double[n];
+        if (!NeedsSolution(k))
+        {
+            q ??= MeshQuality.Analyze(m);
+            for (int c = 0; c < n; c++)
+                v[c] = k switch
+                {
+                    FieldKind.CellOrthogonalQuality => q.CellOrthogonalQuality[c],
+                    FieldKind.CellSkewness => q.CellSkewness[c],
+                    FieldKind.CellAspectRatio => q.CellAspectRatio[c],
+                    _ => m.CellArea[c],
+                };
+            return v;
+        }
+        if (s == null) return v;
+        var rf = s.Setup.Reference;
+        double g = s.Setup.Material.Gamma;
+        for (int c = 0; c < n; c++)
+        {
+            var V = s.Velocity(c);
+            double p = s.Pressure(c), rho = s.Density(c);
+            v[c] = k switch
+            {
+                FieldKind.StaticPressure => p,
+                FieldKind.PressureCoefficient => (p - rf.Pressure) / rf.DynamicPressure,
+                FieldKind.TotalPressure => s.IsCompressible
+                    ? p * Math.Pow(1 + 0.5 * (g - 1) * s.Mach(c) * s.Mach(c), g / (g - 1))
+                    : p + 0.5 * rho * V.LengthSq,
+                FieldKind.VelocityMagnitude => V.Length,
+                FieldKind.VelocityX => V.X,
+                FieldKind.VelocityY => V.Y,
+                FieldKind.Mach => s.IsCompressible ? s.Mach(c) : V.Length / 340.3,
+                FieldKind.Density => rho,
+                FieldKind.Temperature => s.TemperatureAt(c),
+                FieldKind.Vorticity => s.Vorticity(c),
+                FieldKind.TurbulentViscosityRatio => s.MuT[c] / Math.Max(s.Mu[c], 1e-300),
+                FieldKind.WallDistance => s.WallDistance[c],
+                _ => 0,
+            };
+        }
+        return v;
+    }
+
+    /// <summary>Перенос значений из ячеек в узлы (взвешивание по обратному расстоянию).</summary>
+    public static double[] ToNodes(Mesh2D m, double[] cell)
+    {
+        var sum = new double[m.NodeCount]; var w = new double[m.NodeCount];
+        for (int c = 0; c < m.CellCount; c++)
+            foreach (int n in m.Cells[c])
+            {
+                double wt = 1.0 / Math.Max(Vec2.Dist(m.Nodes[n], m.CellCenter[c]), 1e-12);
+                sum[n] += wt * cell[c]; w[n] += wt;
+            }
+        for (int n = 0; n < sum.Length; n++) sum[n] = w[n] > 0 ? sum[n] / w[n] : 0;
+        return sum;
+    }
+
+    /// <summary>Распределение Cp и Cf по зоне стенки: (x, y, Cp, Cf), упорядочено вдоль поверхности.</summary>
+    public static List<(double X, double Y, double Cp, double Cf)> WallDistribution(FvSolver s, string zone)
+    {
+        var m = s.Mesh; var z = m.FindZone(zone);
+        var list = new List<(double, double, double, double)>();
+        if (z == null) return list;
+        var rf = s.Setup.Reference;
+        foreach (int f in m.ZoneFaces(z.Id))
+        {
+            int c = m.Owner[f];
+            double cp = (s.Pressure(c) - rf.Pressure) / rf.DynamicPressure;
+            double cf = s.Setup.Viscous == ViscousModel.Inviscid ? 0 : s.WallShear(f).TauW / rf.DynamicPressure;
+            list.Add((m.FaceCenter[f].X, m.FaceCenter[f].Y, cp, cf));
+        }
+        return list;
+    }
+
+    // ================= экспорт =================
+
+    /// <summary>VTK (legacy ASCII) — открывается в ParaView/VisIt.</summary>
+    public static void ExportVtk(string path, Mesh2D m, FvSolver? s)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        var sb = new StringBuilder();
+        sb.AppendLine("# vtk DataFile Version 3.0");
+        sb.AppendLine("Aero2D");
+        sb.AppendLine("ASCII");
+        sb.AppendLine("DATASET UNSTRUCTURED_GRID");
+        sb.AppendLine($"POINTS {m.NodeCount} double");
+        foreach (var p in m.Nodes) sb.AppendLine(string.Create(ci, $"{p.X} {p.Y} 0"));
+        int size = m.Cells.Sum(c => c.Length + 1);
+        sb.AppendLine($"CELLS {m.CellCount} {size}");
+        foreach (var c in m.Cells) sb.AppendLine(c.Length + " " + string.Join(" ", c));
+        sb.AppendLine($"CELL_TYPES {m.CellCount}");
+        foreach (var c in m.Cells) sb.AppendLine(c.Length == 3 ? "5" : c.Length == 4 ? "9" : "7");
+        sb.AppendLine($"CELL_DATA {m.CellCount}");
+        var kinds = s == null
+            ? new[] { FieldKind.CellOrthogonalQuality, FieldKind.CellSkewness, FieldKind.CellAspectRatio }
+            : Enum.GetValues<FieldKind>();
+        var q = MeshQuality.Analyze(m);
+        foreach (var k in kinds)
+        {
+            if (s != null && !s.HasTurbulence && k == FieldKind.TurbulentViscosityRatio) continue;
+            var v = CellValues(m, s, k, q);
+            sb.AppendLine($"SCALARS {k} double 1");
+            sb.AppendLine("LOOKUP_TABLE default");
+            foreach (var x in v) sb.AppendLine(x.ToString("G9", ci));
+        }
+        if (s != null)
+        {
+            sb.AppendLine("VECTORS Velocity double");
+            for (int c = 0; c < m.CellCount; c++) { var V = s.Velocity(c); sb.AppendLine(string.Create(ci, $"{V.X} {V.Y} 0")); }
+        }
+        File.WriteAllText(path, sb.ToString());
+    }
+
+    /// <summary>CSV с данными в центрах ячеек.</summary>
+    public static void ExportCellCsv(string path, Mesh2D m, FvSolver s)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        var kinds = Enum.GetValues<FieldKind>().Where(NeedsSolution).ToArray();
+        var cols = kinds.Select(k => CellValues(m, s, k)).ToArray();
+        using var w = new StreamWriter(path, false, new UTF8Encoding(true));
+        w.WriteLine("x;y;" + string.Join(";", kinds));
+        for (int c = 0; c < m.CellCount; c++)
+            w.WriteLine(string.Create(ci, $"{m.CellCenter[c].X};{m.CellCenter[c].Y};") + string.Join(";", cols.Select(a => a[c].ToString("G9", ci))));
+    }
+
+    public static void ExportHistoryCsv(string path, FvSolver s)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        using var w = new StreamWriter(path, false, new UTF8Encoding(true));
+        w.WriteLine("iter;" + string.Join(";", s.EquationNames) + ";Cl;Cd;Cm");
+        for (int i = 0; i < s.ResidualHistory.Count; i++)
+        {
+            var f = s.ForceHistory[i];
+            w.WriteLine((i + 1) + ";" + string.Join(";", s.ResidualHistory[i].Select(x => x.ToString("E6", ci))) +
+                        string.Create(ci, $";{f.Cl:G8};{f.Cd:G8};{f.Cm:G8}"));
+        }
+    }
+}
