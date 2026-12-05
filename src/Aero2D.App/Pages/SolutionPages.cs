@@ -28,8 +28,9 @@ public partial class MainWindow
         var g = NewGrid();
         g.AddObject(s.Methods, "Flux", "Order", "Limiter");
         if (s.Methods.Limiter == LimiterKind.Venkatakrishnan) g.AddObject(s.Methods, "VenkatK");
+        if (s.Solver == SolverKind.DensityBased && s.Methods.Flux == FluxScheme.Roe) g.AddObject(s.Methods, "LowMachCorrection");
         if (s.Viscous == ViscousModel.SpalartAllmaras) g.AddObject(s.Methods, "TurbulenceOrder");
-        g.Changed += n => { SetupChanged(); if (n == "Limiter") ShowPage(tag); };
+        g.Changed += n => { SetupChanged(); if (n is "Limiter" or "Flux") ShowPage(tag); };
         Note("Градиенты — взвешенный МНК. Второй порядок — MUSCL-реконструкция с ограничителем. " +
              "Первые итерации выполняются с первым порядком (см. «Управление»).");
     }
@@ -40,7 +41,7 @@ public partial class MainWindow
         TaskTitle.Text = "Управление решением";
         var g = NewGrid();
         g.AddObject(s.Controls, "TimeScheme", "Cfl", "CflMax", "CflRamp", "FirstOrderIterations");
-        if (s.Controls.TimeScheme == TimeScheme.ImplicitGmres) g.AddObject(s.Controls, "GmresRestart", "GmresMaxIterations", "GmresTolerance");
+        if (s.Controls.TimeScheme == TimeScheme.ImplicitGmres) g.AddObject(s.Controls, "MatrixFree", "GmresRestart", "GmresMaxIterations", "GmresTolerance");
         if (s.Controls.TimeScheme == TimeScheme.ImplicitLuSgs) g.AddObject(s.Controls, "ImplicitSweeps");
         if (s.Solver == SolverKind.PressureBasedIncompressible) g.AddObject(s.Controls, "ArtificialCompressibility");
         g.AddObject(s.Controls, "UnderRelaxation");
@@ -48,7 +49,7 @@ public partial class MainWindow
         g.Changed += n => { SetupChanged(); if (n == "TimeScheme") ShowPage(tag); };
         Note(s.Controls.TimeScheme switch
         {
-            TimeScheme.ImplicitGmres => "Ньютон–Крылов: якобиан первого порядка (конечные разности), GMRES с ILU(0). CFL растёт до максимального — сходимость за десятки–сотни итераций.",
+            TimeScheme.ImplicitGmres => "Ньютон–Крылов: GMRES с ILU(0) якобиана первого порядка; в безматричном режиме GMRES работает с точным якобианом второго порядка (устойчивее, особенно на треугольных сетках, но итерация дороже). CFL растёт до максимального — сходимость за десятки–сотни итераций.",
             TimeScheme.ImplicitLuSgs => "LU-SGS: дешёвая неявная схема, CFL до ~10–50.",
             _ => "Явная схема Рунге–Кутты: CFL ≤ 2, медленная сходимость; для проверки и отладки.",
         });

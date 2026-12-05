@@ -68,11 +68,11 @@ public static class Labels
         ["ReferenceValues.FlowAngleDeg"] = "Угол потока, °",
         // Методы
         ["SolutionMethods.Flux"] = "Схема потока", ["SolutionMethods.Order"] = "Порядок (поток)",
-        ["SolutionMethods.Limiter"] = "Ограничитель градиента", ["SolutionMethods.VenkatK"] = "Параметр K Венкатакришнана",
+        ["SolutionMethods.Limiter"] = "Ограничитель градиента", ["SolutionMethods.VenkatK"] = "Параметр K Венкатакришнана", ["SolutionMethods.LowMachCorrection"] = "Поправка Роу для малых M",
         ["SolutionMethods.TurbulenceOrder"] = "Порядок (турбулентность)",
         // Управление
         ["SolutionControls.TimeScheme"] = "Схема по псевдовремени", ["SolutionControls.GmresRestart"] = "GMRES: перезапуск",
-        ["SolutionControls.GmresMaxIterations"] = "GMRES: макс. итераций", ["SolutionControls.GmresTolerance"] = "GMRES: относит. точность",
+        ["SolutionControls.GmresMaxIterations"] = "GMRES: макс. итераций", ["SolutionControls.GmresTolerance"] = "GMRES: относит. точность", ["SolutionControls.MatrixFree"] = "Безматричный якобиан",
         ["SolutionControls.ImplicitSweeps"] = "LU-SGS: проходов", ["SolutionControls.Cfl"] = "Число Куранта (начальное)",
         ["SolutionControls.CflMax"] = "Число Куранта (макс.)", ["SolutionControls.CflRamp"] = "Рост CFL за итерацию",
         ["SolutionControls.FirstOrderIterations"] = "Итераций 1-го порядка в начале",

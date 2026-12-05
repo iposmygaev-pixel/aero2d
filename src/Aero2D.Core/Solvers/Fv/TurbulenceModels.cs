@@ -151,3 +151,4 @@ public sealed class SpalartAllmarasModel : ITurbulenceModel
 
     public bool IsPositive(int eq) => true;
 }
+

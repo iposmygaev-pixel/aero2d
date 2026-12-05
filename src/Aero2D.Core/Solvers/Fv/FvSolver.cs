@@ -176,7 +176,7 @@ public sealed class FvSolver
         for (int c = 0; c < _nc; c++)
             for (int k = 0; k < NVar; k++) { W[c * NVar + k] = w[k]; Q[c * NVar + k] = _qFree[k]; }
         Iteration = 0; ResidualHistory.Clear(); ForceHistory.Clear();
-        Array.Clear(_resNorm); _normCount = 0; Cfl = Setup.Controls.Cfl;
+        Array.Clear(_resNorm); _normCount = 0; Cfl = Setup.Controls.Cfl; _prevResSum = double.NaN;
         UpdateViscosity();
     }
 
@@ -284,7 +284,7 @@ public sealed class FvSolver
 
     // ================= градиенты, ограничитель, реконструкция =================
 
-    private void ComputeGradients(bool limit)
+    private void ComputeGradients(bool limit, bool freezeLimiter = false)
     {
         int nv = NVar;
         var limiter = Setup.Methods.Limiter;
@@ -313,6 +313,7 @@ public sealed class FvSolver
                 double gx = _lsA[c] * bx[k] + _lsB[c] * by[k];
                 double gy = _lsB[c] * bx[k] + _lsC[c] * by[k];
                 Gradients[(c * nv + k) * 2] = gx; Gradients[(c * nv + k) * 2 + 1] = gy;
+                if (freezeLimiter) continue;
                 if (!limit || limiter == LimiterKind.None) { _lim[c * nv + k] = 1; continue; }
                 double phi = 1;
                 double q0 = Q[c * nv + k];
@@ -359,12 +360,13 @@ public sealed class FvSolver
     // ================= невязка =================
 
     /// <summary>Невязка по текущему полю (с градиентами, ГУ и источниками).</summary>
-    public void ComputeResidual(bool second)
+    /// <param name="freezeLimiter">Не пересчитывать ограничитель (для дифференцирования невязки).</param>
+    public void ComputeResidual(bool second, bool freezeLimiter = false)
     {
         int nv = NVar;
         Array.Clear(Residual);
         ComputeBoundaryStates();
-        ComputeGradients(second);
+        ComputeGradients(second, freezeLimiter);
         Span<double> qL = stackalloc double[nv]; Span<double> qR = stackalloc double[nv]; Span<double> F = stackalloc double[nv];
         Span<double> Fv = stackalloc double[nv];
         for (int f = 0; f < _nf; f++)
@@ -399,6 +401,38 @@ public sealed class FvSolver
             }
         }
         Turbulence?.AddSources(this, Residual, SourceJacobian);
+    }
+
+    private double[]? _saveW, _saveQ, _saveMu, _saveMuT, _saveRes, _saveLam, _saveSrc, _saveGrad;
+
+    /// <summary>
+    /// Невязка в точке W + ε·v при замороженном ограничителе (для безматричного умножения на якобиан).
+    /// Состояние решателя (W, Q, μ, невязка) после вызова восстанавливается.
+    /// </summary>
+    public void PerturbedResidual(double[] v, double eps, bool second, double[] result)
+    {
+        int n = W.Length;
+        _saveW ??= new double[n]; _saveQ ??= new double[n]; _saveRes ??= new double[n];
+        _saveMu ??= new double[_nc]; _saveMuT ??= new double[_nc];
+        _saveLam ??= new double[_nf]; _saveSrc ??= new double[SourceJacobian.Length];
+        Array.Copy(W, _saveW, n); Array.Copy(Q, _saveQ, n); Array.Copy(Residual, _saveRes, n);
+        Array.Copy(Mu, _saveMu, _nc); Array.Copy(MuT, _saveMuT, _nc);
+        Array.Copy(FaceSpectralRadius, _saveLam, _nf); Array.Copy(SourceJacobian, _saveSrc, _saveSrc.Length);
+        _saveGrad ??= new double[Gradients.Length]; Array.Copy(Gradients, _saveGrad, Gradients.Length);
+        for (int i = 0; i < n; i++) W[i] += eps * v[i];
+        Parallel.For(0, _nc, c =>
+        {
+            Span<double> q = stackalloc double[NVar];
+            ConsToPrim(W.AsSpan(c * NVar, NVar), q);
+            q.CopyTo(Q.AsSpan(c * NVar, NVar));
+        });
+        UpdateViscosity();
+        ComputeResidual(second, freezeLimiter: true);
+        Array.Copy(Residual, result, n);
+        Array.Copy(_saveW, W, n); Array.Copy(_saveQ, Q, n); Array.Copy(_saveRes, Residual, n);
+        Array.Copy(_saveMu, Mu, _nc); Array.Copy(_saveMuT, MuT, _nc);
+        Array.Copy(_saveLam, FaceSpectralRadius, _nf); Array.Copy(_saveSrc, SourceJacobian, _saveSrc.Length);
+        Array.Copy(_saveGrad, Gradients, Gradients.Length);
     }
 
     /// <summary>Поток через непроницаемую грань: только давление.</summary>
@@ -526,10 +560,28 @@ public sealed class FvSolver
         Integrator.Step(this, second);
         UpdateViscosity();
         Iteration++;
-        Cfl = Math.Min(Setup.Controls.CflMax, Cfl * Setup.Controls.CflRamp);
+        AdaptCfl(scaled);
         ResidualHistory.Add(scaled);
         ForceHistory.Add(Forces());
         return scaled;
+    }
+
+    private double _prevResSum = double.NaN;
+
+    /// <summary>
+    /// Адаптивный CFL: рост с множителем CflRamp, пока невязка не растёт; при росте суммарной невязки
+    /// более чем в 1.5 раза за итерацию CFL уменьшается вдвое (не ниже начального/10).
+    /// </summary>
+    private void AdaptCfl(double[] scaled)
+    {
+        double sum = 0;
+        foreach (var x in scaled) sum += x;
+        var ctl = Setup.Controls;
+        if (!double.IsNaN(_prevResSum) && sum > 1.5 * _prevResSum)
+            Cfl = Math.Max(ctl.Cfl * 0.1, Cfl * 0.5);
+        else
+            Cfl = Math.Min(ctl.CflMax, Cfl * ctl.CflRamp);
+        _prevResSum = sum;
     }
 
     /// <summary>W += a·ΔW с защитой допустимости состояния и ограничением приращений турбулентности.</summary>
@@ -568,7 +620,8 @@ public sealed class FvSolver
         {
             if (ct.IsCancellationRequested) return false;
             var r = Iterate();
-            if (r.Any(double.IsNaN)) throw new InvalidOperationException("Решение разошлось (NaN). Уменьшите CFL.");
+            if (!r.All(double.IsFinite) || W.Any(x => !double.IsFinite(x)))
+                throw new InvalidOperationException("Решение разошлось. Уменьшите CFL (максимальный) или начните с первого порядка.");
             if (callback != null && !callback(Iteration, r)) return false;
             if (Iteration > 10 && r.All(x => x < Setup.ConvergenceCriterion)) return true;
         }

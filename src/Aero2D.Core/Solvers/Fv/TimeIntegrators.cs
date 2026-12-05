@@ -187,8 +187,39 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
         for (int i = 0; i < rhs.Length; i++) rhs[i] = -res[i];
         var dW = new double[nc * nv];
         var ctl = s.Setup.Controls;
-        s.LastLinearIterations = J.Gmres(rhs, dW, ctl.GmresRestart, ctl.GmresMaxIterations, ctl.GmresTolerance);
+        if (ctl.MatrixFree && second)
+            s.LastLinearIterations = J.Gmres(rhs, dW, ctl.GmresRestart, ctl.GmresMaxIterations, ctl.GmresTolerance,
+                (v, y) => MatrixFreeProduct(s, v, y));
+        else
+            s.LastLinearIterations = J.Gmres(rhs, dW, ctl.GmresRestart, ctl.GmresMaxIterations, ctl.GmresTolerance);
         s.Timing[2] += _sw.Elapsed.TotalMilliseconds; _sw.Restart();
         s.ApplyUpdate(dW, ctl.UnderRelaxation);
+    }
+
+    private double[]? _rp;
+
+    /// <summary>y = (A/Δt)·v + [R(W + εv) − R(W)]/ε — умножение на якобиан полной (второго порядка) невязки.</summary>
+    private void MatrixFreeProduct(FvSolver s, double[] v, double[] y)
+    {
+        var mesh = s.Mesh;
+        int nv = s.NVar, nc = mesh.CellCount;
+        var scale = s.ConservativeScales;
+        double vmax = 0;
+        for (int c = 0; c < nc; c++) for (int k = 0; k < nv; k++) vmax = Math.Max(vmax, Math.Abs(v[c * nv + k]) / scale[k]);
+        if (vmax == 0) { Array.Clear(y); return; }
+        double eps = 1e-6 / vmax; // возмущение ~1e-6 от масштаба переменной
+        _rp ??= new double[nc * nv];
+        if (_rp.Length != nc * nv) _rp = new double[nc * nv];
+        s.PerturbedResidual(v, eps, true, _rp);
+        var r0 = s.Residual;
+        for (int c = 0; c < nc; c++)
+        {
+            double d = mesh.CellArea[c] / s.TimeStep[c];
+            for (int k = 0; k < nv; k++)
+            {
+                int i = c * nv + k;
+                y[i] = d * v[i] + (_rp[i] - r0[i]) / eps;
+            }
+        }
     }
 }

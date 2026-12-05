@@ -82,7 +82,7 @@ public static class FlowModels
 {
     private static readonly Dictionary<SolverKind, Func<FlowSetup, BoundaryCondition, IFlowModel>> Registry = new()
     {
-        [SolverKind.DensityBased] = (s, free) => new CompressibleFlowModel(s.Material),
+        [SolverKind.DensityBased] = (s, free) => new CompressibleFlowModel(s.Material, s.Methods.LowMachCorrection),
         [SolverKind.PressureBasedIncompressible] = (s, free) => new IncompressibleFlowModel(s, free),
     };
 
@@ -103,7 +103,8 @@ public sealed class CompressibleFlowModel : IFlowModel
     private readonly Material _mat;
     private readonly double _g, _R;
 
-    public CompressibleFlowModel(Material mat) { _mat = mat; _g = mat.Gamma; _R = mat.R; }
+    private readonly bool _lowMach;
+    public CompressibleFlowModel(Material mat, bool lowMachCorrection = false) { _mat = mat; _g = mat.Gamma; _R = mat.R; _lowMach = lowMachCorrection; }
 
     public bool IsCompressible => true;
     public int NFlow => 4;
@@ -148,7 +149,7 @@ public sealed class CompressibleFlowModel : IFlowModel
 
     public IFluxScheme CreateFluxScheme(FluxScheme kind) => kind switch
     {
-        FluxScheme.Roe => new RoeFlux(_g),
+        FluxScheme.Roe => new RoeFlux(_g, _lowMach),
         FluxScheme.Rusanov => new RusanovFlux(),
         _ => throw new NotSupportedException($"Схема {kind} не поддерживается сжимаемой моделью"),
     };

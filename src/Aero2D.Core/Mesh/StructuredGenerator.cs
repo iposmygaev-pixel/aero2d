@@ -155,7 +155,11 @@ public static class StructuredGenerator
             }
             return o;
         }
-        var layers = EllipticLayers(curve.ToArray(), false, true, heights, Outer, (endLo, endUp), chord, s.Smoothing);
+        // Номер столбца следа, считая от задней кромки (0 — не след): в следе высота первой ячейки растёт
+        var wakeCol = new int[curve.Count];
+        for (int i = 0; i < teLow; i++) wakeCol[i] = teLow - i;
+        for (int i = teUp + 1; i < curve.Count; i++) wakeCol[i] = i - teUp;
+        var layers = EllipticLayers(curve.ToArray(), false, true, heights, Outer, (endLo, endUp), chord, s.Smoothing, wakeCol);
         // Верхняя ветвь следа на j=0 совпадает с нижней — объединяем узлы
         int ni = curve.Count, nj = layers.Count;
         var nodes = new List<Vec2>();
@@ -189,7 +193,7 @@ public static class StructuredGenerator
     /// остальная часть — эллиптическим генератором Уинслоу с управляющей функцией сгущения по η.
     /// </summary>
     private static List<Vec2[]> EllipticLayers(Vec2[] curve, bool closed, bool left, double[] heights,
-        Func<Vec2[], double[], Vec2[]> outer, (Vec2, Vec2)? ends, double chord, double smoothing)
+        Func<Vec2[], double[], Vec2[]> outer, (Vec2, Vec2)? ends, double chord, double smoothing, int[]? wakeColumn = null)
     {
         int L = heights.Length, n = curve.Length;
         double lim = Math.Max(0.02 * chord, 3 * heights[0]);
@@ -197,6 +201,7 @@ public static class StructuredGenerator
         while (jFix < L - 2 && acc + heights[jFix] <= lim) { acc += heights[jFix]; jFix++; }
         jFix = Math.Max(1, Math.Min(jFix, L - 2));
         var layers = LayerMarching.March(curve, closed, left, heights[..jFix], 0.0, ends);
+        if (wakeColumn != null) RelaxWakeLayers(layers, heights, jFix, wakeColumn);
         var top = layers[^1];
         // Доли длины дуги верхнего пристеночного слоя
         int m = closed ? n : n - 1;
@@ -256,6 +261,43 @@ public static class StructuredGenerator
         }
         Winslow(layers, closed, jFix + 1, L - 1, phi, psi, chord);
         return layers;
+    }
+
+    /// <summary>Рост высоты первой ячейки за столбец следа.</summary>
+    private const double WakeFirstCellGrowth = 1.25;
+
+    /// <summary>
+    /// В следе C-сетки пристеночное сгущение не нужно: без этого высота первой ячейки остаётся равной пристеночной
+    /// до выходной границы (удлинение до 10⁶), и перенос вдоль следа идёт крошечными локальными шагами — решатель
+    /// (особенно с моделью турбулентности) практически не сходится. Высота первой ячейки растёт от задней кромки
+    /// геометрически до равномерного шага пристеночного блока; толщина блока не меняется.
+    /// </summary>
+    private static void RelaxWakeLayers(List<Vec2[]> layers, double[] heights, int jFix, int[] wakeColumn)
+    {
+        double total = 0;
+        for (int j = 0; j < jFix; j++) total += heights[j];
+        double cap = total / jFix;
+        var s = new double[jFix + 1];
+        var col = new Vec2[jFix + 1];
+        for (int i = 0; i < wakeColumn.Length; i++)
+        {
+            int k = wakeColumn[i];
+            if (k <= 0) continue;
+            double h1 = Math.Min(heights[0] * Math.Pow(WakeFirstCellGrowth, k), cap);
+            if (h1 <= heights[0]) continue;
+            for (int j = 0; j <= jFix; j++) col[j] = layers[j][i];
+            for (int j = 0; j < jFix; j++) s[j + 1] = s[j] + Vec2.Dist(col[j], col[j + 1]);
+            double len = s[jFix];
+            var nh = LayerMarching.GeometricHeights(h1 * len / total, len, jFix);
+            double acc = 0; int seg = 0;
+            for (int j = 1; j < jFix; j++)
+            {
+                acc += nh[j - 1];
+                while (seg < jFix - 1 && s[seg + 1] < acc) seg++;
+                double t = (acc - s[seg]) / Math.Max(s[seg + 1] - s[seg], 1e-300);
+                layers[j][i] = Vec2.Lerp(col[seg], col[seg + 1], Math.Clamp(t, 0, 1));
+            }
+        }
     }
 
     /// <summary>Итерации Гаусса–Зейделя для уравнений Уинслоу на свободных слоях j0..j1.</summary>

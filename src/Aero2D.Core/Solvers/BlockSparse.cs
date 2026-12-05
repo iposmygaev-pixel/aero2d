@@ -182,11 +182,19 @@ public sealed class BlockSparse
     }
 
     /// <summary>GMRES(m) с правым ILU(0)-предобуславливанием. Возвращает число итераций.</summary>
-    public int Gmres(double[] rhs, double[] x, int restart, int maxIter, double relTol)
+    public int Gmres(double[] rhs, double[] x, int restart, int maxIter, double relTol) =>
+        Gmres(rhs, x, restart, maxIter, relTol, (a, b) => Multiply(a, b));
+
+    /// <summary>
+    /// GMRES с правым предобуславливанием ILU(0) этой матрицы и произвольным оператором
+    /// <paramref name="apply"/> (например, безматричное умножение на точный якобиан).
+    /// </summary>
+    public int Gmres(double[] rhs, double[] x, int restart, int maxIter, double relTol, Action<double[], double[]> apply)
     {
         int n = N * B;
         var r = new double[n]; var w = new double[n]; var z = new double[n];
-        Multiply(x, w);
+        bool zeroStart = x.All(v => v == 0);
+        if (zeroStart) Array.Clear(w); else apply(x, w);
         for (int i = 0; i < n; i++) r[i] = rhs[i] - w[i];
         double beta = Norm(r), b0 = Norm(rhs);
         if (b0 == 0) { Array.Clear(x); return 0; }
@@ -206,7 +214,7 @@ public sealed class BlockSparse
             {
                 Z[k] = new double[n];
                 SolveIlu(V[k], Z[k]);
-                Multiply(Z[k], w);
+                apply(Z[k], w);
                 for (int j = 0; j <= k; j++)
                 {
                     double h = Dot(w, V[j]); H[j, k] = h;
@@ -236,7 +244,7 @@ public sealed class BlockSparse
                 y[i] = H[i, i] != 0 ? s / H[i, i] : 0;
             }
             for (int j = 0; j < k; j++) for (int i = 0; i < n; i++) x[i] += y[j] * Z[j][i];
-            Multiply(x, w);
+            apply(x, w);
             for (int i = 0; i < n; i++) r[i] = rhs[i] - w[i];
             beta = Norm(r);
         }

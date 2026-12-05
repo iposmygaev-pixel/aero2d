@@ -107,6 +107,8 @@ public sealed class SolutionMethods
     public SpatialOrder Order { get; set; } = SpatialOrder.Second;
     public LimiterKind Limiter { get; set; } = LimiterKind.Venkatakrishnan;
     public double VenkatK { get; set; } = 5;
+    /// <summary>Поправка схемы Роу для малых чисел Маха (Рипер): без неё при M &lt; 0.3 завышается сопротивление давления.</summary>
+    public bool LowMachCorrection { get; set; } = true;
     /// <summary>Порядок для уравнения турбулентности.</summary>
     public SpatialOrder TurbulenceOrder { get; set; } = SpatialOrder.First;
 }
@@ -118,6 +120,11 @@ public sealed class SolutionControls
     public int GmresRestart { get; set; } = 30;
     public int GmresMaxIterations { get; set; } = 30;
     public double GmresTolerance { get; set; } = 0.05;
+    /// <summary>
+    /// Безматричный Ньютон–Крылов: GMRES умножает на точный якобиан второго порядка (конечные разности невязки),
+    /// якобиан первого порядка — только предобуславливатель. Устойчивее при большом CFL, особенно на треугольных сетках.
+    /// </summary>
+    public bool MatrixFree { get; set; } = true;
     /// <summary>Число симметричных проходов Гаусса–Зейделя неявной схемы.</summary>
     public int ImplicitSweeps { get; set; } = 4;
     public double Cfl { get; set; } = 5;

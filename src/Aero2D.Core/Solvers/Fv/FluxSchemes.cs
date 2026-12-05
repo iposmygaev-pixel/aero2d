@@ -28,7 +28,10 @@ public sealed class RusanovFlux : IFluxScheme
 public sealed class RoeFlux : IFluxScheme
 {
     private readonly double _g;
-    public RoeFlux(double gamma) => _g = gamma;
+    private readonly bool _lowMach;
+    /// <param name="lowMach">Поправка Рипера (LMRoe): скачок нормальной скорости в диссипации масштабируется
+    /// на min(1, M_лок). Убирает избыточную диссипацию при M &lt; 0.3, на трансзвуке не влияет.</param>
+    public RoeFlux(double gamma, bool lowMach = false) { _g = gamma; _lowMach = lowMach; }
 
     public void Flux(IFlowModel m, ReadOnlySpan<double> qL, ReadOnlySpan<double> qR, double nx, double ny, Span<double> F)
     {
@@ -44,6 +47,11 @@ public sealed class RoeFlux : IFluxScheme
         double vn = u * nx + v * ny, vt = -u * ny + v * nx;
         double vnL = uL * nx + vL * ny, vnR = uR * nx + vR * ny;
         double dp = pR - pL, dr = rR - rL, dvn = vnR - vnL, dvt = (-uR * ny + vR * nx) - (-uL * ny + vL * nx);
+        if (_lowMach)
+        {
+            double mL = Math.Sqrt((uL * uL + vL * vL) * rL / (g * pL)), mR = Math.Sqrt((uR * uR + vR * vR) * rR / (g * pR));
+            dvn *= Math.Min(1, Math.Max(mL, mR));
+        }
         double l1 = Math.Abs(vn - c), l2 = Math.Abs(vn), l3 = Math.Abs(vn + c);
         double delta = 0.1 * c; // энтропийная поправка Хартена
         if (l1 < delta) l1 = (l1 * l1 + delta * delta) / (2 * delta);
