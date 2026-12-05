@@ -1,5 +1,7 @@
 # Aero2D
 
+[![CI](https://github.com/iposmygaev-pixel/aero2d/actions/workflows/ci.yml/badge.svg)](https://github.com/iposmygaev-pixel/aero2d/actions/workflows/ci.yml)
+
 Настольное приложение для численного решения двумерных задач аэродинамики:
 - построение геометрии и сеток;
 - панельный метод и метод конечных объёмов (Эйлер, Навье–Стокс, RANS);
@@ -89,6 +91,24 @@ dotnet run --project src/Aero2D.App -c Release -- --demo naca0012
 - В Visual Studio: **Опубликовать** → профили из `src/Aero2D.App/Properties/PublishProfiles`.
 
 Результат попадает в `artifacts/publish/<rid>/`.
+
+### Автосборка (GitHub Actions)
+
+При каждом изменении в `main` (`.github/workflows/ci.yml`):
+1. сборка и все быстрые тесты на Linux;
+2. готовые приложения: `Aero2D-macos-arm64.zip` (Aero2D.app) и `Aero2D-windows-x64.zip` (Aero2D.exe). Их можно скачать на вкладке **Actions** → запуск → **Artifacts**.
+
+Релиз с архивами приложений создаётся тегом:
+
+```bash
+git tag v0.2.0
+```
+
+```bash
+git push origin v0.2.0
+```
+
+Приложение для macOS не подписано: при первом запуске откройте его через правый клик → «Открыть».
 
 ### Тесты
 
