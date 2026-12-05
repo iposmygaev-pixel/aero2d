@@ -63,7 +63,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        WireMenu();
+        BuildRibbon();
         Graphics.Probe += OnProbe;
         Graphics.Clicked += OnGraphicsClick;
         ConsoleInput.KeyDown += (_, e) =>
@@ -108,56 +108,6 @@ public partial class MainWindow : Window
     // ======================================================================
     // Меню, клавиши
     // ======================================================================
-
-    private void WireMenu()
-    {
-        void On(MenuItem m, Func<Task> a) => m.Click += async (_, _) => await Safe(a);
-        void OnS(MenuItem m, Action a) => m.Click += (_, _) => a();
-        void Btn(Button b, Func<Task> a) => b.Click += async (_, _) => await Safe(a);
-
-        On(MiNew, async () => { if (!_busy && await ConfirmDiscard()) NewProject(); });
-        OnS(MiUndo, () => UndoRedo(false));
-        OnS(MiRedo, () => UndoRedo(true));
-        foreach (var t in CaseTemplates.All)
-        {
-            var mi = new MenuItem { Header = t.Title };
-            ToolTip.SetTip(mi, t.Description);
-            mi.Click += async (_, _) => { if (!_busy && await ConfirmDiscard()) NewFromTemplate(t); };
-            MiTemplates.Items.Add(mi);
-        }
-        On(MiOpen, OpenDialog); On(MiSave, Save); On(MiSaveAs, SaveAs);
-        On(MiImportDat, () => ImportDat(0));
-        On(MiExportVtk, () => Export("vtk")); On(MiExportCsv, () => Export("csv"));
-        On(MiExportHist, () => Export("hist")); On(MiExportWall, () => Export("wall"));
-        On(MiExportPolar, () => Export("polar")); On(MiSaveImage, SaveImage);
-        OnS(MiPolar, () => SelectPage("polar"));
-        OnS(MiExit, Close);
-        On(MiMesh, BuildMesh);
-        OnS(MiMeshCheck, MeshCheck);
-        OnS(MiMeshQuality, () => SelectPage("mesh-quality"));
-        OnS(MiInit, () => { Initialize(); });
-        On(MiRun, () => RunSolver());
-        OnS(MiStop, Stop);
-        OnS(MiPanel, () => SelectPage("panel"));
-        OnS(MiContours, () => SelectPage("contours"));
-        OnS(MiVectors, () => SelectPage("vectors"));
-        OnS(MiWallPlot, () => SelectPage("xy"));
-        OnS(MiForces, () => SelectPage("forces"));
-        OnS(MiFit, () => Graphics.Fit());
-        OnS(MiFitBody, () => Graphics.FitBodies());
-        MiShowMesh.Click += (_, _) => { Graphics.ShowMesh = MiShowMesh.IsChecked; _contourMesh = MiShowMesh.IsChecked; Graphics.Refresh(); };
-        MiShowZones.Click += (_, _) => { Graphics.ShowZones = MiShowZones.IsChecked; Graphics.Refresh(); };
-        On(MiAbout, About);
-
-        TbNew.Click += (_, _) => { if (!_busy) NewProject(); };
-        Btn(TbOpen, OpenDialog); Btn(TbSave, Save);
-        Btn(TbMesh, BuildMesh);
-        TbInit.Click += (_, _) => Initialize();
-        Btn(TbRun, () => RunSolver());
-        TbStop.Click += (_, _) => Stop();
-        TbFit.Click += (_, _) => Graphics.Fit();
-        TbFitBody.Click += (_, _) => Graphics.FitBodies();
-    }
 
     private async void OnKey(object? sender, KeyEventArgs e)
     {
@@ -206,9 +156,8 @@ public partial class MainWindow : Window
     {
         _busy = busy;
         StatusProgress.IsVisible = busy;
-        TbMesh.IsEnabled = TbInit.IsEnabled = TbRun.IsEnabled = TbOpen.IsEnabled = TbNew.IsEnabled = !busy;
-        MiMesh.IsEnabled = MiInit.IsEnabled = MiRun.IsEnabled = MiOpen.IsEnabled = MiNew.IsEnabled = !busy;
-        TbStop.IsEnabled = MiStop.IsEnabled = busy && _cts != null;
+        foreach (var c in _busyDisabled) c.IsEnabled = !busy;
+        foreach (var c in _stopControls) c.IsEnabled = busy && _cts != null;
         if (status != null) SetStatus(status);
         if (!busy) UpdateTitle();
     }
@@ -219,6 +168,7 @@ public partial class MainWindow : Window
         StatusMesh.Text = m == null ? "Сетки нет"
             : $"Ячеек: {m.CellCount}  Граней: {m.FaceCount}  Узлов: {m.NodeCount}";
         UpdateTitle();
+        SyncRibbon();
     }
 
     private void OnProbe(Vec2 w, int cell)
@@ -481,6 +431,7 @@ public partial class MainWindow : Window
         if (_busy) return;
         _history.Commit(_p);
         UpdateTitle();
+        SyncRibbon();
     }
 
     private void UndoRedo(bool redo)
@@ -1104,6 +1055,17 @@ public partial class MainWindow : Window
             _p.PolarSettings.AlphaStart = -2; _p.PolarSettings.AlphaEnd = 6; _p.PolarSettings.AlphaStep = 2;
             SelectPage("polar"); await RunPolar(); SelectPage("polar"); await Shot("11-polar");
             SaveControlPng(XyPlot, Path.Combine(dir, "12-polar-plot.png"));
+        }
+        if (Environment.GetEnvironmentVariable("A2D_SHOT_RIBBON") == "1")
+        {
+            int k = 0;
+            foreach (var title in RibbonBar.Titles.ToList())
+            {
+                RibbonBar.Select(title);
+                await Task.Delay(200);
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                SaveControlPng(RibbonBar, Path.Combine(dir, $"r{k++}-ribbon.png"), 1.5);
+            }
         }
         if (Environment.GetEnvironmentVariable("A2D_SHOT_LINES") == "1")
         {

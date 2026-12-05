@@ -35,5 +35,73 @@
       <Setter Property="BorderBrush" Value="#B8BEC8"/>
       <Setter Property="BorderThickness" Value="0,0,0,1"/>
     </Style>
+    <!-- Лента -->
+    <Style Selector=":is(Button).rb">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="2"/>
+      <Setter Property="VerticalAlignment" Value="Top"/>
+    </Style>
+    <Style Selector=":is(Button).rlarge">
+      <Setter Property="Padding" Value="4,3,4,2"/>
+      <Setter Property="MinWidth" Value="52"/>
+      <Setter Property="MinHeight" Value="72"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Top"/>
+    </Style>
+    <Style Selector=":is(Button).rsmall">
+      <Setter Property="Padding" Value="4,2"/>
+      <Setter Property="MinHeight" Value="24"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+    </Style>
+    <Style Selector=":is(Button).rb:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#DDEAF8"/>
+      <Setter Property="BorderBrush" Value="#9EC1E8"/>
+    </Style>
+    <Style Selector=":is(Button).rb:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#C4DAF3"/>
+      <Setter Property="BorderBrush" Value="#7FAADB"/>
+    </Style>
+    <Style Selector="ToggleButton.rb:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#CFE1F6"/>
+      <Setter Property="BorderBrush" Value="#6E9FD6"/>
+    </Style>
+    <Style Selector=":is(Button).rb:pointerover TextBlock, :is(Button).rb:pressed TextBlock, ToggleButton.rb:checked TextBlock">
+      <Setter Property="Foreground" Value="Black"/>
+    </Style>
+    <Style Selector=":is(Button).rb:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="ToggleButton.rtab">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1,1,1,0"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="CornerRadius" Value="3,3,0,0"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="MinHeight" Value="26"/>
+    </Style>
+    <Style Selector="ToggleButton.rtab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#F2F4F7"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="ToggleButton.rtab:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#FAFBFC"/>
+      <Setter Property="BorderBrush" Value="#C4CAD3"/>
+      <Setter Property="Foreground" Value="#1F5FAF"/>
+    </Style>
+    <Style Selector="ToggleButton.rtab.raccent /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#2363B4"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="ToggleButton.rtab.raccent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#2F74CC"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="ToggleButton.rtab.raccent:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#1B4F91"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
   </Application.Styles>
 </Application>

@@ -38,12 +38,7 @@ public partial class MainWindow
                 Text = $"{Labels(b.Source)}{(b.Source == BodySource.Naca ? " " + b.NacaCode : "")}, хорда {b.Chord.ToString(Ci)} м, зона «{b.Zone}»" });
         }
         var row = Row();
-        row.Children.Add(MakeButton("Добавить тело", () =>
-        {
-            int n = _p.Bodies.Count + 1;
-            _p.Bodies.Add(new BodySpec { Name = "body" + n, Zone = "wall" + n, Chord = 0.4, OffsetX = 1.2, OffsetY = -0.15, AngleDeg = 20, NacaCode = "4412" });
-            GeometryChanged(); BuildOutline(); SelectPage("body:" + (n - 1));
-        }));
+        row.Children.Add(MakeButton("Добавить тело", AddBody));
         row.Children.Add(MakeButton("Импорт .dat…", () => _ = Safe(() => ImportDat(_p.Bodies.Count))));
         Note("Профили задаются кодом NACA (4 или 5 цифр) или импортом координат в формате Selig/Lednicer. " +
              "Несколько тел (например, профиль с закрылком) поддерживаются треугольными и гибридными сетками.");

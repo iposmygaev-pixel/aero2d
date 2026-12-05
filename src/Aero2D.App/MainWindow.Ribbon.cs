@@ -1,0 +1,201 @@
+using Aero2D.App.Views;
+using Aero2D.Core.Case;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+
+namespace Aero2D.App;
+
+// Лента команд: вкладки по этапам работы (как в CAD/CAE-пакетах), группы, иконки.
+// Новая команда — строка в BuildRibbon(); иконка — ветка в Views/IconView.Draw.
+public partial class MainWindow
+{
+    /// <summary>Команды, недоступные во время расчёта.</summary>
+    private readonly List<Control> _busyDisabled = new();
+    /// <summary>Команды, доступные только во время расчёта (стоп).</summary>
+    private readonly List<Control> _stopControls = new();
+    private readonly Dictionary<MeshKind, ToggleButton> _meshKindButtons = new();
+    private ToggleButton? _tgEdges, _tgZones;
+    private bool _syncingRibbon;
+
+    private void BuildRibbon()
+    {
+        var r = RibbonBar;
+        Action A(Func<Task> f) => () => _ = Safe(f);
+        T Busy<T>(T c) where T : Control { _busyDisabled.Add(c); return c; }
+        async Task IfFree(Action a) { if (!_busy && await ConfirmDiscard()) a(); }
+
+        // ---- панель быстрого доступа ----
+        Busy(r.Quick("new", "Новый проект (Ctrl+N)", A(() => IfFree(NewProject))));
+        Busy(r.Quick("open", "Открыть проект (Ctrl+O)", A(OpenDialog)));
+        r.Quick("save", "Сохранить (Ctrl+S)", A(Save));
+        r.QuickSeparator();
+        r.Quick("undo", "Отменить (Ctrl+Z)", () => UndoRedo(false));
+        r.Quick("redo", "Повторить (Ctrl+Y)", () => UndoRedo(true));
+        r.QuickSeparator();
+        Busy(r.Quick("run", "Запуск расчёта (F6)", A(() => RunSolver())));
+        _stopControls.Add(r.Quick("stop", "Остановить расчёт", Stop));
+
+        // ---- Файл ----
+        var t = r.Tab("Файл", accent: true);
+        var g = t.Group("Проект");
+        Busy(g.Large("new", "Новый", "Новый проект (Ctrl+N)", A(() => IfFree(NewProject))));
+        Busy(g.LargeMenu("template", "Из шаблона", "Новый проект из шаблона типовой задачи",
+            () => CaseTemplates.All.Select(tp => (tp.Title, (string?)tp.Description, A(() => IfFree(() => NewFromTemplate(tp)))))));
+        Busy(g.Large("open", "Открыть", "Открыть проект *.a2d (Ctrl+O)", A(OpenDialog)));
+        g.Large("save", "Сохранить", "Сохранить проект с сеткой и решением (Ctrl+S)", A(Save));
+        g.Small("saveas", "Сохранить как…", "Сохранить под другим именем", A(SaveAs));
+        g = t.Group("Импорт");
+        Busy(g.Large("import", "Контур профиля", "Импорт координат профиля (Selig/Lednicer, .dat) в первое тело", A(() => ImportDat(0))));
+        g = t.Group("Экспорт");
+        g.Small("vtk", "Поля в VTK", "Поля решения для ParaView (*.vtk)", A(() => Export("vtk")));
+        g.Small("csv", "Ячейки (CSV)", "Значения в центрах ячеек", A(() => Export("csv")));
+        g.Small("csv", "История (CSV)", "История невязок и сил", A(() => Export("hist")));
+        g.Small("csv", "По стенке (CSV)", "Распределение Cp и Cf по стенке", A(() => Export("wall")));
+        g.Small("csv", "Поляра (CSV)", "Таблица поляры", A(() => Export("polar")));
+        g.Large("image", "Изображение", "Сохранить текущий вид в PNG (Ctrl+P)", A(SaveImage));
+        g = t.Group("Программа");
+        g.Small("info", "О программе", "", A(About));
+        g.Small("exit", "Выход", "", Close);
+
+        // ---- Геометрия ----
+        t = r.Tab("Геометрия");
+        g = t.Group("Тела");
+        g.Large("airfoil", "Параметры тел", "Код NACA, хорда, угол установки, положение", () => SelectPage("geometry"));
+        g.Large("add-body", "Добавить тело", "Добавить второе тело (например, закрылок)", AddBody);
+        Busy(g.Large("import", "Импорт .dat", "Добавить тело из файла координат", A(() => ImportDat(_p.Bodies.Count))));
+        g = t.Group("Вид");
+        g.Large("show-geometry", "Показать геометрию", "", ShowGeometry);
+        g.Large("fitbody", "К телу", "Приблизить к телу", () => Graphics.FitBodies());
+
+        // ---- Сетка ----
+        t = r.Tab("Сетка");
+        g = t.Group("Тип сетки");
+        foreach (var (kind, icon, text, tip) in new[]
+        {
+            (MeshKind.OGrid, "ogrid", "O-сетка", "Структурированная O-сетка вокруг тела"),
+            (MeshKind.CGrid, "cgrid", "C-сетка", "Структурированная C-сетка со следом — для профилей с острой кромкой"),
+            (MeshKind.Triangular, "trimesh", "Треугольная", "Неструктурированная треугольная сетка, несколько тел"),
+            (MeshKind.Hybrid, "hybrid", "Гибридная", "Призматические слои у стенки + треугольники"),
+            (MeshKind.Channel, "channel", "Канал", "Канал с бугорком — внутренняя задача"),
+        })
+            _meshKindButtons[kind] = Busy(g.LargeToggle(icon, text, tip, on => SetMeshKind(kind, on)));
+        g = t.Group("Построение");
+        g.Large("mesh-params", "Параметры", "Параметры сетки выбранного типа", () => SelectPage("mesh"));
+        Busy(g.Large("mesh-build", "Построить", "Построить сетку (F5)", A(BuildMesh)));
+        g = t.Group("Проверка");
+        g.Small("mesh-check", "Проверка", "Проверка сетки: объёмы, замкнутость ячеек", MeshCheck);
+        g.Small("mesh-quality", "Качество", "Метрики качества и подсветка плохих ячеек", () => SelectPage("mesh-quality"));
+        g.Small("zones", "Зоны границ", "Список и переименование граничных зон", () => SelectPage("zones"));
+        g = t.Group("Вид");
+        g.Large("show-mesh", "Показать сетку", "", () => { ShowMesh(); });
+
+        // ---- Постановка ----
+        t = r.Tab("Постановка");
+        g = t.Group("Задача");
+        g.Large("general", "Общие", "Тип решателя: на основе плотности или несжимаемый", () => SelectPage("general"));
+        g.Large("models", "Модели", "Невязкая, ламинарная, турбулентная (SA)", () => SelectPage("models"));
+        g.Large("material", "Материал", "Свойства газа или жидкости", () => SelectPage("materials"));
+        g = t.Group("Условия");
+        g.Large("bc", "Граничные условия", "Условия на зонах границы", () => SelectPage("bc"));
+        g.Large("reference", "Опорные величины", "Опорные величины для коэффициентов", () => SelectPage("reference"));
+
+        // ---- Решение ----
+        t = r.Tab("Решение");
+        g = t.Group("Настройка");
+        g.Large("methods", "Методы", "Схема потоков, порядок, ограничитель", () => SelectPage("methods"));
+        g.Large("controls", "Управление", "CFL, схема по времени, линейный решатель", () => SelectPage("controls"));
+        g.Large("monitors", "Мониторы", "Критерии сходимости по невязкам и по силам", () => SelectPage("monitors"));
+        g = t.Group("Расчёт");
+        Busy(g.Large("init", "Инициализация", "Начальное поле по граничным условиям", () => Initialize()));
+        Busy(g.Large("run", "Запуск", "Запустить итерации (F6)", A(() => RunSolver())));
+        _stopControls.Add(g.Large("stop", "Стоп", "Прервать расчёт", Stop));
+        g.Small("general", "Параметры запуска", "Число итераций, обновление графики", () => SelectPage("run"));
+        g = t.Group("Серии и оценки");
+        g.Large("polar", "Поляра", "Серия расчётов по углу потока", () => SelectPage("polar"));
+        g.Large("panel", "Панельный метод", "Быстрая оценка: панельный метод с пограничным слоем", () => SelectPage("panel"));
+
+        // ---- Результаты ----
+        t = r.Tab("Результаты");
+        g = t.Group("Графика");
+        g.Large("contours", "Контуры", "Заливка поля величины", () => SelectPage("contours"));
+        g.Large("vectors", "Векторы", "Векторы скорости", () => SelectPage("vectors"));
+        g.Large("streamlines", "Линии тока", "Линии тока от гребёнки", () => SelectPage("streamlines"));
+        g = t.Group("Графики");
+        g.Large("wallplot", "По стенке", "Cp, Cf, y+ по стенке", () => SelectPage("xy"));
+        g.Large("lineplot", "Вдоль линии", "Величина вдоль произвольного отрезка", () => SelectPage("line-plot"));
+        g.Small("residuals", "Невязки", "", () => SelectPage("residuals"));
+        g.Small("forcemon", "Мониторы сил", "", () => ViewTabs.SelectedIndex = 3);
+        g.Small("polar", "Поляра", "", () => SelectPage("polar"));
+        g = t.Group("Отчёты");
+        g.Large("forces", "Силы и моменты", "Cl, Cd, Cm, составляющие давления и трения", () => SelectPage("forces"));
+        g.Large("export", "Экспорт", "VTK, CSV", () => SelectPage("export"));
+        g.Large("image", "Изображение", "Сохранить текущий вид в PNG (Ctrl+P)", A(SaveImage));
+
+        // ---- Вид ----
+        t = r.Tab("Вид");
+        g = t.Group("Масштаб");
+        g.Large("fit", "Вписать", "Вся расчётная область (двойной щелчок по графике)", () => Graphics.Fit());
+        g.Large("fitbody", "К телу", "Приблизить к телу", () => Graphics.FitBodies());
+        g = t.Group("Показ");
+        _tgEdges = g.SmallToggle("show-mesh", "Рёбра сетки", "Рёбра сетки поверх заливки", on =>
+        {
+            if (_syncingRibbon) return;
+            _contourMesh = on; Graphics.ShowMesh = on || _gfx == Gfx.Mesh; Graphics.Refresh();
+        });
+        _tgZones = g.SmallToggle("zone-colors", "Цвета зон", "Граничные зоны разными цветами", on =>
+        {
+            if (_syncingRibbon) return;
+            Graphics.ShowZones = on; Graphics.Refresh();
+        });
+        g = t.Group("Окна");
+        g.Small("view-graphics", "Графика", "", () => ViewTabs.SelectedIndex = 0);
+        g.Small("residuals", "Невязки", "", () => ViewTabs.SelectedIndex = 1);
+        g.Small("wallplot", "XY-график", "", () => ViewTabs.SelectedIndex = 2);
+        g.Small("forcemon", "Мониторы сил", "", () => ViewTabs.SelectedIndex = 3);
+
+        // ---- Справка ----
+        t = r.Tab("Справка");
+        g = t.Group("Справка");
+        g.Large("console", "Команды консоли", "Список команд консоли", A(() => RunCommand("help")));
+        g.Large("info", "О программе", "", A(About));
+
+        foreach (var c in _stopControls) c.IsEnabled = false;
+        r.Select("Геометрия");
+        SyncRibbon();
+    }
+
+    /// <summary>Состояние переключателей ленты по проекту и виду.</summary>
+    private void SyncRibbon()
+    {
+        if (_meshKindButtons.Count == 0) return;
+        _syncingRibbon = true;
+        try
+        {
+            foreach (var (k, b) in _meshKindButtons) b.IsChecked = k == _p.MeshKind;
+            if (_tgEdges != null) _tgEdges.IsChecked = _contourMesh;
+            if (_tgZones != null) _tgZones.IsChecked = Graphics.ShowZones;
+        }
+        finally { _syncingRibbon = false; }
+    }
+
+    private void SetMeshKind(MeshKind kind, bool on)
+    {
+        if (_syncingRibbon) return;
+        if (!on || _p.MeshKind == kind) { SyncRibbon(); return; }
+        _p.MeshKind = kind;
+        if (kind is MeshKind.OGrid or MeshKind.CGrid && _p.Bodies.Count > 1)
+            Log("Структурированные O/C-сетки строятся для одного тела — для нескольких тел выберите треугольную или гибридную.");
+        CommitHistory();
+        SetStatus("Тип сетки: " + Services.Labels.Enum(kind) + " — постройте сетку (F5)");
+        SyncRibbon();
+        SelectPage("mesh");
+    }
+
+    private void AddBody()
+    {
+        int n = _p.Bodies.Count + 1;
+        _p.Bodies.Add(new BodySpec { Name = "body" + n, Zone = "wall" + n, Chord = 0.4, OffsetX = 1.2, OffsetY = -0.15, AngleDeg = 20, NacaCode = "4412" });
+        GeometryChanged(); BuildOutline(); SelectPage("body:" + (n - 1));
+        CommitHistory();
+    }
+}

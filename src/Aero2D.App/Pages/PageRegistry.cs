@@ -126,10 +126,35 @@ public partial class MainWindow
 
     private static TreeViewItem ToTreeItem(OutlineNode n)
     {
-        var t = new TreeViewItem { Header = n.Title, Tag = n.Key, IsExpanded = true };
+        var header = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 5,
+            Children = { new IconView(TreeIcon(n.Key), 16), new TextBlock { Text = n.Title, VerticalAlignment = VerticalAlignment.Center } },
+        };
+        var t = new TreeViewItem { Header = header, Tag = n.Key, IsExpanded = true };
         foreach (var c in n.Children) t.Items.Add(ToTreeItem(c));
         if (n.Dynamic != null) foreach (var c in n.Dynamic()) t.Items.Add(ToTreeItem(c));
         return t;
+    }
+
+    /// <summary>Иконка узла дерева по ключу страницы.</summary>
+    private static string TreeIcon(string key)
+    {
+        if (key.StartsWith("body:")) return "airfoil";
+        if (key.StartsWith("bc:")) return "zone-colors";
+        return key switch
+        {
+            "geometry" => "airfoil", "mesh" => "show-mesh", "mesh-quality" => "mesh-quality", "zones" => "zones",
+            "setup" => "general", "general" => "general", "models" => "models", "materials" => "material",
+            "bc" => "bc", "reference" => "reference",
+            "solution" => "run", "methods" => "methods", "controls" => "controls", "monitors" => "monitors",
+            "init" => "init", "run" => "run", "polar" => "polar", "panel" => "panel",
+            "results" => "contours", "graphics" => "view-graphics", "show-mesh" => "show-mesh", "contours" => "contours",
+            "vectors" => "vectors", "streamlines" => "streamlines",
+            "plots" => "wallplot", "xy" => "wallplot", "line-plot" => "lineplot", "residuals" => "residuals",
+            "reports" => "report", "forces" => "forces", "export" => "export",
+            _ => "report",
+        };
     }
 
     private void BuildOutline()
