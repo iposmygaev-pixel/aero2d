@@ -37,6 +37,7 @@ public partial class MainWindow : Window
     private FvSolver? _savedSolver;
     private int _savedIteration;
     private bool _forceClose;
+    private bool _outlineReady;
 
     // --- отображение результатов ---
     private enum Gfx { Geometry, Mesh, Contours, Vectors, Quality }
@@ -72,7 +73,7 @@ public partial class MainWindow : Window
         };
         Outline.SelectionChanged += (_, _) =>
         {
-            if (Outline.SelectedItem is TreeViewItem { Tag: string tag }) ShowPage(tag);
+            if (!_rebuildingOutline && Outline.SelectedItem is TreeViewItem { Tag: string tag }) ShowPage(tag);
         };
         KeyDown += OnKey;
         Closing += async (_, e) =>
@@ -84,6 +85,7 @@ public partial class MainWindow : Window
         Log("Aero2D " + typeof(Project).Assembly.GetName().Version?.ToString(3) + " — двумерная аэродинамика: панельный метод, Эйлер, Навье–Стокс, RANS (SA).");
         Log("Порядок работы: Геометрия → Сетка → Постановка → Решение → Результаты. Команда help — список команд консоли.");
         RegisterPages();
+        _outlineReady = true;
         RegisterCommands();
         NewProject();
         Opened += async (_, _) =>
@@ -159,7 +161,7 @@ public partial class MainWindow : Window
         foreach (var c in _busyDisabled) c.IsEnabled = !busy;
         foreach (var c in _stopControls) c.IsEnabled = busy && _cts != null;
         if (status != null) SetStatus(status);
-        if (!busy) UpdateTitle();
+        if (!busy) { UpdateTitle(); if (_outlineReady) BuildOutline(); }
     }
 
     private void UpdateMeshStatus()
@@ -429,7 +431,7 @@ public partial class MainWindow : Window
     private void CommitHistory()
     {
         if (_busy) return;
-        _history.Commit(_p);
+        if (_history.Commit(_p)) BuildOutline(); // краткие состояния в дереве (модель, тип ГУ)
         UpdateTitle();
         SyncRibbon();
     }

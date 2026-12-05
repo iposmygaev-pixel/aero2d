@@ -18,7 +18,7 @@
       </Grid>
     </Border>
 
-    <Grid ColumnDefinitions="230,4,360,4,*" Margin="4">
+    <Grid ColumnDefinitions="240,4,350,4,*" Margin="4">
       <!-- Дерево проекта -->
       <Border Classes="panel">
         <DockPanel>

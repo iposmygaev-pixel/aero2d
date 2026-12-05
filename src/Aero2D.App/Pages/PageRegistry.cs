@@ -32,7 +32,12 @@ public partial class MainWindow
     private sealed record OutlineNode(string Title, string Key, params OutlineNode[] Children)
     {
         public Func<IEnumerable<OutlineNode>>? Dynamic { get; init; }
+        /// <summary>Краткое состояние серым после названия (модель, тип ГУ, размер сетки).</summary>
+        public string? Info { get; init; }
     }
+
+    /// <summary>Развёрнутые узлы дерева (сохраняются при перестроении). По умолчанию развёрнуты только разделы верхнего уровня.</summary>
+    private readonly HashSet<string> _expanded = new() { "geometry", "setup", "solution", "results" };
 
     private readonly Dictionary<string, Action<string>> _pages = new();
     private readonly List<(string Prefix, Action<string> Build)> _prefixPages = new();
@@ -81,24 +86,37 @@ public partial class MainWindow
         RegisterPage(PageExport, "export");
     }
 
-    /// <summary>Структура дерева проекта (Setup → Solution → Results).</summary>
+    /// <summary>
+    /// Структура дерева проекта (Геометрия → Сетка → Постановка → Решение → Результаты), как в CAE-пакетах:
+    /// разделы верхнего уровня развёрнуты, подсписки (зоны ГУ, графика, графики, отчёты) свёрнуты.
+    /// </summary>
     private IEnumerable<OutlineNode> OutlineModel()
     {
+        var s = _p.Setup;
         yield return new OutlineNode("Геометрия", "geometry")
         {
-            Dynamic = () => _p.Bodies.Select((b, i) => new OutlineNode(b.Name, "body:" + i)),
+            Dynamic = () => _p.Bodies.Select((b, i) => new OutlineNode(b.Name, "body:" + i)
+            {
+                Info = b.Source switch { BodySource.Naca => "NACA " + b.NacaCode, BodySource.Circle => "круг", BodySource.Ellipse => "эллипс", _ => "точки" },
+            }),
         };
         yield return new OutlineNode("Сетка", "mesh",
             new OutlineNode("Качество", "mesh-quality"),
-            new OutlineNode("Зоны", "zones"));
+            new OutlineNode("Зоны", "zones"))
+        {
+            Info = _p.Mesh != null ? $"{_p.Mesh.CellCount} яч." : "нет",
+        };
         yield return new OutlineNode("Постановка", "setup",
-            new OutlineNode("Общие", "general"),
-            new OutlineNode("Модели", "models"),
+            new OutlineNode("Общие", "general") { Info = s.Solver == SolverKind.DensityBased ? "сжимаемый" : "несжимаемый" },
+            new OutlineNode("Модели", "models")
+            {
+                Info = s.Viscous switch { ViscousModel.Inviscid => "Эйлер", ViscousModel.Laminar => "ламинарное", ViscousModel.SpalartAllmaras => "SA", _ => s.Viscous.ToString() },
+            },
             new OutlineNode("Материалы", "materials"),
             new OutlineNode("Граничные условия", "bc")
             {
-                Dynamic = () => (_p.Mesh?.Zones.Select(z => z.Name) ?? _p.Setup.Boundaries.Select(b => b.Zone))
-                    .Select(z => new OutlineNode(z, "bc:" + z)),
+                Dynamic = () => (_p.Mesh?.Zones.Select(z => z.Name) ?? s.Boundaries.Select(b => b.Zone))
+                    .Select(z => new OutlineNode(z, "bc:" + z) { Info = BcShort(s.Bc(z)?.Type) }),
             },
             new OutlineNode("Опорные величины", "reference"));
         yield return new OutlineNode("Решение", "solution",
@@ -106,8 +124,8 @@ public partial class MainWindow
             new OutlineNode("Управление", "controls"),
             new OutlineNode("Мониторы", "monitors"),
             new OutlineNode("Инициализация", "init"),
-            new OutlineNode("Запуск расчёта", "run"),
-            new OutlineNode("Поляра", "polar"),
+            new OutlineNode("Запуск расчёта", "run") { Info = _p.Solver != null ? $"{_itOffset + _p.Solver.Iteration} ит." : null },
+            new OutlineNode("Поляра", "polar") { Info = _p.Polar.Count > 0 ? $"{_p.Polar.Count} т." : null },
             new OutlineNode("Панельный метод", "panel"));
         yield return new OutlineNode("Результаты", "results",
             new OutlineNode("Графика", "graphics",
@@ -116,24 +134,35 @@ public partial class MainWindow
                 new OutlineNode("Векторы", "vectors"),
                 new OutlineNode("Линии тока", "streamlines")),
             new OutlineNode("Графики", "plots",
-                new OutlineNode("XY-график по стенке", "xy"),
-                new OutlineNode("График вдоль линии", "line-plot"),
+                new OutlineNode("По стенке", "xy"),
+                new OutlineNode("Вдоль линии", "line-plot"),
                 new OutlineNode("Невязки", "residuals")),
             new OutlineNode("Отчёты", "reports",
                 new OutlineNode("Силы и моменты", "forces"),
                 new OutlineNode("Экспорт", "export")));
     }
 
-    private static TreeViewItem ToTreeItem(OutlineNode n)
+    private static string? BcShort(BcType? t) => t switch
     {
-        var header = new StackPanel
-        {
-            Orientation = Orientation.Horizontal, Spacing = 5,
-            Children = { new IconView(TreeIcon(n.Key), 16), new TextBlock { Text = n.Title, VerticalAlignment = VerticalAlignment.Center } },
-        };
-        var t = new TreeViewItem { Header = header, Tag = n.Key, IsExpanded = true };
+        BcType.Wall => "стенка", BcType.PressureFarfield => "дальнее поле", BcType.VelocityInlet => "вход",
+        BcType.PressureOutlet => "выход", BcType.Symmetry => "симметрия", null => null, _ => t.ToString(),
+    };
+
+    private TreeViewItem ToTreeItem(OutlineNode n)
+    {
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        header.Children.Add(new IconView(TreeIcon(n.Key), 16));
+        header.Children.Add(new TextBlock { Text = n.Title, VerticalAlignment = VerticalAlignment.Center });
+        if (!string.IsNullOrEmpty(n.Info))
+            header.Children.Add(new TextBlock { Text = n.Info, Classes = { "tinfo" }, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 0, 0) });
+        var t = new TreeViewItem { Header = header, Tag = n.Key, IsExpanded = _expanded.Contains(n.Key) };
         foreach (var c in n.Children) t.Items.Add(ToTreeItem(c));
         if (n.Dynamic != null) foreach (var c in n.Dynamic()) t.Items.Add(ToTreeItem(c));
+        t.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != TreeViewItem.IsExpandedProperty) return;
+            if (t.IsExpanded) _expanded.Add(n.Key); else _expanded.Remove(n.Key);
+        };
         return t;
     }
 
@@ -159,12 +188,20 @@ public partial class MainWindow
 
     private void BuildOutline()
     {
-        Outline.ItemsSource = null;
-        Outline.Items.Clear();
-        foreach (var r in OutlineModel()) Outline.Items.Add(ToTreeItem(r));
+        _rebuildingOutline = true;
+        try
+        {
+            Outline.ItemsSource = null;
+            Outline.Items.Clear();
+            foreach (var r in OutlineModel()) Outline.Items.Add(ToTreeItem(r));
+            if (_currentPage.Length > 0 && FindNode(_currentPage) is { } sel) { ExpandParents(sel); Outline.SelectedItem = sel; }
+        }
+        finally { _rebuildingOutline = false; }
     }
 
-    private void SelectPage(string tag)
+    private bool _rebuildingOutline;
+
+    private TreeViewItem? FindNode(string tag)
     {
         TreeViewItem? Find(IEnumerable<object?> items)
         {
@@ -176,9 +213,22 @@ public partial class MainWindow
                 }
             return null;
         }
-        var node = Find(Outline.Items);
+        return Find(Outline.Items);
+    }
+
+    /// <summary>Развернуть родителей узла, чтобы он был виден (переход с ленты к свёрнутому узлу).</summary>
+    private static void ExpandParents(TreeViewItem node)
+    {
+        for (var p = node.Parent as TreeViewItem; p != null; p = p.Parent as TreeViewItem) p.IsExpanded = true;
+    }
+
+    private void SelectPage(string tag)
+    {
+        var node = FindNode(tag);
+        if (node != null) ExpandParents(node);
         if (node != null && !ReferenceEquals(Outline.SelectedItem, node)) Outline.SelectedItem = node;
         else ShowPage(tag);
+        node?.BringIntoView();
     }
 
     private void ShowPage(string tag)
