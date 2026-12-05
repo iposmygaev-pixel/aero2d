@@ -144,8 +144,9 @@ public sealed class Project
         var zones = Mesh.Zones.Select(z => z.Name).ToList();
         Setup.AutoAssign(zones);
         var ff = Setup.Boundaries.FirstOrDefault(b => b.Type == BcType.PressureFarfield);
-        foreach (var b in Setup.Boundaries.Where(b => zones.Contains(b.Zone) && b.Type == BcType.PressureFarfield && ff != null && b != ff))
-        { b.Mach = ff.Mach; b.FlowAngleDeg = ff.FlowAngleDeg; b.Pressure = ff.Pressure; b.Temperature = ff.Temperature; }
+        if (ff == null) return;
+        foreach (var b in Setup.Boundaries.Where(b => zones.Contains(b.Zone) && b.Type == BcType.PressureFarfield && b != ff))
+        { b.Mach = ff.Mach; b.Velocity = ff.Velocity; b.FlowAngleDeg = ff.FlowAngleDeg; b.Pressure = ff.Pressure; b.Temperature = ff.Temperature; b.TurbViscosityRatio = ff.TurbViscosityRatio; }
     }
 
     /// <summary>Опорные величины: по первому дальнему полю/входу, длина — хорда первого тела.</summary>

@@ -1,0 +1,138 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:Aero2D.App.Views"
+        x:Class="Aero2D.App.MainWindow"
+        Title="Aero2D" Width="1400" Height="880" MinWidth="900" MinHeight="600"
+        WindowStartupLocation="CenterScreen" Background="#EEF0F3">
+  <DockPanel>
+    <!-- Меню -->
+    <Menu DockPanel.Dock="Top" Background="#F7F8FA">
+      <MenuItem Header="_Файл">
+        <MenuItem Header="Новый проект" x:Name="MiNew" InputGesture="Ctrl+N"/>
+        <MenuItem Header="Открыть…" x:Name="MiOpen" InputGesture="Ctrl+O"/>
+        <MenuItem Header="Сохранить" x:Name="MiSave" InputGesture="Ctrl+S"/>
+        <MenuItem Header="Сохранить как…" x:Name="MiSaveAs"/>
+        <Separator/>
+        <MenuItem Header="Импорт контура профиля (.dat)…" x:Name="MiImportDat"/>
+        <MenuItem Header="Экспорт">
+          <MenuItem Header="Поля в VTK (ParaView)…" x:Name="MiExportVtk"/>
+          <MenuItem Header="Данные в ячейках (CSV)…" x:Name="MiExportCsv"/>
+          <MenuItem Header="История невязок и сил (CSV)…" x:Name="MiExportHist"/>
+          <MenuItem Header="Распределение по стенке (CSV)…" x:Name="MiExportWall"/>
+        </MenuItem>
+        <Separator/>
+        <MenuItem Header="Выход" x:Name="MiExit"/>
+      </MenuItem>
+      <MenuItem Header="_Сетка">
+        <MenuItem Header="Построить сетку" x:Name="MiMesh" InputGesture="F5"/>
+        <MenuItem Header="Проверка сетки" x:Name="MiMeshCheck"/>
+        <MenuItem Header="Качество сетки" x:Name="MiMeshQuality"/>
+      </MenuItem>
+      <MenuItem Header="_Решение">
+        <MenuItem Header="Инициализация" x:Name="MiInit"/>
+        <MenuItem Header="Запуск расчёта" x:Name="MiRun" InputGesture="F6"/>
+        <MenuItem Header="Остановить" x:Name="MiStop"/>
+        <Separator/>
+        <MenuItem Header="Панельный метод" x:Name="MiPanel"/>
+      </MenuItem>
+      <MenuItem Header="_Результаты">
+        <MenuItem Header="Контуры" x:Name="MiContours"/>
+        <MenuItem Header="Векторы" x:Name="MiVectors"/>
+        <MenuItem Header="Распределение по стенке" x:Name="MiWallPlot"/>
+        <MenuItem Header="Отчёт: силы" x:Name="MiForces"/>
+      </MenuItem>
+      <MenuItem Header="_Вид">
+        <MenuItem Header="Вписать" x:Name="MiFit"/>
+        <MenuItem Header="Приблизить к телу" x:Name="MiFitBody"/>
+        <MenuItem Header="Показать сетку" x:Name="MiShowMesh" ToggleType="CheckBox" IsChecked="True"/>
+        <MenuItem Header="Цветные зоны границ" x:Name="MiShowZones" ToggleType="CheckBox" IsChecked="True"/>
+      </MenuItem>
+      <MenuItem Header="_Справка">
+        <MenuItem Header="О программе" x:Name="MiAbout"/>
+      </MenuItem>
+    </Menu>
+
+    <!-- Панель инструментов -->
+    <Border DockPanel.Dock="Top" Background="#F7F8FA" BorderBrush="#C9CED6" BorderThickness="0,1,0,1" Padding="4,3">
+      <StackPanel Orientation="Horizontal" Spacing="3">
+        <Button x:Name="TbNew" Content="Новый" ToolTip.Tip="Новый проект"/>
+        <Button x:Name="TbOpen" Content="Открыть" ToolTip.Tip="Открыть проект (*.a2d)"/>
+        <Button x:Name="TbSave" Content="Сохранить" ToolTip.Tip="Сохранить проект с сеткой и решением"/>
+        <Rectangle Width="1" Fill="#C9CED6" Margin="4,2"/>
+        <Button x:Name="TbMesh" Content="Сетка" ToolTip.Tip="Построить сетку (F5)"/>
+        <Button x:Name="TbInit" Content="Инициализация" ToolTip.Tip="Инициализировать поле по граничным условиям"/>
+        <Button x:Name="TbRun" Content="▶ Расчёт" ToolTip.Tip="Запустить итерации (F6)"/>
+        <Button x:Name="TbStop" Content="■ Стоп" IsEnabled="False" ToolTip.Tip="Прервать расчёт"/>
+        <Rectangle Width="1" Fill="#C9CED6" Margin="4,2"/>
+        <Button x:Name="TbFit" Content="Вписать" ToolTip.Tip="Вписать в окно (двойной щелчок по графике)"/>
+        <Button x:Name="TbFitBody" Content="К телу" ToolTip.Tip="Приблизить к телу"/>
+      </StackPanel>
+    </Border>
+
+    <!-- Строка состояния -->
+    <Border DockPanel.Dock="Bottom" Background="#E4E8EE" BorderBrush="#C9CED6" BorderThickness="0,1,0,0" Padding="6,2">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+        <TextBlock x:Name="StatusText" Text="Готово"/>
+        <ProgressBar x:Name="StatusProgress" Grid.Column="1" Width="160" Height="10" MinHeight="10" Margin="8,0" IsVisible="False" IsIndeterminate="True"/>
+        <TextBlock x:Name="StatusMesh" Grid.Column="2" Margin="16,0" Foreground="#404650"/>
+        <TextBlock x:Name="StatusCursor" Grid.Column="3" MinWidth="320" Foreground="#404650" FontFamily="Consolas,Menlo,monospace"/>
+      </Grid>
+    </Border>
+
+    <Grid ColumnDefinitions="230,4,360,4,*" Margin="4">
+      <!-- Дерево проекта -->
+      <Border Classes="panel">
+        <DockPanel>
+          <Border Classes="title" DockPanel.Dock="Top"><TextBlock Text="Дерево проекта" FontWeight="SemiBold"/></Border>
+          <TreeView x:Name="Outline" Padding="2"/>
+        </DockPanel>
+      </Border>
+      <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns"/>
+
+      <!-- Панель задачи -->
+      <Border Classes="panel" Grid.Column="2">
+        <DockPanel>
+          <Border Classes="title" DockPanel.Dock="Top"><TextBlock x:Name="TaskTitle" Text="Панель задачи" FontWeight="SemiBold"/></Border>
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled" Padding="8,4,10,8">
+            <StackPanel x:Name="TaskPanel" Spacing="4"/>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+      <GridSplitter Grid.Column="3" Background="Transparent" ResizeDirection="Columns"/>
+
+      <!-- Графика + консоль -->
+      <Grid Grid.Column="4" RowDefinitions="*,4,190">
+        <Border Classes="panel">
+          <TabControl x:Name="ViewTabs" Padding="0" Margin="0">
+            <TabItem Header="Графика">
+              <v:GraphicsView x:Name="Graphics"/>
+            </TabItem>
+            <TabItem Header="Невязки">
+              <v:PlotView x:Name="ResidualPlot"/>
+            </TabItem>
+            <TabItem Header="XY-график">
+              <v:PlotView x:Name="XyPlot"/>
+            </TabItem>
+            <TabItem Header="Мониторы сил">
+              <v:PlotView x:Name="ForcePlot"/>
+            </TabItem>
+          </TabControl>
+        </Border>
+        <GridSplitter Grid.Row="1" Background="Transparent" ResizeDirection="Rows"/>
+        <Border Classes="panel" Grid.Row="2">
+          <DockPanel>
+            <Border Classes="title" DockPanel.Dock="Top"><TextBlock Text="Консоль" FontWeight="SemiBold"/></Border>
+            <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*" Background="#F7F8FA">
+              <TextBlock Text=">" Margin="6,0,4,0" VerticalAlignment="Center" FontFamily="Consolas,Menlo,monospace"/>
+              <TextBox x:Name="ConsoleInput" Grid.Column="1" BorderThickness="0" Background="Transparent"
+                       FontFamily="Consolas,Menlo,monospace" Watermark="команда (help — список команд)"/>
+            </Grid>
+            <TextBox x:Name="ConsoleText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" BorderThickness="0"
+                     FontFamily="Consolas,Menlo,monospace" FontSize="11.5" Background="White"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+          </DockPanel>
+        </Border>
+      </Grid>
+    </Grid>
+  </DockPanel>
+</Window>

@@ -1,0 +1,117 @@
+namespace Aero2D.App.Services;
+
+/// <summary>Русские подписи для свойств и значений перечислений в панели свойств.</summary>
+public static class Labels
+{
+    private static readonly Dictionary<string, string> Props = new()
+    {
+        // Тело
+        ["BodySpec.Name"] = "Имя", ["BodySpec.Zone"] = "Зона стенки", ["BodySpec.Source"] = "Источник геометрии",
+        ["BodySpec.NacaCode"] = "Профиль NACA (4/5 цифр)", ["BodySpec.PointsPerSide"] = "Точек на сторону",
+        ["BodySpec.Chord"] = "Хорда / диаметр, м", ["BodySpec.AspectRatio"] = "Отношение осей b/a",
+        ["BodySpec.AngleDeg"] = "Угол установки, °", ["BodySpec.OffsetX"] = "Смещение X, м", ["BodySpec.OffsetY"] = "Смещение Y, м",
+        // Структурированная сетка
+        ["StructuredMeshSettings.SurfacePoints"] = "Узлов по поверхности",
+        ["StructuredMeshSettings.NormalLayers"] = "Узлов по нормали",
+        ["StructuredMeshSettings.FirstCellHeight"] = "Высота 1-й ячейки, хорд",
+        ["StructuredMeshSettings.FarfieldDistance"] = "Дальняя граница, хорд",
+        ["StructuredMeshSettings.WakeLength"] = "Длина следа, хорд",
+        ["StructuredMeshSettings.WakePoints"] = "Узлов по следу",
+        ["StructuredMeshSettings.EdgeClustering"] = "Сгущение к кромкам",
+        ["StructuredMeshSettings.Smoothing"] = "Сглаживание слоёв",
+        ["StructuredMeshSettings.WallZone"] = "Зона стенки", ["StructuredMeshSettings.FarfieldZone"] = "Зона дальнего поля",
+        ["StructuredMeshSettings.OutletZone"] = "Зона выхода",
+        // Неструктурированная
+        ["UnstructuredMeshSettings.Farfield"] = "Форма внешней границы",
+        ["UnstructuredMeshSettings.FarfieldRadius"] = "Радиус внешней границы, м",
+        ["UnstructuredMeshSettings.RectMin"] = "Прямоугольник: мин. угол",
+        ["UnstructuredMeshSettings.RectMax"] = "Прямоугольник: макс. угол",
+        ["UnstructuredMeshSettings.FarfieldCenter"] = "Центр внешней границы",
+        ["UnstructuredMeshSettings.SurfacePoints"] = "Узлов на теле",
+        ["UnstructuredMeshSettings.SurfaceClustering"] = "Сгущение к кромкам",
+        ["UnstructuredMeshSettings.FarfieldPoints"] = "Узлов на внешней границе",
+        ["UnstructuredMeshSettings.MaxCellSize"] = "Макс. размер ячейки, м",
+        ["UnstructuredMeshSettings.GrowthRate"] = "Скорость роста размера",
+        ["UnstructuredMeshSettings.MinAngle"] = "Мин. угол треугольника, °",
+        ["UnstructuredMeshSettings.SmoothingPasses"] = "Проходов сглаживания",
+        ["UnstructuredMeshSettings.PrismLayers"] = "Призматические слои",
+        ["UnstructuredMeshSettings.LayerCount"] = "Число слоёв",
+        ["UnstructuredMeshSettings.FirstLayerHeight"] = "Высота 1-го слоя, м",
+        ["UnstructuredMeshSettings.LayerGrowth"] = "Коэффициент роста слоёв",
+        ["UnstructuredMeshSettings.FarfieldZone"] = "Зона дальнего поля", ["UnstructuredMeshSettings.InletZone"] = "Зона входа",
+        ["UnstructuredMeshSettings.OutletZone"] = "Зона выхода", ["UnstructuredMeshSettings.TopZone"] = "Зона верха",
+        ["UnstructuredMeshSettings.BottomZone"] = "Зона низа",
+        // Канал
+        ["ChannelSpec.Length"] = "Длина, м", ["ChannelSpec.Height"] = "Высота, м", ["ChannelSpec.Nx"] = "Ячеек по X",
+        ["ChannelSpec.Ny"] = "Ячеек по Y", ["ChannelSpec.WallGrowth"] = "Сгущение к нижней стенке",
+        ["ChannelSpec.BumpHeight"] = "Высота бугорка (доля H)", ["ChannelSpec.BumpStart"] = "Начало бугорка, м",
+        ["ChannelSpec.BumpEnd"] = "Конец бугорка, м",
+        // Общие
+        ["FlowSetup.Solver"] = "Тип решателя", ["FlowSetup.Viscous"] = "Модель вязкости",
+        ["FlowSetup.ConvergenceCriterion"] = "Критерий сходимости невязок",
+        // Материал
+        ["Material.Name"] = "Название", ["Material.Gamma"] = "Показатель адиабаты γ", ["Material.R"] = "Газовая постоянная R, Дж/(кг·К)",
+        ["Material.ViscosityLaw"] = "Закон вязкости", ["Material.Viscosity"] = "Вязкость μ, Па·с",
+        ["Material.SutherlandT0"] = "Сазерленд: T₀, К", ["Material.SutherlandS"] = "Сазерленд: S, К",
+        ["Material.SutherlandMu0"] = "Сазерленд: μ₀, Па·с", ["Material.Prandtl"] = "Число Прандтля",
+        ["Material.TurbulentPrandtl"] = "Турбулентное число Прандтля", ["Material.Density"] = "Плотность (несжим.), кг/м³",
+        // ГУ
+        ["BoundaryCondition.Zone"] = "Зона", ["BoundaryCondition.Type"] = "Тип условия",
+        ["BoundaryCondition.Mach"] = "Число Маха", ["BoundaryCondition.Pressure"] = "Давление (статич.), Па",
+        ["BoundaryCondition.Temperature"] = "Температура, К", ["BoundaryCondition.Velocity"] = "Скорость, м/с",
+        ["BoundaryCondition.FlowAngleDeg"] = "Угол потока, °", ["BoundaryCondition.TurbViscosityRatio"] = "Отношение μt/μ",
+        ["BoundaryCondition.SlipWall"] = "Скольжение (невязкая стенка)", ["BoundaryCondition.WallTemperature"] = "Температура стенки, К (0 — адиабат.)",
+        // Опорные
+        ["ReferenceValues.Area"] = "Площадь (хорда×1 м), м²", ["ReferenceValues.Length"] = "Длина, м",
+        ["ReferenceValues.Velocity"] = "Скорость, м/с", ["ReferenceValues.Density"] = "Плотность, кг/м³",
+        ["ReferenceValues.Pressure"] = "Давление, Па", ["ReferenceValues.MomentCenter"] = "Центр моментов",
+        ["ReferenceValues.FlowAngleDeg"] = "Угол потока, °",
+        // Методы
+        ["SolutionMethods.Flux"] = "Схема потока", ["SolutionMethods.Order"] = "Порядок (поток)",
+        ["SolutionMethods.Limiter"] = "Ограничитель градиента", ["SolutionMethods.VenkatK"] = "Параметр K Венкатакришнана",
+        ["SolutionMethods.TurbulenceOrder"] = "Порядок (турбулентность)",
+        // Управление
+        ["SolutionControls.TimeScheme"] = "Схема по псевдовремени", ["SolutionControls.GmresRestart"] = "GMRES: перезапуск",
+        ["SolutionControls.GmresMaxIterations"] = "GMRES: макс. итераций", ["SolutionControls.GmresTolerance"] = "GMRES: относит. точность",
+        ["SolutionControls.ImplicitSweeps"] = "LU-SGS: проходов", ["SolutionControls.Cfl"] = "Число Куранта (начальное)",
+        ["SolutionControls.CflMax"] = "Число Куранта (макс.)", ["SolutionControls.CflRamp"] = "Рост CFL за итерацию",
+        ["SolutionControls.FirstOrderIterations"] = "Итераций 1-го порядка в начале",
+        ["SolutionControls.ArtificialCompressibility"] = "Иск. сжимаемость β (× U²)",
+        ["SolutionControls.UnderRelaxation"] = "Нижняя релаксация",
+        // Панельный метод
+        ["PanelSettings.AlphaDeg"] = "Угол атаки, °", ["PanelSettings.Reynolds"] = "Число Рейнольдса",
+        ["PanelSettings.Mach"] = "Число Маха (поправка Кармана–Цяня)", ["PanelSettings.Panels"] = "Число панелей",
+        ["PanelSettings.ForcedTransitionUpper"] = "Принуд. переход, верх (x/c)",
+        ["PanelSettings.ForcedTransitionLower"] = "Принуд. переход, низ (x/c)",
+        // Проект
+        ["Project.Name"] = "Имя проекта", ["Project.MeshKind"] = "Тип сетки", ["Project.IterationsToRun"] = "Число итераций",
+    };
+
+    private static readonly Dictionary<string, string> Enums = new()
+    {
+        ["FarfieldShape.Circle"] = "Окружность", ["FarfieldShape.Rectangle"] = "Прямоугольник (аэродинамическая труба)",
+        ["BodySource.Naca"] = "Профиль NACA", ["BodySource.Points"] = "Точки (импорт)", ["BodySource.Circle"] = "Круг",
+        ["BodySource.Ellipse"] = "Эллипс",
+        ["MeshKind.OGrid"] = "Структурированная O-сетка", ["MeshKind.CGrid"] = "Структурированная C-сетка",
+        ["MeshKind.Triangular"] = "Неструктурированная (треугольники)", ["MeshKind.Hybrid"] = "Гибридная (призм. слои + треугольники)",
+        ["MeshKind.Channel"] = "Канал (внутреннее течение)",
+        ["SolverKind.DensityBased"] = "На основе плотности (сжимаемый)",
+        ["SolverKind.PressureBasedIncompressible"] = "Несжимаемый (иск. сжимаемость)",
+        ["ViscousModel.Inviscid"] = "Невязкое (Эйлер)", ["ViscousModel.Laminar"] = "Ламинарное (Навье–Стокс)",
+        ["ViscousModel.SpalartAllmaras"] = "Спаларт–Аллмарас (RANS)",
+        ["FluxScheme.Roe"] = "Роу", ["FluxScheme.Rusanov"] = "Русанов",
+        ["SpatialOrder.First"] = "Первый, против потока", ["SpatialOrder.Second"] = "Второй, против потока",
+        ["TimeScheme.ImplicitGmres"] = "Неявная, Ньютон–Крылов (GMRES+ILU0)", ["TimeScheme.ImplicitLuSgs"] = "Неявная, LU-SGS",
+        ["TimeScheme.ExplicitRungeKutta"] = "Явная, Рунге–Кутта 4 ст.",
+        ["LimiterKind.None"] = "Нет", ["LimiterKind.Venkatakrishnan"] = "Венкатакришнан", ["LimiterKind.Barth"] = "Барт–Йесперсен",
+        ["BcType.Wall"] = "Стенка", ["BcType.PressureFarfield"] = "Дальнее поле (давление)", ["BcType.VelocityInlet"] = "Вход (скорость)",
+        ["BcType.PressureOutlet"] = "Выход (давление)", ["BcType.Symmetry"] = "Симметрия", ["BcType.Interior"] = "Внутренняя",
+        ["ViscosityLaw.Constant"] = "Постоянная", ["ViscosityLaw.Sutherland"] = "Сазерленд",
+    };
+
+    public static string Prop(Type owner, string name) =>
+        Props.TryGetValue(owner.Name + "." + name, out var s) ? s : name;
+
+    public static string Enum(object value) =>
+        Enums.TryGetValue(value.GetType().Name + "." + value, out var s) ? s : value.ToString() ?? "";
+}

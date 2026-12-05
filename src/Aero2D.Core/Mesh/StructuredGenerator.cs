@@ -213,15 +213,53 @@ public static class StructuredGenerator
             double t = (cum[j] - cum[jFix]) / (cum[L] - cum[jFix]);
             layers.Add(Enumerable.Range(0, n).Select(i => Vec2.Lerp(top[i], o[i], t)).ToArray());
         }
-        // Управляющая функция ψ_j = -s_ηη / s_η по заданному распределению шагов
-        var psi = new double[L + 1];
-        for (int j = jFix + 1; j < L; j++) psi[j] = -2 * (heights[j] - heights[j - 1]) / (heights[j] + heights[j - 1]);
-        Winslow(layers, closed, jFix + 1, L - 1, psi, chord);
+        // Функции управления по начальной алгебраической сетке: φ, ψ подбираются так, чтобы она точно
+        // удовлетворяла уравнениям α(x_ξξ+φx_ξ) − 2βx_ξη + γ(x_ηη+ψx_η) = 0. Затем поля φ, ψ сглаживаются —
+        // решение сохраняет распределение шагов (и непрерывность высот на стыке с пристеночными слоями),
+        // а изломы линий сетки убираются.
+        var phi = new double[L + 1][]; var psi = new double[L + 1][];
+        for (int j = 0; j <= L; j++) { phi[j] = new double[n]; psi[j] = new double[n]; }
+        int iLo = closed ? 0 : 1, iHi = closed ? n - 1 : n - 2;
+        for (int j = jFix + 1; j < L; j++)
+        {
+            var row = layers[j]; var dn = layers[j - 1]; var up = layers[j + 1];
+            for (int i = iLo; i <= iHi; i++)
+            {
+                int im = (i - 1 + n) % n, ip = (i + 1) % n;
+                var xi = (row[ip] - row[im]) * 0.5; var eta = (up[i] - dn[i]) * 0.5;
+                var xixi = row[ip] + row[im] - row[i] * 2; var etaeta = up[i] + dn[i] - row[i] * 2;
+                var xie = (up[ip] - dn[ip] - up[im] + dn[im]) * 0.25;
+                double al = eta.LengthSq, be = Vec2.Dot(xi, eta), ga = xi.LengthSq;
+                var R = xixi * al - xie * (2 * be) + etaeta * ga;
+                // [x_ξ x_η]·[αφ; γψ] = −R
+                double det = Vec2.Cross(xi, eta);
+                if (Math.Abs(det) < 1e-300) continue;
+                double u = Vec2.Cross(-1 * R, eta) / det, v = Vec2.Cross(xi, -1 * R) / det;
+                phi[j][i] = u / Math.Max(al, 1e-300);
+                psi[j][i] = v / Math.Max(ga, 1e-300);
+            }
+        }
+        // сглаживание функций управления (по ξ и η)
+        for (int pass = 0; pass < 20; pass++)
+        {
+            for (int j = jFix + 1; j < L; j++)
+            {
+                var a0 = (double[])phi[j].Clone(); var b0 = (double[])psi[j].Clone();
+                for (int i = iLo; i <= iHi; i++)
+                {
+                    int im = (i - 1 + n) % n, ip = (i + 1) % n;
+                    if (!closed) { im = Math.Max(im, iLo); ip = Math.Min(ip, iHi); }
+                    phi[j][i] = 0.25 * a0[im] + 0.5 * a0[i] + 0.25 * a0[ip];
+                    psi[j][i] = 0.25 * b0[im] + 0.5 * b0[i] + 0.25 * b0[ip];
+                }
+            }
+        }
+        Winslow(layers, closed, jFix + 1, L - 1, phi, psi, chord);
         return layers;
     }
 
     /// <summary>Итерации Гаусса–Зейделя для уравнений Уинслоу на свободных слоях j0..j1.</summary>
-    private static void Winslow(List<Vec2[]> x, bool periodic, int j0, int j1, double[] psi, double scale, int maxIter = 2000)
+    private static void Winslow(List<Vec2[]> x, bool periodic, int j0, int j1, double[][] phi, double[][] psi, double scale, int maxIter = 2000)
     {
         int n = x[0].Length;
         int i0 = periodic ? 0 : 1, i1 = periodic ? n - 1 : n - 2;
@@ -239,7 +277,7 @@ public static class StructuredGenerator
                     var eta = (up[i] - dn[i]) * 0.5;
                     double a = eta.LengthSq, b = Vec2.Dot(xi, eta), g = xi.LengthSq;
                     var xie = (up[ip] - dn[ip] - up[im] + dn[im]) * 0.25;
-                    var num = (row[ip] + row[im]) * a - xie * (2 * b) + (up[i] + dn[i] + eta * psi[j]) * g;
+                    var num = (row[ip] + row[im] + xi * phi[j][i]) * a - xie * (2 * b) + (up[i] + dn[i] + eta * psi[j][i]) * g;
                     var p = num / (2 * (a + g));
                     var np = row[i] + (p - row[i]) * 1.5;
                     maxd = Math.Max(maxd, Vec2.Dist(np, row[i]));

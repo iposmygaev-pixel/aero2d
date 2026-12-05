@@ -39,7 +39,8 @@
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.2.3" />
     <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.2.3" />
     <PackageReference Include="Avalonia.Diagnostics" Version="11.2.3" Condition="'$(Configuration)' == 'Debug'" />
-    <PackageReference Include="Dotnet.Bundle" Version="0.9.13" Condition="$(RuntimeIdentifier.StartsWith('osx'))" />
+    <!-- Цель BundleApp для сборки Aero2D.app (только добавляет цели MSBuild, на Windows не влияет) -->
+    <PackageReference Include="Dotnet.Bundle" Version="0.9.13" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>

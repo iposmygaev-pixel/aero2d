@@ -234,7 +234,7 @@ public sealed class FvSolver
             foreach (int f in Mesh.CellFaces[c])
             {
                 var d = NeighbourPoint(c, f) - Mesh.CellCenter[c];
-                double w = 1.0 / Math.Max(d.LengthSq, 1e-300);
+                double w = LsWeight(d);
                 a += w * d.X * d.X; b += w * d.X * d.Y; cc += w * d.Y * d.Y;
             }
             double det = a * cc - b * b;
@@ -242,6 +242,12 @@ public sealed class FvSolver
             _lsA[c] = cc / det; _lsB[c] = -b / det; _lsC[c] = a / det;
         }
     }
+
+    /// <summary>
+    /// Вес МНК-градиента 1/|d|. Вес 1/|d|² на сильно вытянутых ячейках (след C-сетки, удлинение ~10³)
+    /// усиливает ошибки градиента при реконструкции на дальние грани и приводит к срыву сходимости.
+    /// </summary>
+    private static double LsWeight(Vec2 d) => 1.0 / Math.Sqrt(Math.Max(d.LengthSq, 1e-300));
 
     private Vec2 NeighbourPoint(int c, int f)
     {
@@ -493,7 +499,7 @@ public sealed class FvSolver
             foreach (int f in Mesh.CellFaces[c])
             {
                 var d = NeighbourPoint(c, f) - xc;
-                double w = 1.0 / Math.Max(d.LengthSq, 1e-300);
+                double w = LsWeight(d);
                 for (int k = 0; k < nv; k++)
                 {
                     double qn = NeighbourValue(c, f, k);
