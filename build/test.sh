@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Все тесты в Release (решатель в Debug заметно медленнее)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dotnet test tests/Aero2D.Tests -c Release "$@"

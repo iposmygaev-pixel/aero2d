@@ -1,0 +1,11 @@
+{
+  "profiles": {
+    "Aero2D": {
+      "commandName": "Project"
+    },
+    "Aero2D (демо-задача NACA 0012)": {
+      "commandName": "Project",
+      "commandLineArgs": "--demo naca0012"
+    }
+  }
+}
