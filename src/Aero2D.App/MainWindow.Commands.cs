@@ -85,6 +85,20 @@ public partial class MainWindow
             if (tp == null) { Log("Нет шаблона «" + a[1] + "». Список: template"); return; }
             if (await ConfirmDiscard()) NewFromTemplate(tp);
         });
+        RegisterCommand("stream|streamlines", "stream [N]", "линии тока с гребёнки перед телом", a =>
+        {
+            DefaultRake();
+            if (a.Length > 1) _stream.Count = int.Parse(a[1], Ci);
+            return BuildStreamlines();
+        });
+        RegisterCommand("line", "line x1 y1 x2 y2 [N]", "график текущей величины контуров вдоль отрезка", a =>
+        {
+            _line.X1 = double.Parse(a[1], Ci); _line.Y1 = double.Parse(a[2], Ci);
+            _line.X2 = double.Parse(a[3], Ci); _line.Y2 = double.Parse(a[4], Ci);
+            if (a.Length > 5) _line.Points = int.Parse(a[5], Ci);
+            if (Fields.NeedsSolution(_field)) _lineField = _field;
+            PlotLine();
+        });
         RegisterCommand("undo", "undo", "отменить изменение параметров", _ => UndoRedo(false));
         RegisterCommand("redo", "redo", "повторить отменённое изменение", _ => UndoRedo(true));
         RegisterCommand("stop", "stop", "остановить расчёт", _ => Stop());

@@ -53,6 +53,12 @@ public static class Labels
         ["PolarSettings.AlphaStart"] = "Угол потока: от, °", ["PolarSettings.AlphaEnd"] = "Угол потока: до, °",
         ["PolarSettings.AlphaStep"] = "Шаг, °", ["PolarSettings.IterationsPerPoint"] = "Итераций на точку (макс.)",
         ["PolarSettings.ForceTolerance"] = "Сходимость по силам",
+        ["LineProbeSettings.X1"] = "Начало: x, м", ["LineProbeSettings.Y1"] = "Начало: y, м",
+        ["LineProbeSettings.X2"] = "Конец: x, м", ["LineProbeSettings.Y2"] = "Конец: y, м",
+        ["LineProbeSettings.Points"] = "Число точек",
+        ["StreamlineSettings.X1"] = "Гребёнка, начало: x, м", ["StreamlineSettings.Y1"] = "Гребёнка, начало: y, м",
+        ["StreamlineSettings.X2"] = "Гребёнка, конец: x, м", ["StreamlineSettings.Y2"] = "Гребёнка, конец: y, м",
+        ["StreamlineSettings.Count"] = "Число линий",
         // Материал
         ["Material.Name"] = "Название", ["Material.Gamma"] = "Показатель адиабаты γ", ["Material.R"] = "Газовая постоянная R, Дж/(кг·К)",
         ["Material.ViscosityLaw"] = "Закон вязкости", ["Material.Viscosity"] = "Вязкость μ, Па·с",

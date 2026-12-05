@@ -65,6 +65,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         WireMenu();
         Graphics.Probe += OnProbe;
+        Graphics.Clicked += OnGraphicsClick;
         ConsoleInput.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter) { var cmd = ConsoleInput.Text ?? ""; ConsoleInput.Text = ""; _ = RunCommand(cmd); e.Handled = true; }
@@ -161,6 +162,7 @@ public partial class MainWindow : Window
     private async void OnKey(object? sender, KeyEventArgs e)
     {
         bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+        if (e.Key == Key.Escape && _pickStep != 0) { _pickStep = 0; SetStatus("Выбор отрезка отменён"); e.Handled = true; return; }
         if (e.Key == Key.F5) { e.Handled = true; await Safe(BuildMesh); }
         else if (e.Key == Key.F6) { e.Handled = true; await Safe(() => RunSolver()); }
         else if (ctrl && e.Key == Key.S) { e.Handled = true; await Safe(Save); }
@@ -567,6 +569,7 @@ public partial class MainWindow : Window
     private void ShowGeometry()
     {
         _gfx = Gfx.Geometry;
+        Graphics.Streamlines = null; Graphics.ProbeLine = null;
         Graphics.Bodies = _p.MeshKind == MeshKind.Channel && _p.Mesh == null ? Array.Empty<Polyline>() : SafeBodies();
         Graphics.SetMesh(null);
         Graphics.Title = "Геометрия";
@@ -580,6 +583,7 @@ public partial class MainWindow : Window
     {
         if (_p.Mesh == null) { ShowGeometry(); return; }
         _gfx = Gfx.Mesh;
+        Graphics.Streamlines = null; Graphics.ProbeLine = null;
         bool same = Graphics.Mesh == _p.Mesh;
         Graphics.Bodies = _p.MeshKind == MeshKind.Channel ? Array.Empty<Polyline>() : SafeBodies();
         if (!same) Graphics.SetMesh(_p.Mesh);
@@ -821,6 +825,7 @@ public partial class MainWindow : Window
             _setupChanged = false;
         }
         if (_gfx is Gfx.Geometry or Gfx.Mesh) { _gfx = Gfx.Contours; }
+        Graphics.Streamlines = null; // линии тока относятся к прежнему полю
         int n = iterations ?? _p.IterationsToRun;
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
@@ -1099,6 +1104,11 @@ public partial class MainWindow : Window
             _p.PolarSettings.AlphaStart = -2; _p.PolarSettings.AlphaEnd = 6; _p.PolarSettings.AlphaStep = 2;
             SelectPage("polar"); await RunPolar(); SelectPage("polar"); await Shot("11-polar");
             SaveControlPng(XyPlot, Path.Combine(dir, "12-polar-plot.png"));
+        }
+        if (Environment.GetEnvironmentVariable("A2D_SHOT_LINES") == "1")
+        {
+            SelectPage("streamlines"); await BuildStreamlines(); Graphics.FitBodies(); await Shot("16-streamlines");
+            SelectPage("line-plot"); PlotLine(); await Shot("17-line-plot");
         }
         if (Environment.GetEnvironmentVariable("A2D_SHOT_UNDO") == "1")
         {

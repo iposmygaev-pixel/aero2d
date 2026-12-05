@@ -40,6 +40,15 @@ public sealed class GraphicsView : Control
     /// <summary>Сообщение о положении курсора: мировые координаты и индекс ячейки (−1 — вне сетки).</summary>
     public event Action<Vec2, int>? Probe;
 
+    /// <summary>Щелчок левой кнопкой без перемещения (мировые координаты).</summary>
+    public event Action<Vec2>? Clicked;
+
+    /// <summary>Линии тока (мировые координаты), рисуются поверх поля.</summary>
+    public List<Vec2[]>? Streamlines { get; set; }
+
+    /// <summary>Отрезок выборки для графика вдоль линии.</summary>
+    public (Vec2 A, Vec2 B)? ProbeLine { get; set; }
+
     // ----- вид -----
     private Vec2 _center = new(0.5, 0);
     private double _scale = 300; // пикселей (логических) на метр
@@ -50,6 +59,7 @@ public sealed class GraphicsView : Control
     private int _bw, _bh;
     private double _rs = 1;
     private Point? _panStart;
+    private bool _panMoved;
     private Vec2 _panCenter;
 
     private static readonly uint[] ZoneColors =
@@ -131,7 +141,7 @@ public sealed class GraphicsView : Control
         if (e.ClickCount == 2) { Fit(); return; }
         if (pt.Properties.IsLeftButtonPressed || pt.Properties.IsMiddleButtonPressed)
         {
-            _panStart = pt.Position; _panCenter = _center;
+            _panStart = pt.Position; _panCenter = _center; _panMoved = false;
             e.Pointer.Capture(this);
         }
     }
@@ -139,6 +149,8 @@ public sealed class GraphicsView : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_panStart != null && !_panMoved && e.InitialPressMouseButton == MouseButton.Left)
+            Clicked?.Invoke(ToWorld(e.GetPosition(this)));
         _panStart = null; e.Pointer.Capture(null);
     }
 
@@ -146,8 +158,9 @@ public sealed class GraphicsView : Control
     {
         base.OnPointerMoved(e);
         var p = e.GetPosition(this);
-        if (_panStart is { } s)
+        if (_panStart is { } s && (_panMoved || Math.Abs(p.X - s.X) + Math.Abs(p.Y - s.Y) > 3))
         {
+            _panMoved = true;
             _center = _panCenter - new Vec2((p.X - s.X) / _scale, -(p.Y - s.Y) / _scale);
             Refresh();
         }
@@ -195,6 +208,8 @@ public sealed class GraphicsView : Control
         ctx.DrawImage(_bmp, new Rect(0, 0, _bw, _bh), new Rect(b.Size));
 
         DrawBodies(ctx);
+        DrawStreamlines(ctx);
+        DrawProbeLine(ctx);
         if (ShowVectors && CellVectors != null && Mesh != null) DrawVectors(ctx);
         if (ShowContours && CellValues != null) DrawLegend(ctx);
         DrawTitle(ctx);
@@ -357,6 +372,43 @@ public sealed class GraphicsView : Control
         if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
         else { if (r < t0) return false; if (r < t1) t1 = r; }
         return true;
+    }
+
+    private void DrawStreamlines(DrawingContext ctx)
+    {
+        if (Streamlines == null) return;
+        var pen = new Pen(new SolidColorBrush(Color.FromRgb(0x10, 0x10, 0x10)), 1.0);
+        foreach (var line in Streamlines)
+        {
+            if (line.Length < 2) continue;
+            var g = new StreamGeometry();
+            using (var gc = g.Open())
+            {
+                gc.BeginFigure(ToScreen(line[0]), false);
+                for (int i = 1; i < line.Length; i++) gc.LineTo(ToScreen(line[i]));
+                gc.EndFigure(false);
+            }
+            ctx.DrawGeometry(null, pen, g);
+            // стрелка направления посередине
+            int k = line.Length / 2;
+            var a = ToScreen(line[k - 1]); var b = ToScreen(line[k]);
+            var d = b - a; double len = Math.Sqrt(d.X * d.X + d.Y * d.Y);
+            if (len < 1e-6) continue;
+            var t = new Vector(d.X / len, d.Y / len); var nrm = new Vector(-t.Y, t.X);
+            ctx.DrawLine(pen, b, b - t * 6 + nrm * 3);
+            ctx.DrawLine(pen, b, b - t * 6 - nrm * 3);
+        }
+    }
+
+    private void DrawProbeLine(DrawingContext ctx)
+    {
+        if (ProbeLine is not { } l) return;
+        var pen = new Pen(new SolidColorBrush(Color.FromRgb(0xC0, 0x00, 0xC0)), 1.6, new DashStyle(new double[] { 4, 3 }, 0));
+        var a = ToScreen(l.A); var b = ToScreen(l.B);
+        ctx.DrawLine(pen, a, b);
+        var mark = new SolidColorBrush(Color.FromRgb(0xC0, 0x00, 0xC0));
+        ctx.DrawEllipse(mark, null, a, 3.5, 3.5);
+        ctx.DrawEllipse(mark, null, b, 3.5, 3.5);
     }
 
     private void DrawBodies(DrawingContext ctx)

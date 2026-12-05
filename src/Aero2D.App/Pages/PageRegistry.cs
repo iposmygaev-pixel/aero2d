@@ -73,6 +73,8 @@ public partial class MainWindow
         RegisterPage(PageGraphics, "results", "graphics", "show-mesh");
         RegisterPage(PageContours, "contours");
         RegisterPage(PageVectors, "vectors");
+        RegisterPage(PageStreamlines, "streamlines");
+        RegisterPage(PageLinePlot, "line-plot");
         RegisterPage(PageXy, "plots", "xy");
         RegisterPage(PageResiduals, "residuals");
         RegisterPage(PageForces, "reports", "forces");
@@ -111,9 +113,11 @@ public partial class MainWindow
             new OutlineNode("Графика", "graphics",
                 new OutlineNode("Сетка", "show-mesh"),
                 new OutlineNode("Контуры", "contours"),
-                new OutlineNode("Векторы", "vectors")),
+                new OutlineNode("Векторы", "vectors"),
+                new OutlineNode("Линии тока", "streamlines")),
             new OutlineNode("Графики", "plots",
                 new OutlineNode("XY-график по стенке", "xy"),
+                new OutlineNode("График вдоль линии", "line-plot"),
                 new OutlineNode("Невязки", "residuals")),
             new OutlineNode("Отчёты", "reports",
                 new OutlineNode("Силы и моменты", "forces"),
