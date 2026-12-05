@@ -1,0 +1,131 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using Aero2D.App.Views;
+using Aero2D.Core.Case;
+using Aero2D.Core.Geometry;
+using Aero2D.Core.Mesh;
+using Aero2D.Core.Post;
+using Aero2D.Core.Solvers;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+
+namespace Aero2D.App;
+
+// Реестр команд консоли.
+public partial class MainWindow
+{
+    // ======================================================================
+    // Консольные команды
+    // ======================================================================
+    //
+    // Новая команда: строка RegisterCommand(…) в RegisterCommands(). Справка (help) строится из реестра.
+
+    private sealed record ConsoleCommand(string[] Names, string Usage, string Help, Func<string[], Task> Run, bool RefreshPage);
+
+    private readonly List<ConsoleCommand> _commands = new();
+    private readonly Dictionary<string, ConsoleCommand> _commandIndex = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Зарегистрировать команду консоли. args[0] — имя команды, далее аргументы.</summary>
+    private void RegisterCommand(string names, string usage, string help, Func<string[], Task> run, bool refreshPage = false)
+    {
+        var c = new ConsoleCommand(names.Split('|'), usage, help, run, refreshPage);
+        _commands.Add(c);
+        foreach (var n in c.Names) _commandIndex[n] = c;
+    }
+
+    private void RegisterCommand(string names, string usage, string help, Action<string[]> run, bool refreshPage = false) =>
+        RegisterCommand(names, usage, help, a => { run(a); return Task.CompletedTask; }, refreshPage);
+
+    private static readonly Dictionary<string, FieldKind> ContourFields = new()
+    {
+        ["p"] = FieldKind.StaticPressure, ["cp"] = FieldKind.PressureCoefficient, ["p0"] = FieldKind.TotalPressure,
+        ["v"] = FieldKind.VelocityMagnitude, ["u"] = FieldKind.VelocityX, ["vy"] = FieldKind.VelocityY, ["mach"] = FieldKind.Mach,
+        ["rho"] = FieldKind.Density, ["t"] = FieldKind.Temperature, ["vort"] = FieldKind.Vorticity,
+        ["mut"] = FieldKind.TurbulentViscosityRatio, ["wall"] = FieldKind.WallDistance, ["oq"] = FieldKind.CellOrthogonalQuality,
+        ["skew"] = FieldKind.CellSkewness, ["ar"] = FieldKind.CellAspectRatio, ["area"] = FieldKind.CellArea,
+    };
+
+    private static string Rest(string[] a) => string.Join(' ', a.Skip(1));
+
+    private void RegisterCommands()
+    {
+        RegisterCommand("help|?", "help", "список команд", _ =>
+            Log("Команды:\n" + string.Join("\n", _commands.Select(c => "  " + c.Usage.PadRight(22) + " — " + c.Help))));
+        RegisterCommand("mesh", "mesh", "построить сетку", _ => BuildMesh());
+        RegisterCommand("check", "check", "проверка сетки", _ => MeshCheck());
+        RegisterCommand("init", "init [potential]", "инициализация (potential — поле панельного метода)",
+            a => { Initialize(a.Length > 1 && a[1].StartsWith("pot")); });
+        RegisterCommand("it|iterate", "it N | iterate N", "выполнить N итераций",
+            a => RunSolver(a.Length > 1 ? int.Parse(a[1], Ci) : _p.IterationsToRun));
+        RegisterCommand("stop", "stop", "остановить расчёт", _ => Stop());
+        RegisterCommand("forces", "forces", "отчёт по силам", _ => Log(_p.Solver != null ? ForceReport() : "Нет решения."));
+        RegisterCommand("panel", "panel [alpha]", "панельный метод", a =>
+        {
+            if (a.Length > 1) _p.Panel.AlphaDeg = double.Parse(a[1], Ci);
+            RunPanel();
+        });
+        RegisterCommand("contour", "contour <поле>", "контуры: " + string.Join(", ", ContourFields.Keys), a =>
+        {
+            if (a.Length < 2 || !ContourFields.TryGetValue(a[1].ToLowerInvariant(), out var k)) { Log("Укажите поле: " + string.Join(", ", ContourFields.Keys)); return; }
+            var gfx = Fields.NeedsSolution(k) ? Gfx.Contours : Gfx.Quality;
+            if (gfx == Gfx.Contours && _p.Solver == null) { Log("Нет решения."); return; }
+            _field = k; _gfx = gfx;
+            ShowResults();
+        });
+        RegisterCommand("vectors", "vectors", "векторы скорости", _ => { _gfx = Gfx.Vectors; ShowResults(); });
+        RegisterCommand("cp", "cp [zone]", "распределение Cp по стенке", a =>
+        {
+            if (a.Length > 1) _wallZone = a[1];
+            _wallQuantity = 0; PlotWall();
+        });
+        RegisterCommand("aoa", "aoa <град>", "угол потока во всех зонах дальнего поля/входа", a =>
+        {
+            double v = double.Parse(a[1], Ci);
+            foreach (var b in _p.Setup.Boundaries.Where(b => b.Type is BcType.PressureFarfield or BcType.VelocityInlet)) b.FlowAngleDeg = v;
+            _p.Panel.AlphaDeg = v - (_p.Bodies.Count > 0 ? -_p.Bodies[0].AngleDeg : 0);
+            SetupChanged(); Log(string.Create(Ci, $"Угол потока = {v}°"));
+        }, refreshPage: true);
+        RegisterCommand("mach", "mach <M>", "число Маха в зонах дальнего поля", a =>
+        {
+            double v = double.Parse(a[1], Ci);
+            foreach (var b in _p.Setup.Boundaries.Where(b => b.Type == BcType.PressureFarfield)) b.Mach = v;
+            SetupChanged(); Log(string.Create(Ci, $"M∞ = {v}"));
+        }, refreshPage: true);
+        RegisterCommand("cfl", "cfl <start> [max]", "числа Куранта", a =>
+        {
+            _p.Setup.Controls.Cfl = double.Parse(a[1], Ci);
+            if (a.Length > 2) _p.Setup.Controls.CflMax = double.Parse(a[2], Ci);
+            SetupChanged(); Log("CFL изменено.");
+        }, refreshPage: true);
+        RegisterCommand("open", "open <файл>", "открыть проект", a => OpenFile(Rest(a)));
+        RegisterCommand("save", "save [файл]", "сохранить проект", a => a.Length > 1 ? SaveTo(Rest(a)) : Save());
+        RegisterCommand("vtk", "vtk <файл>", "экспорт полей в VTK", a =>
+        {
+            if (_p.Mesh == null) { Log("Нет сетки."); return; }
+            Fields.ExportVtk(Rest(a), _p.Mesh, _p.Solver); Log("Записан VTK.");
+        });
+        RegisterCommand("fit", "fit", "вписать изображение", _ => Graphics.Fit());
+        RegisterCommand("clear", "clear", "очистить консоль", _ => { _log.Clear(); ConsoleText.Text = ""; });
+    }
+
+    private async Task RunCommand(string line)
+    {
+        line = line.Trim();
+        if (line.Length == 0) return;
+        Log("> " + line);
+        var a = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (!_commandIndex.TryGetValue(a[0], out var cmd)) { Log("Неизвестная команда. help — список команд."); return; }
+        try { await cmd.Run(a); }
+        catch (IndexOutOfRangeException) { Log("Не хватает аргументов: " + cmd.Usage); return; }
+        catch (FormatException) { Log("Неверный аргумент: " + cmd.Usage); return; }
+        catch (Exception ex) { Error(ex); return; }
+        if (cmd.RefreshPage && _currentPage.Length > 0 && !_busy) ShowPage(_currentPage);
+    }
+}

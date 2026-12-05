@@ -60,7 +60,7 @@ public static class Labels
         ["BoundaryCondition.Mach"] = "Число Маха", ["BoundaryCondition.Pressure"] = "Давление (статич.), Па",
         ["BoundaryCondition.Temperature"] = "Температура, К", ["BoundaryCondition.Velocity"] = "Скорость, м/с",
         ["BoundaryCondition.FlowAngleDeg"] = "Угол потока, °", ["BoundaryCondition.TurbViscosityRatio"] = "Отношение μt/μ",
-        ["BoundaryCondition.SlipWall"] = "Скольжение (невязкая стенка)", ["BoundaryCondition.WallTemperature"] = "Температура стенки, К (0 — адиабат.)",
+        ["BoundaryCondition.SlipWall"] = "Скольжение (невязкая стенка)", ["BoundaryCondition.WallTemperature"] = "Температура стенки, К («нет» — адиабатическая)",
         // Опорные
         ["ReferenceValues.Area"] = "Площадь (хорда×1 м), м²", ["ReferenceValues.Length"] = "Длина, м",
         ["ReferenceValues.Velocity"] = "Скорость, м/с", ["ReferenceValues.Density"] = "Плотность, кг/м³",

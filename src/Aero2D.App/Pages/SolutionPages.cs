@@ -1,0 +1,131 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using Aero2D.App.Views;
+using Aero2D.Core.Case;
+using Aero2D.Core.Geometry;
+using Aero2D.Core.Mesh;
+using Aero2D.Core.Post;
+using Aero2D.Core.Solvers;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+
+namespace Aero2D.App;
+
+// Страницы «Решение»: методы, управление, мониторы, инициализация, запуск, панельный метод.
+public partial class MainWindow
+{
+    private void PageMethods(string tag)
+    {
+        var s = _p.Setup;
+        TaskTitle.Text = "Методы решения";
+        var g = NewGrid();
+        g.AddObject(s.Methods, "Flux", "Order", "Limiter");
+        if (s.Methods.Limiter == LimiterKind.Venkatakrishnan) g.AddObject(s.Methods, "VenkatK");
+        if (s.Viscous == ViscousModel.SpalartAllmaras) g.AddObject(s.Methods, "TurbulenceOrder");
+        g.Changed += n => { SetupChanged(); if (n == "Limiter") ShowPage(tag); };
+        Note("Градиенты — взвешенный МНК. Второй порядок — MUSCL-реконструкция с ограничителем. " +
+             "Первые итерации выполняются с первым порядком (см. «Управление»).");
+    }
+
+    private void PageControls(string tag)
+    {
+        var s = _p.Setup;
+        TaskTitle.Text = "Управление решением";
+        var g = NewGrid();
+        g.AddObject(s.Controls, "TimeScheme", "Cfl", "CflMax", "CflRamp", "FirstOrderIterations");
+        if (s.Controls.TimeScheme == TimeScheme.ImplicitGmres) g.AddObject(s.Controls, "GmresRestart", "GmresMaxIterations", "GmresTolerance");
+        if (s.Controls.TimeScheme == TimeScheme.ImplicitLuSgs) g.AddObject(s.Controls, "ImplicitSweeps");
+        if (s.Solver == SolverKind.PressureBasedIncompressible) g.AddObject(s.Controls, "ArtificialCompressibility");
+        g.AddObject(s.Controls, "UnderRelaxation");
+        g.AddObject(s, "ConvergenceCriterion");
+        g.Changed += n => { SetupChanged(); if (n == "TimeScheme") ShowPage(tag); };
+        Note(s.Controls.TimeScheme switch
+        {
+            TimeScheme.ImplicitGmres => "Ньютон–Крылов: якобиан первого порядка (конечные разности), GMRES с ILU(0). CFL растёт до максимального — сходимость за десятки–сотни итераций.",
+            TimeScheme.ImplicitLuSgs => "LU-SGS: дешёвая неявная схема, CFL до ~10–50.",
+            _ => "Явная схема Рунге–Кутты: CFL ≤ 2, медленная сходимость; для проверки и отладки.",
+        });
+    }
+
+    private void PageMonitors(string tag)
+    {
+        var s = _p.Setup;
+        TaskTitle.Text = "Мониторы";
+        Note("Невязки нормируются на максимум первых пяти итераций; расчёт останавливается, когда все невязки ниже критерия сходимости.");
+        var g = NewGrid();
+        g.AddObject(s, "ConvergenceCriterion");
+        g.Changed += _ => SetupChanged();
+        Header("Силы считаются по зонам");
+        var walls = s.Boundaries.Where(b => b.Type == BcType.Wall).Select(b => b.Zone).ToList();
+        foreach (var w in walls)
+        {
+            var cb = new CheckBox { Content = w, IsChecked = s.ForceZones.Count == 0 || s.ForceZones.Contains(w) };
+            cb.IsCheckedChanged += (_, _) =>
+            {
+                var sel = TaskPanel.Children.OfType<CheckBox>().Where(c => c.IsChecked == true).Select(c => (string)c.Content!).ToList();
+                s.ForceZones = sel.Count == walls.Count ? new List<string>() : sel;
+                SetupChanged();
+            };
+            TaskPanel.Children.Add(cb);
+        }
+        var r = Row();
+        r.Children.Add(MakeButton("Невязки", () => ViewTabs.SelectedIndex = 1));
+        r.Children.Add(MakeButton("Силы", () => ViewTabs.SelectedIndex = 3));
+        r.Children.Add(MakeButton("Очистить графики", ResetHistory));
+    }
+
+    private void PageInit(string tag)
+    {
+        TaskTitle.Text = "Инициализация";
+        Note("Стандартная инициализация задаёт во всех ячейках параметры дальнего поля (или входа).");
+        Button("Инициализировать", () => Initialize(), true);
+        bool canPotential = _p.Bodies.Count == 1 && _p.MeshKind != MeshKind.Channel;
+        if (canPotential)
+        {
+            Header("Гибридная инициализация");
+            Note("Поле скорости потенциального обтекания из панельного метода — ускоряет установление, особенно для несжимаемого решателя.");
+            Button("Инициализировать потенциальным течением", () => Initialize(true));
+        }
+    }
+
+    private void PageRun(string tag)
+    {
+        TaskTitle.Text = "Запуск расчёта";
+        var g = NewGrid();
+        g.AddProperty(_p, "IterationsToRun");
+        var upd = new TextBox { Text = _liveUpdateEvery.ToString(Ci), MinHeight = 24 };
+        upd.LostFocus += (_, _) => { if (int.TryParse(upd.Text, NumberStyles.Integer, Ci, out var v)) _liveUpdateEvery = Math.Max(0, v); upd.Text = _liveUpdateEvery.ToString(Ci); };
+        g.AddRow(new TextBlock { Text = "Обновлять графику каждые N итераций (0 — нет)", TextWrapping = TextWrapping.Wrap, MaxWidth = 170, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 8, 1) }, upd);
+        var r = Row();
+        var run = MakeButton("▶ Расчёт", () => _ = Safe(() => RunSolver()));
+        run.Classes.Add("accent");
+        r.Children.Add(run);
+        r.Children.Add(MakeButton("■ Стоп", Stop));
+        Note(_p.Solver == null ? "Решение будет инициализировано автоматически." : $"Текущая итерация: {_itOffset + _p.Solver.Iteration}. Расчёт продолжится с текущего поля.");
+        if (_p.Solver != null)
+        {
+            var t0 = _p.Solver.Timing;
+            Note(string.Create(Ci, $"Время по этапам (с): невязка {t0[0]:F1}, якобиан {t0[1]:F1}, линейная система {t0[2]:F1}, прочее {t0[3]:F1}"));
+        }
+    }
+
+    private void PagePanel(string tag)
+    {
+        TaskTitle.Text = "Панельный метод";
+        var g = NewGrid();
+        g.AddObject(_p.Panel, "AlphaDeg", "Reynolds", "Mach", "Panels", "ForcedTransitionUpper", "ForcedTransitionLower");
+        Note("Метод Хесса–Смита (источники + вихрь, условие Кутты) с поправкой Кармана–Цяня; пограничный слой: Туэйтс → переход по Мишелю → турбулентный слой Хеда; сопротивление по Сквайру–Янгу. Расчёт занимает доли секунды. Угол атаки отсчитывается от хорды профиля «Тело 1» без угла установки.");
+        var pr = Row();
+        var calc = MakeButton("Рассчитать", () => RunPanel()); calc.Classes.Add("accent");
+        pr.Children.Add(calc);
+        pr.Children.Add(MakeButton("Взять α, M, Re из постановки", () => { PanelFromSetup(); ShowPage(tag); }));
+        if (_p.PanelResult != null) Report(PanelReport(_p.PanelResult));
+    }
+}

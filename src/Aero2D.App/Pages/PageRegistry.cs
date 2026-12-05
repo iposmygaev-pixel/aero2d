@@ -1,0 +1,236 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using Aero2D.App.Views;
+using Aero2D.Core.Case;
+using Aero2D.Core.Geometry;
+using Aero2D.Core.Mesh;
+using Aero2D.Core.Post;
+using Aero2D.Core.Solvers;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+
+namespace Aero2D.App;
+
+// Дерево проекта, реестр страниц панели задачи и элементы для построения страниц.
+public partial class MainWindow
+{
+    // ======================================================================
+    // Дерево проекта и реестр страниц
+    // ======================================================================
+    //
+    // Новая страница: метод Page…(string tag) в Pages/*.cs, строка RegisterPage(…) в RegisterPages()
+    // и узел в OutlineModel(). Ядро окна (ShowPage, дерево, меню) при этом не меняется.
+
+    /// <summary>Узел дерева проекта. <see cref="Dynamic"/> — дочерние узлы, вычисляемые по проекту (тела, зоны).</summary>
+    private sealed record OutlineNode(string Title, string Key, params OutlineNode[] Children)
+    {
+        public Func<IEnumerable<OutlineNode>>? Dynamic { get; init; }
+    }
+
+    private readonly Dictionary<string, Action<string>> _pages = new();
+    private readonly List<(string Prefix, Action<string> Build)> _prefixPages = new();
+
+    /// <summary>Зарегистрировать страницу панели задачи под одним или несколькими ключами.</summary>
+    private void RegisterPage(Action<string> build, params string[] keys)
+    {
+        foreach (var k in keys) _pages[k] = build;
+    }
+
+    /// <summary>Зарегистрировать страницу для ключей вида «префикс:аргумент» (тело, зона ГУ).</summary>
+    private void RegisterPagePrefix(string prefix, Action<string> build) => _prefixPages.Add((prefix, build));
+
+    private void RegisterPages()
+    {
+        // Геометрия и сетка
+        RegisterPage(PageGeometry, "geometry");
+        RegisterPagePrefix("body:", PageBody);
+        RegisterPage(PageMesh, "mesh");
+        RegisterPage(PageMeshQuality, "mesh-quality");
+        RegisterPage(PageZones, "zones");
+        // Постановка
+        RegisterPage(PageGeneral, "setup", "general");
+        RegisterPage(PageModels, "models");
+        RegisterPage(PageMaterials, "materials");
+        RegisterPage(PageBc, "bc");
+        RegisterPagePrefix("bc:", PageBcZone);
+        RegisterPage(PageReference, "reference");
+        // Решение
+        RegisterPage(PageMethods, "solution", "methods");
+        RegisterPage(PageControls, "controls");
+        RegisterPage(PageMonitors, "monitors");
+        RegisterPage(PageInit, "init");
+        RegisterPage(PageRun, "run");
+        RegisterPage(PagePanel, "panel");
+        // Результаты
+        RegisterPage(PageGraphics, "results", "graphics", "show-mesh");
+        RegisterPage(PageContours, "contours");
+        RegisterPage(PageVectors, "vectors");
+        RegisterPage(PageXy, "plots", "xy");
+        RegisterPage(PageResiduals, "residuals");
+        RegisterPage(PageForces, "reports", "forces");
+        RegisterPage(PageExport, "export");
+    }
+
+    /// <summary>Структура дерева проекта (Setup → Solution → Results).</summary>
+    private IEnumerable<OutlineNode> OutlineModel()
+    {
+        yield return new OutlineNode("Геометрия", "geometry")
+        {
+            Dynamic = () => _p.Bodies.Select((b, i) => new OutlineNode(b.Name, "body:" + i)),
+        };
+        yield return new OutlineNode("Сетка", "mesh",
+            new OutlineNode("Качество", "mesh-quality"),
+            new OutlineNode("Зоны", "zones"));
+        yield return new OutlineNode("Постановка", "setup",
+            new OutlineNode("Общие", "general"),
+            new OutlineNode("Модели", "models"),
+            new OutlineNode("Материалы", "materials"),
+            new OutlineNode("Граничные условия", "bc")
+            {
+                Dynamic = () => (_p.Mesh?.Zones.Select(z => z.Name) ?? _p.Setup.Boundaries.Select(b => b.Zone))
+                    .Select(z => new OutlineNode(z, "bc:" + z)),
+            },
+            new OutlineNode("Опорные величины", "reference"));
+        yield return new OutlineNode("Решение", "solution",
+            new OutlineNode("Методы", "methods"),
+            new OutlineNode("Управление", "controls"),
+            new OutlineNode("Мониторы", "monitors"),
+            new OutlineNode("Инициализация", "init"),
+            new OutlineNode("Запуск расчёта", "run"),
+            new OutlineNode("Панельный метод", "panel"));
+        yield return new OutlineNode("Результаты", "results",
+            new OutlineNode("Графика", "graphics",
+                new OutlineNode("Сетка", "show-mesh"),
+                new OutlineNode("Контуры", "contours"),
+                new OutlineNode("Векторы", "vectors")),
+            new OutlineNode("Графики", "plots",
+                new OutlineNode("XY-график по стенке", "xy"),
+                new OutlineNode("Невязки", "residuals")),
+            new OutlineNode("Отчёты", "reports",
+                new OutlineNode("Силы и моменты", "forces"),
+                new OutlineNode("Экспорт", "export")));
+    }
+
+    private static TreeViewItem ToTreeItem(OutlineNode n)
+    {
+        var t = new TreeViewItem { Header = n.Title, Tag = n.Key, IsExpanded = true };
+        foreach (var c in n.Children) t.Items.Add(ToTreeItem(c));
+        if (n.Dynamic != null) foreach (var c in n.Dynamic()) t.Items.Add(ToTreeItem(c));
+        return t;
+    }
+
+    private void BuildOutline()
+    {
+        Outline.ItemsSource = null;
+        Outline.Items.Clear();
+        foreach (var r in OutlineModel()) Outline.Items.Add(ToTreeItem(r));
+    }
+
+    private void SelectPage(string tag)
+    {
+        TreeViewItem? Find(IEnumerable<object?> items)
+        {
+            foreach (var o in items)
+                if (o is TreeViewItem t)
+                {
+                    if (Equals(t.Tag, tag)) return t;
+                    if (Find(t.Items) is { } r) return r;
+                }
+            return null;
+        }
+        var node = Find(Outline.Items);
+        if (node != null && !ReferenceEquals(Outline.SelectedItem, node)) Outline.SelectedItem = node;
+        else ShowPage(tag);
+    }
+
+    private void ShowPage(string tag)
+    {
+        _currentPage = tag;
+        TaskPanel.Children.Clear();
+        try { BuildPage(tag); }
+        catch (Exception ex) { Note("Ошибка построения страницы: " + ex.Message, false); }
+    }
+
+    private void BuildPage(string tag)
+    {
+        if (_pages.TryGetValue(tag, out var build)) { build(tag); return; }
+        foreach (var (prefix, b) in _prefixPages)
+            if (tag.StartsWith(prefix, StringComparison.Ordinal)) { b(tag); return; }
+        TaskTitle.Text = "Панель задачи";
+    }
+
+    // ======================================================================
+    // Элементы панели задачи (для страниц)
+    // ======================================================================
+
+    private PropertyGrid NewGrid()
+    {
+        var g = new PropertyGrid();
+        TaskPanel.Children.Add(g);
+        return g;
+    }
+
+    private TextBlock Note(string text, bool dim = true)
+    {
+        var t = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = dim ? Brushes.DimGray : Brushes.Black, Margin = new Thickness(0, 2) };
+        TaskPanel.Children.Add(t);
+        return t;
+    }
+
+    private void Header(string text) =>
+        TaskPanel.Children.Add(new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 2) });
+
+    private Button Button(string text, Action onClick, bool accent = false)
+    {
+        var b = new Button { Content = text, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+        if (accent) b.Classes.Add("accent");
+        b.Click += (_, _) => onClick();
+        TaskPanel.Children.Add(b);
+        return b;
+    }
+
+    private Button AsyncButton(string text, Func<Task> onClick, bool accent = false) =>
+        Button(text, async () => await Safe(onClick), accent);
+
+    private StackPanel Row()
+    {
+        var s = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        TaskPanel.Children.Add(s);
+        return s;
+    }
+
+    private static Button MakeButton(string text, Action a)
+    {
+        var b = new Button { Content = text };
+        b.Click += (_, _) => a();
+        return b;
+    }
+
+    private TextBox Report(string text)
+    {
+        var t = new TextBox
+        {
+            Text = text, IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap,
+            FontFamily = new FontFamily("Consolas,Menlo,monospace"), FontSize = 11.5, Margin = new Thickness(0, 4),
+        };
+        TaskPanel.Children.Add(t);
+        return t;
+    }
+
+    private ComboBox Combo(PropertyGrid g, string label, IList<string> items, int selected, Action<int> changed)
+    {
+        var c = new ComboBox { ItemsSource = items, SelectedIndex = selected, HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 24 };
+        c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) changed(c.SelectedIndex); };
+        g.AddRow(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 8, 1) }, c);
+        return c;
+    }
+
+    private static string Labels(BodySource s) => Aero2D.App.Services.Labels.Enum(s);
+}
