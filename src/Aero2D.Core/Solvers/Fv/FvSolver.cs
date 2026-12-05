@@ -633,7 +633,11 @@ public sealed class FvSolver
     /// <summary>По какому критерию сошёлся последний <see cref="Run"/>: «невязки» или «силы» (null — не сошёлся).</summary>
     public string? StopReason { get; private set; }
 
-    /// <summary>Размах Cl и Cd за последние ForceWindow итераций мал относительно их величины.</summary>
+    /// <summary>
+    /// Размах Cl и Cd за последние ForceWindow итераций мал относительно их величины.
+    /// Нижние пороги масштаба (0.1 для Cl, 0.05 для Cd) не дают критерию стать недостижимо жёстким
+    /// при малых коэффициентах: при допуске 1e-3 размах Cd до 0.5 каунта считается установившимся.
+    /// </summary>
     public bool ForcesConverged()
     {
         double tol = Setup.ForceTolerance;
@@ -648,7 +652,7 @@ public sealed class FvSolver
         }
         var last = ForceHistory[^1];
         return clMax - clMin <= tol * Math.Max(Math.Abs(last.Cl), 0.1)
-            && cdMax - cdMin <= tol * Math.Max(Math.Abs(last.Cd), 0.005);
+            && cdMax - cdMin <= tol * Math.Max(Math.Abs(last.Cd), 0.05);
     }
 
     // ================= силы =================

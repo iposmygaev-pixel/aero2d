@@ -31,6 +31,13 @@ public partial class MainWindow : Window
     private MeshQualityReport? _quality;
     private string _currentPage = "";
 
+    // --- отмена и несохранённые изменения ---
+    private readonly ProjectHistory _history = new();
+    private Mesh2D? _savedMesh;
+    private FvSolver? _savedSolver;
+    private int _savedIteration;
+    private bool _forceClose;
+
     // --- отображение результатов ---
     private enum Gfx { Geometry, Mesh, Contours, Vectors, Quality }
     private Gfx _gfx = Gfx.Geometry;
@@ -67,7 +74,12 @@ public partial class MainWindow : Window
             if (Outline.SelectedItem is TreeViewItem { Tag: string tag }) ShowPage(tag);
         };
         KeyDown += OnKey;
-        Closing += (_, _) => _cts?.Cancel();
+        Closing += async (_, e) =>
+        {
+            if (_forceClose || Program.Args.Contains("--shots") || !IsDirty()) { _cts?.Cancel(); return; }
+            e.Cancel = true;
+            if (await ConfirmDiscard()) { _forceClose = true; _cts?.Cancel(); Close(); }
+        };
         Log("Aero2D " + typeof(Project).Assembly.GetName().Version?.ToString(3) + " — двумерная аэродинамика: панельный метод, Эйлер, Навье–Стокс, RANS (SA).");
         Log("Порядок работы: Геометрия → Сетка → Постановка → Решение → Результаты. Команда help — список команд консоли.");
         RegisterPages();
@@ -102,7 +114,16 @@ public partial class MainWindow : Window
         void OnS(MenuItem m, Action a) => m.Click += (_, _) => a();
         void Btn(Button b, Func<Task> a) => b.Click += async (_, _) => await Safe(a);
 
-        OnS(MiNew, () => { if (!_busy) NewProject(); });
+        On(MiNew, async () => { if (!_busy && await ConfirmDiscard()) NewProject(); });
+        OnS(MiUndo, () => UndoRedo(false));
+        OnS(MiRedo, () => UndoRedo(true));
+        foreach (var t in CaseTemplates.All)
+        {
+            var mi = new MenuItem { Header = t.Title };
+            ToolTip.SetTip(mi, t.Description);
+            mi.Click += async (_, _) => { if (!_busy && await ConfirmDiscard()) NewFromTemplate(t); };
+            MiTemplates.Items.Add(mi);
+        }
         On(MiOpen, OpenDialog); On(MiSave, Save); On(MiSaveAs, SaveAs);
         On(MiImportDat, () => ImportDat(0));
         On(MiExportVtk, () => Export("vtk")); On(MiExportCsv, () => Export("csv"));
@@ -144,7 +165,9 @@ public partial class MainWindow : Window
         else if (e.Key == Key.F6) { e.Handled = true; await Safe(() => RunSolver()); }
         else if (ctrl && e.Key == Key.S) { e.Handled = true; await Safe(Save); }
         else if (ctrl && e.Key == Key.O) { e.Handled = true; await Safe(OpenDialog); }
-        else if (ctrl && e.Key == Key.N) { e.Handled = true; if (!_busy) NewProject(); }
+        else if (ctrl && e.Key == Key.N) { e.Handled = true; if (!_busy && await ConfirmDiscard()) NewProject(); }
+        else if (ctrl && e.Key == Key.Z && !e.KeyModifiers.HasFlag(KeyModifiers.Shift)) { e.Handled = true; UndoRedo(false); }
+        else if (ctrl && (e.Key == Key.Y || e.Key == Key.Z)) { e.Handled = true; UndoRedo(true); }
         else if (ctrl && e.Key == Key.P) { e.Handled = true; await Safe(SaveImage); }
     }
 
@@ -185,6 +208,7 @@ public partial class MainWindow : Window
         MiMesh.IsEnabled = MiInit.IsEnabled = MiRun.IsEnabled = MiOpen.IsEnabled = MiNew.IsEnabled = !busy;
         TbStop.IsEnabled = MiStop.IsEnabled = busy && _cts != null;
         if (status != null) SetStatus(status);
+        if (!busy) UpdateTitle();
     }
 
     private void UpdateMeshStatus()
@@ -192,7 +216,7 @@ public partial class MainWindow : Window
         var m = _p.Mesh;
         StatusMesh.Text = m == null ? "Сетки нет"
             : $"Ячеек: {m.CellCount}  Граней: {m.FaceCount}  Узлов: {m.NodeCount}";
-        Title = $"Aero2D — {_p.Name}" + (_path != null ? $" [{Path.GetFileName(_path)}]" : "");
+        UpdateTitle();
     }
 
     private void OnProbe(Vec2 w, int cell)
@@ -211,10 +235,26 @@ public partial class MainWindow : Window
     // Проект
     // ======================================================================
 
+    private void NewFromTemplate(CaseTemplate t)
+    {
+        _p = t.Create();
+        _path = null;
+        ResetHistory();
+        _quality = null;
+        BuildOutline();
+        ShowGeometry();
+        UpdateMeshStatus();
+        MarkClean(reset: true);
+        SelectPage("geometry");
+        Log($"Проект из шаблона «{t.Title}»: {t.Description}");
+        Log("Дальше: Сетка → Инициализация → Расчёт (или команды mesh, init, it).");
+    }
+
     private void NewProject()
     {
         _p = new Project();
         _path = null;
+        MarkClean(reset: true);
         ResetHistory();
         _quality = null;
         BuildOutline();
@@ -249,6 +289,7 @@ public partial class MainWindow : Window
         {
             var p = await Task.Run(() => CaseIO.Load(path));
             _p = p; _path = path;
+            MarkClean(reset: true);
             ResetHistory();
             _quality = _p.Mesh != null ? MeshQuality.Analyze(_p.Mesh) : null;
             if (_p.Solver != null) { _eqNames = _p.Solver.EquationNames; }
@@ -290,6 +331,7 @@ public partial class MainWindow : Window
         {
             await Task.Run(() => CaseIO.Save(path, _p));
             _path = path;
+            MarkClean(reset: false);
             UpdateMeshStatus();
             Log("Проект сохранён: " + path + (_p.Solver != null ? " (с данными решения)" : ""));
             SetStatus("Сохранено");
@@ -413,6 +455,82 @@ public partial class MainWindow : Window
     // ======================================================================
     // Изменения
     // ======================================================================
+
+    // ======================================================================
+    // Отмена и несохранённые изменения
+    // ======================================================================
+
+    private void UpdateTitle() =>
+        Title = (IsDirty() ? "* " : "") + $"Aero2D — {_p.Name}" + (_path != null ? $" [{Path.GetFileName(_path)}]" : "");
+
+    /// <summary>Состояние считается сохранённым (reset — новый/открытый проект: история отмены очищается).</summary>
+    private void MarkClean(bool reset)
+    {
+        if (reset) _history.Reset(_p); else _history.MarkSaved(_p);
+        _savedMesh = _p.Mesh; _savedSolver = _p.Solver; _savedIteration = _p.Solver?.Iteration ?? 0;
+    }
+
+    private bool IsDirty() =>
+        _history.IsDirty(_p) || _p.Mesh != _savedMesh || _p.Solver != _savedSolver || (_p.Solver?.Iteration ?? 0) != _savedIteration;
+
+    /// <summary>Зафиксировать изменение параметров как шаг отмены.</summary>
+    private void CommitHistory()
+    {
+        if (_busy) return;
+        _history.Commit(_p);
+        UpdateTitle();
+    }
+
+    private void UndoRedo(bool redo)
+    {
+        if (_busy) return;
+        var r = redo ? _history.Redo(_p) : _history.Undo(_p);
+        if (r == null) { SetStatus(redo ? "Нечего повторять" : "Нечего отменять"); return; }
+        _p = r;
+        _setupChanged = true;
+        string page = _currentPage;
+        BuildOutline();
+        if (_p.Mesh == null) ShowGeometry(); else GeometryChanged();
+        UpdateMeshStatus();
+        if (page.Length > 0) ShowPage(page);
+        SetStatus(redo ? "Повторено" : "Отменено");
+        Log(redo ? "Повтор изменения параметров." : "Отмена изменения параметров. Сетка и решение не изменяются: после отмены правок геометрии перестройте сетку.");
+    }
+
+    /// <summary>Спросить о несохранённых изменениях. true — можно продолжать (сохранено или отказались сохранять).</summary>
+    private async Task<bool> ConfirmDiscard()
+    {
+        if (!IsDirty()) return true;
+        int a = await Ask("Несохранённые изменения", $"Проект «{_p.Name}» изменён. Сохранить изменения?", "Сохранить", "Не сохранять", "Отмена");
+        if (a == 0) { await Save(); return !IsDirty(); }
+        return a == 1;
+    }
+
+    /// <summary>Модальный вопрос с кнопками; возвращает индекс нажатой кнопки (-1 — окно закрыто).</summary>
+    private async Task<int> Ask(string title, string text, params string[] buttons)
+    {
+        int result = -1;
+        var w = new Window
+        {
+            Title = title, SizeToContent = SizeToContent.WidthAndHeight, CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
+        };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            int k = i;
+            var b = new Button { Content = buttons[i], MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center, IsDefault = i == 0, IsCancel = i == buttons.Length - 1 };
+            b.Click += (_, _) => { result = k; w.Close(); };
+            row.Children.Add(b);
+        }
+        w.Content = new StackPanel
+        {
+            Margin = new Thickness(16), Spacing = 14, MaxWidth = 460,
+            Children = { new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }, row },
+        };
+        await w.ShowDialog(this);
+        return result;
+    }
 
     private void GeometryChanged()
     {
@@ -982,6 +1100,13 @@ public partial class MainWindow : Window
             SelectPage("polar"); await RunPolar(); SelectPage("polar"); await Shot("11-polar");
             SaveControlPng(XyPlot, Path.Combine(dir, "12-polar-plot.png"));
         }
+        if (Environment.GetEnvironmentVariable("A2D_SHOT_UNDO") == "1")
+        {
+            NewFromTemplate(CaseTemplates.Find("multi")!);
+            SelectPage("geometry"); Graphics.FitBodies(); await Shot("13-template");
+            _p.Bodies[0].NacaCode = "0006"; GeometryChanged(); CommitHistory(); SelectPage("geometry"); await Shot("14-edited");
+            UndoRedo(false); Graphics.FitBodies(); await Shot("15-undo");
+        }
         Close();
     }
 
@@ -995,10 +1120,8 @@ public partial class MainWindow : Window
         {
             case "naca0012":
             default:
-                _p = new Project { Name = "NACA 0012, M = 0.5, α = 2°", MeshKind = MeshKind.CGrid };
-                _p.Structured.SurfacePoints = 160; _p.Structured.NormalLayers = 48; _p.Structured.FirstCellHeight = 2e-3;
-                _p.Setup.Methods.Order = SpatialOrder.Second;
-                _p.IterationsToRun = 300;
+                _p = CaseTemplates.Find("subsonic")!.Create();
+                _p.Name = "NACA 0012, M = 0.5, α = 2°";
                 break;
         }
         _path = null;

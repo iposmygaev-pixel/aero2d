@@ -74,6 +74,19 @@ public partial class MainWindow
             }
             return RunPolar();
         });
+        RegisterCommand("template", "template [имя]", "список шаблонов или новый проект из шаблона", async a =>
+        {
+            if (a.Length < 2)
+            {
+                foreach (var t in CaseTemplates.All) Log($"  {t.Id,-10} {t.Title}");
+                return;
+            }
+            var tp = CaseTemplates.Find(a[1]);
+            if (tp == null) { Log("Нет шаблона «" + a[1] + "». Список: template"); return; }
+            if (await ConfirmDiscard()) NewFromTemplate(tp);
+        });
+        RegisterCommand("undo", "undo", "отменить изменение параметров", _ => UndoRedo(false));
+        RegisterCommand("redo", "redo", "повторить отменённое изменение", _ => UndoRedo(true));
         RegisterCommand("stop", "stop", "остановить расчёт", _ => Stop());
         RegisterCommand("forces", "forces", "отчёт по силам", _ => Log(_p.Solver != null ? ForceReport() : "Нет решения."));
         RegisterCommand("panel", "panel [alpha]", "панельный метод", a =>
@@ -137,5 +150,6 @@ public partial class MainWindow
         catch (FormatException) { Log("Неверный аргумент: " + cmd.Usage); return; }
         catch (Exception ex) { Error(ex); return; }
         if (cmd.RefreshPage && _currentPage.Length > 0 && !_busy) ShowPage(_currentPage);
+        CommitHistory();
     }
 }

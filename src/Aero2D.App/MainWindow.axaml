@@ -9,6 +9,7 @@
     <Menu DockPanel.Dock="Top" Background="#F7F8FA">
       <MenuItem Header="_Файл">
         <MenuItem Header="Новый проект" x:Name="MiNew" InputGesture="Ctrl+N"/>
+        <MenuItem Header="Новый из шаблона" x:Name="MiTemplates"/>
         <MenuItem Header="Открыть…" x:Name="MiOpen" InputGesture="Ctrl+O"/>
         <MenuItem Header="Сохранить" x:Name="MiSave" InputGesture="Ctrl+S"/>
         <MenuItem Header="Сохранить как…" x:Name="MiSaveAs"/>
@@ -24,6 +25,10 @@
         <MenuItem Header="Сохранить изображение вида (PNG)…" x:Name="MiSaveImage" InputGesture="Ctrl+P"/>
         <Separator/>
         <MenuItem Header="Выход" x:Name="MiExit"/>
+      </MenuItem>
+      <MenuItem Header="_Правка">
+        <MenuItem Header="Отменить" x:Name="MiUndo" InputGesture="Ctrl+Z"/>
+        <MenuItem Header="Повторить" x:Name="MiRedo" InputGesture="Ctrl+Y"/>
       </MenuItem>
       <MenuItem Header="_Сетка">
         <MenuItem Header="Построить сетку" x:Name="MiMesh" InputGesture="F5"/>

@@ -154,6 +154,7 @@ public partial class MainWindow
 
     private void ShowPage(string tag)
     {
+        CommitHistory(); // правки кнопками на предыдущей странице
         _currentPage = tag;
         TaskPanel.Children.Clear();
         try { BuildPage(tag); }
@@ -175,6 +176,7 @@ public partial class MainWindow
     private PropertyGrid NewGrid()
     {
         var g = new PropertyGrid();
+        g.Changed += _ => CommitHistory();
         TaskPanel.Children.Add(g);
         return g;
     }
