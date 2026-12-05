@@ -12,6 +12,8 @@
     <NeutralLanguage>ru-RU</NeutralLanguage>
     <SatelliteResourceLanguages>ru;en</SatelliteResourceLanguages>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- Запуск на более новой среде .NET, если 8.0 не установлена (например, только .NET 9/10/11) -->
+    <RollForward>Major</RollForward>
   </PropertyGroup>
 
   <!-- Debug: отладка без оптимизаций -->
