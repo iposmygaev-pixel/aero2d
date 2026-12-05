@@ -29,10 +29,21 @@ public partial class MainWindow
         g.AddObject(s.Methods, "Flux", "Order", "Limiter");
         if (s.Methods.Limiter == LimiterKind.Venkatakrishnan) g.AddObject(s.Methods, "VenkatK");
         if (s.Solver == SolverKind.DensityBased && s.Methods.Flux == FluxScheme.Roe) g.AddObject(s.Methods, "LowMachCorrection");
-        if (s.Viscous == ViscousModel.SpalartAllmaras) g.AddObject(s.Methods, "TurbulenceOrder");
+        if (s.Viscous is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst) g.AddObject(s.Methods, "TurbulenceOrder");
         g.Changed += n => { SetupChanged(); if (n is "Limiter" or "Flux") ShowPage(tag); };
         Note("Градиенты — взвешенный МНК. Второй порядок — MUSCL-реконструкция с ограничителем. " +
              "Первые итерации выполняются с первым порядком (см. «Управление»).");
+        if (s.Solver == SolverKind.DensityBased)
+            Note(s.Methods.Flux switch
+            {
+                FluxScheme.Roe => "Роу: точное разрешение контактных разрывов и пограничного слоя; поправка для малых чисел Маха.",
+                FluxScheme.Hllc => "HLLC: приближённый решатель Римана с контактной волной; надёжен на сильных скачках, сохраняет положительность давления и плотности.",
+                FluxScheme.AusmPlusUp => "AUSM+-up: расщепление на конвективный поток и давление, пригоден от малых до гиперзвуковых чисел Маха. " +
+                    "Мало диссипирует на скачках: на трансзвуке используйте ограничитель Венкатакришнана с K ≈ 5 и остановку по силам.",
+                _ => "Русанов: самая диссипативная и самая надёжная схема; размывает пограничный слой и скачки.",
+            });
+        else if (s.Methods.Flux is FluxScheme.AusmPlusUp or FluxScheme.Hllc)
+            Note("Для несжимаемого решателя схемы AUSM+-up и HLLC заменяются схемой Роу для искусственной сжимаемости.");
     }
 
     private void PageControls(string tag)
@@ -53,6 +64,32 @@ public partial class MainWindow
             TimeScheme.ImplicitLuSgs => "LU-SGS: дешёвая неявная схема, CFL до ~10–50.",
             _ => "Явная схема Рунге–Кутты: CFL ≤ 2, медленная сходимость; для проверки и отладки.",
         });
+    }
+
+    private void PageUnsteady(string tag)
+    {
+        var s = _p.Setup; var u = s.Unsteady;
+        TaskTitle.Text = "Время";
+        var g = NewGrid();
+        g.AddObject(u, "Enabled");
+        if (u.Enabled) g.AddObject(u, "TimeStep", "Steps", "InnerIterations", "InnerTolerance", "Order");
+        g.Changed += n => { SetupChanged(); if (n == "Enabled") { ShowPage(tag); BuildOutline(); } };
+        if (!u.Enabled)
+        {
+            Note("Стационарный расчёт: итерации по псевдовремени до сходимости.");
+            return;
+        }
+        Note("Двойной шаг по времени: производная по физическому времени аппроксимируется неявно (BDF2 — второй порядок, " +
+             "первый шаг — BDF1), на каждом шаге решатель выполняет внутренние итерации по псевдовремени. " +
+             "Внутренние итерации прекращаются, когда сумма нормированных невязок уменьшилась в 1/«допуск» раз. " +
+             "Шаг выбирают так, чтобы на период процесса приходилось 30–100 шагов.");
+        var rf = s.Reference;
+        if (rf.Velocity > 0)
+            Note(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"Безразмерный шаг Δt·U/L = {u.TimeStep * rf.Velocity / rf.Length:G3}; время одного запуска {u.Steps * u.TimeStep:G4} с " +
+                $"= {u.Steps * u.TimeStep * rf.Velocity / rf.Length:G4} L/U."));
+        if (_p.Solver is { TimeStepIndex: > 0 } sv)
+            Note(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Выполнено шагов: {sv.TimeStepIndex}, t = {sv.PhysicalTime:G6} с. Запуск продолжает расчёт с текущего момента."));
     }
 
     private void PageMonitors(string tag)

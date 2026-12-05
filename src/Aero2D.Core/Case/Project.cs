@@ -67,6 +67,8 @@ public sealed class ChannelSpec
     public double BumpHeight { get; set; } = 0.1;
     public double BumpStart { get; set; } = 1;
     public double BumpEnd { get; set; } = 2;
+    /// <summary>Замкнутая каверна: зоны left-wall, right-wall, bottom-wall и lid (подвижная крышка).</summary>
+    public bool Cavity { get; set; } = false;
 }
 
 /// <summary>Проект: геометрия, сетка, постановка, результаты (аналог case + data).</summary>
@@ -131,6 +133,9 @@ public sealed class Project
                 Func<double, double>? bump = bh > 0 && x1 > x0
                     ? x => x <= x0 || x >= x1 ? 0 : bh * Math.Sin(Math.PI * (x - x0) / (x1 - x0)) * Math.Sin(Math.PI * (x - x0) / (x1 - x0))
                     : null;
+                if (c.Cavity)
+                    return StructuredGenerator.Rectangle(new Vec2(0, 0), new Vec2(c.Length, c.Height), c.Nx, c.Ny, c.WallGrowth,
+                        "left-wall", "right-wall", "bottom-wall", "lid", bump);
                 return StructuredGenerator.Rectangle(new Vec2(0, 0), new Vec2(c.Length, c.Height), c.Nx, c.Ny, c.WallGrowth,
                     "inlet", "outlet", "bottom-wall", "top-wall", bump);
             }
@@ -156,7 +161,7 @@ public sealed class Project
     public void UpdateReference()
     {
         var src = Setup.Boundaries.FirstOrDefault(b => b.Type == BcType.PressureFarfield)
-               ?? Setup.Boundaries.FirstOrDefault(b => b.Type == BcType.VelocityInlet);
+               ?? Setup.Boundaries.FirstOrDefault(b => b.Type is BcType.VelocityInlet or BcType.SupersonicInlet or BcType.PressureInlet);
         if (src != null) Setup.ComputeReferenceFrom(src);
         if (MeshKind != MeshKind.Channel && Bodies.Count > 0)
         {

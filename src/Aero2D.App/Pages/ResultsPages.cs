@@ -36,7 +36,7 @@ public partial class MainWindow
         TaskTitle.Text = "Контуры";
         var g = NewGrid();
         var kinds = Enum.GetValues<FieldKind>().Where(k => _p.Solver != null || !Fields.NeedsSolution(k))
-            .Where(k => k != FieldKind.TurbulentViscosityRatio || (_p.Solver?.HasTurbulence ?? false))
+            .Where(k => _p.Solver == null ? k != FieldKind.TurbulentViscosityRatio && k != FieldKind.TurbulentKineticEnergy && k != FieldKind.SpecificDissipationRate : Fields.Available(_p.Solver, k))
             .Where(k => _p.Solver == null || _p.Solver.IsCompressible || k is not (FieldKind.Density or FieldKind.Temperature or FieldKind.Mach))
             .ToList();
         if (!kinds.Contains(_field)) _field = kinds[0];

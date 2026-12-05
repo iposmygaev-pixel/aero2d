@@ -48,6 +48,7 @@ public partial class MainWindow
         {
             ViscousModel.Inviscid => "Уравнения Эйлера: вязкость не учитывается, на стенке — условие непротекания.",
             ViscousModel.Laminar => "Ламинарные уравнения Навье–Стокса. Нужна сетка, разрешающая пограничный слой.",
+            ViscousModel.KOmegaSst => "RANS с двухпараметрической моделью k-ω SST (Ментер, 2003): k-ω у стенки, k-ε во внешнем потоке. Лучше предсказывает отрыв при положительном градиенте давления. Сетка у стенки — y+ ≈ 1. На входе задаются μt/μ и интенсивность турбулентности.",
             _ => "RANS с однопараметрической моделью Спаларта–Аллмараса. Сетка у стенки — y+ ≈ 1 (высота 1-й ячейки ~1e-5…1e-6 хорды).",
         });
     }
@@ -102,31 +103,54 @@ public partial class MainWindow
         var g = NewGrid();
         g.AddObject(bc, "Type");
         bool comp = s.Solver == SolverKind.DensityBased;
-        bool sa = s.Viscous == ViscousModel.SpalartAllmaras;
+        bool sa = s.Viscous is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst;
+        bool sst = s.Viscous == ViscousModel.KOmegaSst;
         switch (bc.Type)
         {
             case BcType.Wall:
                 g.AddObject(bc, "SlipWall");
+                if (s.Viscous != ViscousModel.Inviscid && !bc.SlipWall) g.AddObject(bc, "WallSpeed", "WallAngleDeg");
                 if (comp && s.Viscous != ViscousModel.Inviscid) g.AddObject(bc, "WallTemperature");
+                break;
+            case BcType.PressureInlet:
+                g.AddObject(bc, "TotalPressure");
+                if (comp) g.AddObject(bc, "TotalTemperature");
+                g.AddObject(bc, "FlowAngleDeg", "Pressure");
+                if (sa) g.AddObject(bc, "TurbViscosityRatio");
+                if (sst) g.AddObject(bc, "TurbIntensity");
+                break;
+            case BcType.SupersonicInlet:
+                g.AddObject(bc, "Mach", "FlowAngleDeg", "Pressure", "Temperature");
+                if (sa) g.AddObject(bc, "TurbViscosityRatio");
+                if (sst) g.AddObject(bc, "TurbIntensity");
                 break;
             case BcType.PressureFarfield:
                 g.AddObject(bc, comp ? "Mach" : "Velocity");
                 g.AddObject(bc, "FlowAngleDeg");
                 if (comp) g.AddObject(bc, "Pressure", "Temperature");
                 if (sa) g.AddObject(bc, "TurbViscosityRatio");
+                if (sst) g.AddObject(bc, "TurbIntensity");
                 break;
             case BcType.VelocityInlet:
                 g.AddObject(bc, "Velocity", "FlowAngleDeg");
                 if (comp) g.AddObject(bc, "Pressure", "Temperature");
                 if (sa) g.AddObject(bc, "TurbViscosityRatio");
+                if (sst) g.AddObject(bc, "TurbIntensity");
                 break;
             case BcType.PressureOutlet:
                 g.AddObject(bc, "Pressure");
                 if (comp) g.AddObject(bc, "Temperature");
                 if (sa) g.AddObject(bc, "TurbViscosityRatio");
+                if (sst) g.AddObject(bc, "TurbIntensity");
                 break;
         }
-        g.Changed += n => { SetupChanged(); if (n == "Type") ShowPage(tag); };
+        g.Changed += n => { SetupChanged(); if (n is "Type" or "SlipWall") ShowPage(tag); };
+        if (bc.Type == BcType.PressureInlet)
+            Note("Вход по полному давлению: статическое давление берётся из потока, скорость — из изэнтропы (p0, T0). «Статическое давление» — только для начального поля и опорных величин.");
+        if (bc.Type == BcType.SupersonicInlet && !comp)
+            Note("Сверхзвуковой вход доступен только для сжимаемого решателя.");
+        if (bc.Type == BcType.Wall && bc.WallSpeed != 0)
+            Note("Подвижная стенка: учитывается касательная к стенке составляющая скорости; трение считается по относительной скорости.");
         if (bc.Type == BcType.PressureFarfield && comp)
         {
             double a = Math.Sqrt(s.Material.Gamma * s.Material.R * bc.Temperature);

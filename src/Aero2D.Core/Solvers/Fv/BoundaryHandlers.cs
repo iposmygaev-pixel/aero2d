@@ -43,7 +43,7 @@ public sealed class BoundaryContext
     {
         var q = new double[NVar];
         Flow.Freestream(bc, q);
-        Turbulence?.Freestream(bc, Flow.FreestreamKinematicViscosity(bc), q.AsSpan(Flow.NFlow));
+        Turbulence?.Freestream(bc, Flow.FreestreamKinematicViscosity(bc), Math.Sqrt(q[1] * q[1] + q[2] * q[2]), q.AsSpan(Flow.NFlow));
         return q;
     }
 }
@@ -58,6 +58,8 @@ public static class BoundaryHandlers
         [BcType.PressureFarfield] = (bc, ctx) => new FarfieldBoundary(bc, ctx),
         [BcType.VelocityInlet] = (bc, ctx) => new VelocityInletBoundary(bc, ctx),
         [BcType.PressureOutlet] = (bc, ctx) => new PressureOutletBoundary(bc, ctx),
+        [BcType.PressureInlet] = (bc, ctx) => new PressureInletBoundary(bc, ctx),
+        [BcType.SupersonicInlet] = (bc, ctx) => new SupersonicInletBoundary(bc, ctx),
     };
 
     /// <summary>Зарегистрировать (или заменить) обработчик для типа ГУ.</summary>
@@ -93,6 +95,13 @@ public sealed class WallBoundary : IBoundaryHandler
         if (_noSlipState)
         {
             _ctx.Flow.NoSlipWallState(Condition, qi, qb);
+            if (Condition.WallSpeed != 0)
+            {
+                // подвижная стенка: касательная составляющая заданной скорости (стенка остаётся непроницаемой)
+                var uw = Condition.WallVelocity;
+                double un = uw.X * n.X + uw.Y * n.Y;
+                qb[1] = uw.X - un * n.X; qb[2] = uw.Y - un * n.Y;
+            }
             _ctx.Turbulence?.WallValue(qb[_ctx.Flow.NFlow..]);
         }
         else SymmetryBoundary.Reflect(n, qi, qb);
@@ -194,4 +203,49 @@ public sealed class PressureOutletBoundary : IBoundaryHandler
         if ((qi[1] * n.X + qi[2] * n.Y) < 0)
             for (int k = _ctx.Flow.NFlow; k < qb.Length; k++) qb[k] = _qf[k];
     }
+}
+
+/// <summary>Вход по полному давлению и температуре (дозвуковой); скаляры — из параметров ГУ.</summary>
+public sealed class PressureInletBoundary : IBoundaryHandler
+{
+    private readonly BoundaryContext _ctx;
+    private readonly double[] _qf;
+    public BoundaryCondition Condition { get; }
+
+    public PressureInletBoundary(BoundaryCondition bc, BoundaryContext ctx) { Condition = bc; _ctx = ctx; _qf = ctx.Freestream(bc); }
+
+    public bool Impermeable => false;
+    public bool HasViscousFlux => true;
+    public bool Adiabatic => false;
+    public bool IsWall => false;
+    public bool IsNoSlipWall => false;
+
+    public void State(Vec2 n, ReadOnlySpan<double> qi, Span<double> qb)
+    {
+        qi.CopyTo(qb);
+        _ctx.Flow.PressureInletState(Condition, n, qi, qb);
+        for (int k = _ctx.Flow.NFlow; k < qb.Length; k++) qb[k] = _qf[k];
+    }
+}
+
+/// <summary>Сверхзвуковой вход: состояние на грани полностью задано (число Маха, p, T, направление).</summary>
+public sealed class SupersonicInletBoundary : IBoundaryHandler
+{
+    private readonly double[] _qf;
+    public BoundaryCondition Condition { get; }
+
+    public SupersonicInletBoundary(BoundaryCondition bc, BoundaryContext ctx)
+    {
+        if (!ctx.Flow.IsCompressible)
+            throw new NotSupportedException($"Сверхзвуковой вход (зона «{bc.Zone}») доступен только для сжимаемого решателя");
+        Condition = bc; _qf = ctx.Freestream(bc);
+    }
+
+    public bool Impermeable => false;
+    public bool HasViscousFlux => true;
+    public bool Adiabatic => false;
+    public bool IsWall => false;
+    public bool IsNoSlipWall => false;
+
+    public void State(Vec2 n, ReadOnlySpan<double> qi, Span<double> qb) => _qf.CopyTo(qb);
 }

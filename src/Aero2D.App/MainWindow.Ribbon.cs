@@ -93,7 +93,7 @@ public partial class MainWindow
         t = r.Tab("Постановка");
         g = t.Group("Задача");
         g.Large("general", "Общие", "Тип решателя: на основе плотности или несжимаемый", () => SelectPage("general"));
-        g.Large("models", "Модели", "Невязкая, ламинарная, турбулентная (SA)", () => SelectPage("models"));
+        g.Large("models", "Модели", "Невязкая, ламинарная, турбулентная (SA, k-ω SST)", () => SelectPage("models"));
         g.Large("material", "Материал", "Свойства газа или жидкости", () => SelectPage("materials"));
         g = t.Group("Условия");
         g.Large("bc", "Граничные условия", "Условия на зонах границы", () => SelectPage("bc"));
@@ -105,6 +105,7 @@ public partial class MainWindow
         g.Large("methods", "Методы", "Схема потоков, порядок, ограничитель", () => SelectPage("methods"));
         g.Large("controls", "Управление", "CFL, схема по времени, линейный решатель", () => SelectPage("controls"));
         g.Large("monitors", "Мониторы", "Критерии сходимости по невязкам и по силам", () => SelectPage("monitors"));
+        g.Large("unsteady", "Время", "Стационарный или нестационарный расчёт (двойной шаг по времени)", () => SelectPage("unsteady"));
         g = t.Group("Расчёт");
         Busy(g.Large("init", "Инициализация", "Начальное поле по граничным условиям", () => Initialize()));
         Busy(g.Large("run", "Запуск", "Запустить итерации (F6)", A(() => RunSolver())));

@@ -605,6 +605,19 @@ public partial class MainWindow : Window
 
     private void RefreshForcePlot()
     {
+        if (_p.Setup.Unsteady.Enabled && _p.Solver is { TimeHistory.Count: > 0 } us)
+        {
+            ForcePlot.Series.Clear();
+            ForcePlot.Title = "Силы по времени";
+            ForcePlot.XLabel = "Время, с"; ForcePlot.YLabel = "Коэффициент";
+            var tl = new PlotSeries { Name = "Cl", Color = PlotView.Palette[0] };
+            var td = new PlotSeries { Name = "Cd", Color = PlotView.Palette[1] };
+            var tm = new PlotSeries { Name = "Cm", Color = PlotView.Palette[2] };
+            foreach (var (t, f, _) in us.TimeHistory) { tl.Points.Add(new Point(t, f.Cl)); td.Points.Add(new Point(t, f.Cd)); tm.Points.Add(new Point(t, f.Cm)); }
+            ForcePlot.Series.AddRange(new[] { tl, td, tm });
+            ForcePlot.Refresh();
+            return;
+        }
         ForcePlot.Series.Clear();
         ForcePlot.Title = "Мониторы сил";
         ForcePlot.XLabel = "Итерация"; ForcePlot.YLabel = "Коэффициент";
@@ -779,6 +792,7 @@ public partial class MainWindow : Window
         }
         if (_gfx is Gfx.Geometry or Gfx.Mesh) { _gfx = Gfx.Contours; }
         Graphics.Streamlines = null; // линии тока относятся к прежнему полю
+        if (_p.Setup.Unsteady.Enabled) { await RunUnsteady(s); return; }
         int n = iterations ?? _p.IterationsToRun;
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
@@ -848,6 +862,73 @@ public partial class MainWindow : Window
         SetStatus(converged ? "Решение сошлось" : "Расчёт завершён");
         if (_gfx is Gfx.Contours or Gfx.Vectors) ShowResults();
         if (_currentPage is "run" or "forces") ShowPage(_currentPage);
+    }
+
+    /// <summary>Нестационарный расчёт: шаги по физическому времени с внутренними итерациями.</summary>
+    private async Task RunUnsteady(FvSolver s)
+    {
+        var u = _p.Setup.Unsteady;
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+        SetBusy(true, "Нестационарный расчёт…");
+        ViewTabs.SelectedIndex = 1;
+        Log(string.Create(Ci, $"Нестационарный расчёт: {u.Steps} шагов по {u.TimeStep:G4} с, до {u.InnerIterations} внутренних итераций (снижение невязки в {1 / u.InnerTolerance:G3} раз), {(u.Order == TimeOrder.SecondOrder ? "BDF2" : "BDF1")}"));
+        Log("  шаг    время, с  внутр.         Cl         Cd");
+        int offset = _itOffset;
+        var sw = Stopwatch.StartNew();
+        var lastUi = Stopwatch.StartNew();
+        try
+        {
+            await Task.Run(() => s.RunUnsteady(u.Steps, (step, time) =>
+            {
+                var (t, f, inner) = s.TimeHistory[^1];
+                int it = s.Iteration;
+                var r = s.ResidualHistory.Count > 0 ? (double[])s.ResidualHistory[^1].Clone() : Array.Empty<double>();
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (r.Length > 0) _res.Add((offset + it, r));
+                    _forces.Add((offset + it, f.Cl, f.Cd, f.Cm));
+                    if (step <= 3 || step % 10 == 0)
+                        Log(string.Create(Ci, $"{step,6} {time,11:G6} {inner,7} {f.Cl,10:F5} {f.Cd,10:F6}"));
+                    if (lastUi.ElapsedMilliseconds > 250)
+                    {
+                        lastUi.Restart();
+                        RefreshResidualPlot(); RefreshForcePlot();
+                        SetStatus(string.Create(Ci, $"Шаг {step}, t = {time:G5} с"));
+                    }
+                });
+                return true;
+            }, ct), ct);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Error(ex); }
+        finally
+        {
+            _cts.Dispose(); _cts = null;
+            SetBusy(false);
+        }
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        RefreshResidualPlot(); RefreshForcePlot();
+        Log(string.Create(Ci, $"Выполнено шагов: {s.TimeStepIndex}, t = {s.PhysicalTime:G6} с ({sw.Elapsed.TotalSeconds:F1} с)."));
+        ReportUnsteady(s);
+        SetStatus("Нестационарный расчёт завершён");
+        if (_gfx is Gfx.Contours or Gfx.Vectors) ShowResults();
+        if (_currentPage is "run" or "forces") ShowPage(_currentPage);
+    }
+
+    /// <summary>Частота колебаний подъёмной силы, число Струхаля, средние и амплитуды коэффициентов.</summary>
+    private void ReportUnsteady(FvSolver s)
+    {
+        if (s.TimeHistory.Count < 10) return;
+        var t = s.TimeHistory.Select(h => h.Time).ToList();
+        var cl = s.TimeHistory.Select(h => h.Forces.Cl).ToList();
+        var cd = s.TimeHistory.Select(h => h.Forces.Cd).ToList();
+        double fr = TimeSeries.Frequency(t, cl);
+        var (clm, cla) = TimeSeries.MeanAmplitude(cl);
+        var (cdm, cda) = TimeSeries.MeanAmplitude(cd);
+        var rf = _p.Setup.Reference;
+        string st = double.IsNaN(fr) ? "частота не определена (менее трёх периодов)" : string.Create(Ci, $"f = {fr:G4} Гц, St = f·L/U = {fr * rf.Length / rf.Velocity:F4}");
+        Log(string.Create(Ci, $"Вторая половина записи: Cl = {clm:F4} ± {cla:F4}, Cd = {cdm:F4} ± {cda:F4}; {st}"));
     }
 
     private async Task RunPolar()
@@ -1073,6 +1154,26 @@ public partial class MainWindow : Window
         {
             SelectPage("streamlines"); await BuildStreamlines(); Graphics.FitBodies(); await Shot("16-streamlines");
             SelectPage("line-plot"); PlotLine(); await Shot("17-line-plot");
+        }
+        if (Environment.GetEnvironmentVariable("A2D_SHOT_STAGE3") == "1")
+        {
+            // каверна с подвижной крышкой: модуль скорости и линии тока
+            NewFromTemplate(CaseTemplates.Find("cavity")!);
+            await BuildMesh(); Initialize(); await RunSolver();
+            _field = FieldKind.VelocityMagnitude; _gfx = Gfx.Contours; _banded = false; ShowResults();
+            _stream.X1 = _stream.X2 = 0.5; _stream.Y1 = 0.05; _stream.Y2 = 0.95; _stream.Count = 16;
+            SelectPage("streamlines"); await BuildStreamlines(); Graphics.Fit(); await Shot("18-cavity");
+            // вихревая дорожка за цилиндром (укороченный расчёт)
+            NewFromTemplate(CaseTemplates.Find("cylinder-re100")!);
+            var u = _p.Setup.Unsteady; u.Steps = int.TryParse(Environment.GetEnvironmentVariable("A2D_SHOT_STEPS"), out var ns) ? ns : 300;
+            await BuildMesh(); Initialize();
+            _p.Solver!.InitializeVelocity(x => new Vec2(1, 0.3 * Math.Exp(-((x.X - 1.5) * (x.X - 1.5) + x.Y * x.Y))));
+            await RunSolver();
+            _field = FieldKind.Vorticity; _gfx = Gfx.Contours; ShowResults();
+            ViewTabs.SelectedIndex = 0; SelectPage("unsteady");
+            Graphics.FitBox(new Vec2(-1.5, -3), new Vec2(14, 3)); await Shot("19-karman");
+            ViewTabs.SelectedIndex = 1; SelectPage("run"); await Shot("20-unsteady");
+            SaveControlPng(ForcePlot, Path.Combine(dir, "21-unsteady-forces.png"));
         }
         if (Environment.GetEnvironmentVariable("A2D_SHOT_UNDO") == "1")
         {

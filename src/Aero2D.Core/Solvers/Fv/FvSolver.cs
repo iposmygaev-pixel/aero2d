@@ -81,9 +81,19 @@ public sealed class FvSolver
         _viscous = setup.Viscous != ViscousModel.Inviscid;
 
         var free = setup.Boundaries.FirstOrDefault(b => b.Type == BcType.PressureFarfield)
-                ?? setup.Boundaries.FirstOrDefault(b => b.Type == BcType.VelocityInlet)
+                ?? setup.Boundaries.FirstOrDefault(b => b.Type is BcType.VelocityInlet or BcType.SupersonicInlet or BcType.PressureInlet)
+                ?? setup.Boundaries.FirstOrDefault(b => b.WallSpeed != 0)
                 ?? setup.Boundaries.FirstOrDefault()
                 ?? throw new InvalidOperationException("Не заданы граничные условия");
+        // Замкнутая область с подвижной стенкой (каверна): масштабы — по скорости стенки, начальное поле — покой
+        bool movingWallRef = free.Type == BcType.Wall && free.WallSpeed != 0;
+        if (movingWallRef)
+        {
+            var r = free.Clone();
+            r.Type = BcType.VelocityInlet; r.Velocity = Math.Abs(free.WallSpeed); r.FlowAngleDeg = free.WallAngleDeg;
+            r.Mach = 0; // без набегающего потока
+            free = r;
+        }
         Flow = FlowModels.Create(setup, free);
         Turbulence = TurbulenceModels.Create(setup);
         FluxScheme = Flow.CreateFluxScheme(setup.Methods.Flux);
@@ -113,6 +123,7 @@ public sealed class FvSolver
         _qScale = new double[NVar];
         ConservativeScales = new double[NVar];
         Flow.Scales(_qFree, _qScale, ConservativeScales);
+        if (movingWallRef) { _qFree[1] = 0; _qFree[2] = 0; }
         if (Turbulence != null)
         {
             Turbulence.Scales(_qFree.AsSpan(_nFlow), _qScale.AsSpan(_nFlow));
@@ -175,7 +186,7 @@ public sealed class FvSolver
         PrimToCons(_qFree, w);
         for (int c = 0; c < _nc; c++)
             for (int k = 0; k < NVar; k++) { W[c * NVar + k] = w[k]; Q[c * NVar + k] = _qFree[k]; }
-        Iteration = 0; ResidualHistory.Clear(); ForceHistory.Clear();
+        Iteration = 0; ResidualHistory.Clear(); ForceHistory.Clear(); ResetTime();
         Array.Clear(_resNorm); _normCount = 0; Cfl = Setup.Controls.Cfl; _prevResSum = double.NaN;
         UpdateViscosity();
     }
@@ -198,12 +209,13 @@ public sealed class FvSolver
     /// <summary>Пересчитать μ и μt по текущим примитивным переменным.</summary>
     public void UpdateViscosity()
     {
+        if (!_perturbing) Turbulence?.Commit();
         for (int c = 0; c < _nc; c++)
         {
             var q = Q.AsSpan(c * NVar, NVar);
             double mu = Flow.LaminarViscosity(q);
             Mu[c] = _viscous ? mu : 0;
-            if (Turbulence != null) MuT[c] = Turbulence.EddyViscosity(Flow.Density(q), mu, q[_nFlow..]);
+            if (Turbulence != null) MuT[c] = Turbulence.EddyViscosity(c, Flow.Density(q), mu, q[_nFlow..]);
         }
     }
 
@@ -261,8 +273,38 @@ public sealed class FvSolver
 
     // ================= граничные состояния =================
 
-    private void BoundaryState(int f, ReadOnlySpan<double> qi, Span<double> qb) =>
-        _zone[Mesh.FaceZoneId[f]].State(Mesh.FaceNormal[f] / Mesh.FaceLength[f], qi, qb);
+    private void BoundaryState(int f, ReadOnlySpan<double> qi, Span<double> qb)
+    {
+        var h = _zone[Mesh.FaceZoneId[f]];
+        var n = Mesh.FaceNormal[f] / Mesh.FaceLength[f];
+        h.State(n, qi, qb);
+        if (Turbulence != null && _viscous && h.IsNoSlipWall)
+        {
+            int c = Mesh.Owner[f];
+            double d = Math.Max(Math.Abs(Vec2.Dot(Mesh.CellCenter[c] - Mesh.FaceCenter[f], n)), 1e-14);
+            // ν на стенке фиксируется на итерацию: иначе значение ω на стенке (∝ ν/d²) даёт в якобиане
+            // огромные производные по плотности пристенной ячейки и портит предобуславливатель
+            int b = f - Mesh.InternalFaceCount;
+            double nu = _wallNu != null && _wallNu[b] > 0 ? _wallNu[b] : Flow.LaminarViscosity(qi) / Flow.Density(qi);
+            Turbulence.WallValue(qb[_nFlow..], nu, d);
+        }
+    }
+
+    private double[]? _wallNu;
+
+    /// <summary>Кинематическая вязкость в пристенных ячейках (для значений турбулентности на стенке).</summary>
+    private void UpdateWallViscosity()
+    {
+        if (Turbulence == null || !_viscous) return;
+        int nInt = Mesh.InternalFaceCount;
+        _wallNu ??= new double[_nf - nInt];
+        for (int f = nInt; f < _nf; f++)
+        {
+            int c = Mesh.Owner[f];
+            var q = Q.AsSpan(c * NVar, NVar);
+            _wallNu[f - nInt] = Flow.LaminarViscosity(q) / Flow.Density(q);
+        }
+    }
 
     private void ComputeBoundaryStates()
     {
@@ -401,8 +443,98 @@ public sealed class FvSolver
             }
         }
         Turbulence?.AddSources(this, Residual, SourceJacobian);
+        if (_wn != null) AddPhysicalTimeTerm();
     }
 
+    // ================= нестационарный расчёт (двойной шаг по времени) =================
+
+    private double[]? _wn, _wnm1;
+    private double _dtPhys, _c0, _c1, _c2;
+
+    /// <summary>Физическое время, с.</summary>
+    public double PhysicalTime { get; private set; }
+    /// <summary>Номер выполненного шага по физическому времени.</summary>
+    public int TimeStepIndex { get; private set; }
+    /// <summary>История сил по физическому времени: (t, силы, число внутренних итераций).</summary>
+    public List<(double Time, ForceCoefficients Forces, int Inner)> TimeHistory { get; } = new();
+    /// <summary>Идёт нестационарный расчёт (в невязку входит производная по физическому времени).</summary>
+    public bool IsUnsteady => _wn != null;
+
+    /// <summary>
+    /// Слагаемое A·(c0·W + c1·Wⁿ + c2·Wⁿ⁻¹)/Δt. Для несжимаемой модели (искусственная сжимаемость)
+    /// уравнение неразрывности производной по физическому времени не содержит.
+    /// </summary>
+    private void AddPhysicalTimeTerm()
+    {
+        int nv = NVar, k0 = Flow.IsCompressible ? 0 : 1;
+        for (int c = 0; c < _nc; c++)
+        {
+            double a = Mesh.CellArea[c] / _dtPhys;
+            for (int k = k0; k < nv; k++)
+            {
+                int i = c * nv + k;
+                double t = _c0 * W[i] + _c1 * _wn![i] + (_c2 != 0 ? _c2 * _wnm1![i] : 0);
+                Residual[i] += a * t;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Один шаг по физическому времени: внутренние итерации по псевдовремени до уменьшения невязки
+    /// в 1/InnerTolerance раз или до InnerIterations. Возвращает число внутренних итераций.
+    /// </summary>
+    public int AdvanceTime(CancellationToken ct = default)
+    {
+        var u = Setup.Unsteady;
+        _dtPhys = u.TimeStep;
+        if (_wn == null) { _wn = (double[])W.Clone(); }
+        else
+        {
+            _wnm1 ??= new double[W.Length];
+            Array.Copy(_wn, _wnm1, W.Length);
+            Array.Copy(W, _wn, W.Length);
+        }
+        bool bdf2 = u.Order == TimeOrder.SecondOrder && TimeStepIndex > 0;
+        if (!bdf2) { _c0 = 1; _c1 = -1; _c2 = 0; }
+        else { _c0 = 1.5; _c1 = -2; _c2 = 0.5; }
+        _prevResSum = double.NaN;
+        double first = double.NaN;
+        int it = 0;
+        for (; it < Math.Max(1, u.InnerIterations); it++)
+        {
+            if (ct.IsCancellationRequested) break;
+            var r = Iterate();
+            if (!r.All(double.IsFinite) || W.Any(x => !double.IsFinite(x)))
+                throw new InvalidOperationException("Решение разошлось. Уменьшите шаг по времени или CFL.");
+            double sum = 0; foreach (var x in r) sum += x;
+            if (double.IsNaN(first)) first = sum;
+            else if (sum <= u.InnerTolerance * first) { it++; break; }
+        }
+        TimeStepIndex++;
+        PhysicalTime += _dtPhys;
+        TimeHistory.Add((PhysicalTime, Forces(), it));
+        return it;
+    }
+
+    /// <summary>Нестационарный расчёт на steps шагов по времени. callback(шаг, время) → false — остановка.</summary>
+    public bool RunUnsteady(int steps, Func<int, double, bool>? callback = null, CancellationToken ct = default)
+    {
+        for (int n = 0; n < steps; n++)
+        {
+            if (ct.IsCancellationRequested) return false;
+            AdvanceTime(ct);
+            if (callback != null && !callback(TimeStepIndex, PhysicalTime)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Сбросить нестационарное состояние (следующий шаг начнётся с BDF1 от текущего поля).</summary>
+    public void ResetTime()
+    {
+        _wn = null; _wnm1 = null; PhysicalTime = 0; TimeStepIndex = 0; TimeHistory.Clear();
+    }
+
+    private bool _perturbing;
     private double[]? _saveW, _saveQ, _saveMu, _saveMuT, _saveRes, _saveLam, _saveSrc, _saveGrad;
 
     /// <summary>
@@ -420,6 +552,7 @@ public sealed class FvSolver
         Array.Copy(FaceSpectralRadius, _saveLam, _nf); Array.Copy(SourceJacobian, _saveSrc, _saveSrc.Length);
         _saveGrad ??= new double[Gradients.Length]; Array.Copy(Gradients, _saveGrad, Gradients.Length);
         for (int i = 0; i < n; i++) W[i] += eps * v[i];
+        _perturbing = true;
         Parallel.For(0, _nc, c =>
         {
             Span<double> q = stackalloc double[NVar];
@@ -428,6 +561,7 @@ public sealed class FvSolver
         });
         UpdateViscosity();
         ComputeResidual(second, freezeLimiter: true);
+        _perturbing = false;
         Array.Copy(Residual, result, n);
         Array.Copy(_saveW, W, n); Array.Copy(_saveQ, Q, n); Array.Copy(_saveRes, Residual, n);
         Array.Copy(_saveMu, Mu, _nc); Array.Copy(_saveMuT, MuT, _nc);
@@ -476,7 +610,7 @@ public sealed class FvSolver
         double mut = cR >= 0 ? 0.5 * (MuT[cL] + MuT[cR]) : 0;
         Flow.ViscousFlux(new ViscousFace(qf, gx, gy, nx, ny, mu, mut, bh is { Adiabatic: true } && bh.IsWall), Fv);
         if (Turbulence != null)
-            Turbulence.DiffusionFlux(Flow, Flow.Density(qf), mu, qf[_nFlow..], gx[_nFlow..], gy[_nFlow..], nx, ny, Fv[_nFlow..]);
+            Turbulence.DiffusionFlux(Flow, cL, cR, Flow.Density(qf), mu, mut, qf[_nFlow..], gx[_nFlow..], gy[_nFlow..], nx, ny, Fv[_nFlow..]);
     }
 
     // ================= поток первого порядка (для якобиана) =================
@@ -520,7 +654,7 @@ public sealed class FvSolver
         if (Turbulence != null)
         {
             double rf = 0.5 * (Flow.Density(qL) + Flow.Density(qR));
-            Turbulence.CompactDiffusionFlux(Flow, rf, mu, qL[_nFlow..], qR[_nFlow..], dn, Fv[_nFlow..]);
+            Turbulence.CompactDiffusionFlux(Flow, cL, cR, rf, mu, mut, qL[_nFlow..], qR[_nFlow..], dn, Fv[_nFlow..]);
         }
     }
 
@@ -537,6 +671,8 @@ public sealed class FvSolver
             if (Mesh.Neighbour[f] >= 0) sum[Mesh.Neighbour[f]] += l;
         }
         for (int c = 0; c < _nc; c++) TimeStep[c] = Cfl * Mesh.CellArea[c] / Math.Max(sum[c], 1e-300);
+        if (_wn != null)
+            for (int c = 0; c < _nc; c++) TimeStep[c] = 1 / (1 / TimeStep[c] + _c0 / _dtPhys);
     }
 
     /// <summary>Одна итерация. Возвращает нормированные невязки.</summary>
@@ -545,6 +681,7 @@ public sealed class FvSolver
         int nv = NVar;
         bool second = Setup.Methods.Order == SpatialOrder.Second && Iteration >= Setup.Controls.FirstOrderIterations;
         var swr = System.Diagnostics.Stopwatch.StartNew();
+        UpdateWallViscosity();
         ComputeResidual(second);
         Timing[3] += swr.Elapsed.TotalMilliseconds;
         ComputeTimeSteps();
@@ -617,6 +754,7 @@ public sealed class FvSolver
     public bool Run(int maxIterations, Func<int, double[], bool>? callback = null, CancellationToken ct = default)
     {
         StopReason = null;
+        _wn = null; _wnm1 = null; // стационарный расчёт: без производной по физическому времени
         for (int i = 0; i < maxIterations; i++)
         {
             if (ct.IsCancellationRequested) return false;
@@ -680,7 +818,8 @@ public sealed class FvSolver
                 double len = Mesh.FaceLength[f];
                 var nn = n / len;
                 double d = Math.Abs(Vec2.Dot(Mesh.CellCenter[c] - Mesh.FaceCenter[f], nn));
-                double u = Q[c * nv + 1], v = Q[c * nv + 2];
+                var uw = _zone[Mesh.FaceZoneId[f]].Condition.WallVelocity;
+                double u = Q[c * nv + 1] - uw.X, v = Q[c * nv + 2] - uw.Y;
                 double vn = u * nn.X + v * nn.Y;
                 double ut = u - vn * nn.X, vt = v - vn * nn.Y;
                 double mu = Mu[c];
@@ -713,12 +852,20 @@ public sealed class FvSolver
     public bool IsCompressible => Flow.IsCompressible;
     public bool HasTurbulence => _nTurb > 0;
 
+    /// <summary>Переменная модели турбулентности по имени уравнения (0, если её нет).</summary>
+    public double TurbulenceVariable(int c, string name)
+    {
+        if (Turbulence == null) return 0;
+        int e = Array.IndexOf(Turbulence.EquationNames, name);
+        return e < 0 ? 0 : Q[c * NVar + _nFlow + e];
+    }
+
     /// <summary>Касательное напряжение на стенке и y+ для граничной грани.</summary>
     public (double TauW, double YPlus) WallShear(int f)
     {
         int c = Mesh.Owner[f]; var nn = Mesh.FaceNormal[f] / Mesh.FaceLength[f];
         double d = Math.Abs(Vec2.Dot(Mesh.CellCenter[c] - Mesh.FaceCenter[f], nn));
-        var V = Velocity(c); double vn = Vec2.Dot(V, nn);
+        var V = Velocity(c) - _zone[Mesh.FaceZoneId[f]].Condition.WallVelocity; double vn = Vec2.Dot(V, nn);
         double ut = (V - nn * vn).Length;
         double tau = Mu[c] * ut / Math.Max(d, 1e-300);
         double rho = Density(c);

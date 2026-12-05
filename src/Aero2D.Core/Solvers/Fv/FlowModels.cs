@@ -60,6 +60,8 @@ public interface IFlowModel
     void VelocityInletState(BoundaryCondition bc, ReadOnlySpan<double> qFree, ReadOnlySpan<double> qi, Span<double> qb);
     void PressureOutletState(BoundaryCondition bc, Vec2 n, ReadOnlySpan<double> qi, Span<double> qb);
     void NoSlipWallState(BoundaryCondition bc, ReadOnlySpan<double> qi, Span<double> qb);
+    /// <summary>Вход по полному давлению: статическое давление изнутри, скорость — по разности полного и статического.</summary>
+    void PressureInletState(BoundaryCondition bc, Vec2 n, ReadOnlySpan<double> qi, Span<double> qb);
 }
 
 /// <summary>Данные для вязкого потока на грани: средние значения, градиенты всех переменных, вязкости.</summary>
@@ -82,7 +84,8 @@ public static class FlowModels
 {
     private static readonly Dictionary<SolverKind, Func<FlowSetup, BoundaryCondition, IFlowModel>> Registry = new()
     {
-        [SolverKind.DensityBased] = (s, free) => new CompressibleFlowModel(s.Material, s.Methods.LowMachCorrection),
+        [SolverKind.DensityBased] = (s, free) => new CompressibleFlowModel(s.Material, s.Methods.LowMachCorrection,
+            free.Type == BcType.PressureFarfield ? free.Mach : 0.3),
         [SolverKind.PressureBasedIncompressible] = (s, free) => new IncompressibleFlowModel(s, free),
     };
 
@@ -104,7 +107,11 @@ public sealed class CompressibleFlowModel : IFlowModel
     private readonly double _g, _R;
 
     private readonly bool _lowMach;
-    public CompressibleFlowModel(Material mat, bool lowMachCorrection = false) { _mat = mat; _g = mat.Gamma; _R = mat.R; _lowMach = lowMachCorrection; }
+    private readonly double _machInf;
+    public CompressibleFlowModel(Material mat, bool lowMachCorrection = false, double machInf = 0.3)
+    {
+        _mat = mat; _g = mat.Gamma; _R = mat.R; _lowMach = lowMachCorrection; _machInf = machInf;
+    }
 
     public bool IsCompressible => true;
     public int NFlow => 4;
@@ -151,6 +158,8 @@ public sealed class CompressibleFlowModel : IFlowModel
     {
         FluxScheme.Roe => new RoeFlux(_g, _lowMach),
         FluxScheme.Rusanov => new RusanovFlux(),
+        FluxScheme.AusmPlusUp => new AusmPlusUpFlux(_g, _machInf),
+        FluxScheme.Hllc => new HllcFlux(_g),
         _ => throw new NotSupportedException($"Схема {kind} не поддерживается сжимаемой моделью"),
     };
 
@@ -197,8 +206,15 @@ public sealed class CompressibleFlowModel : IFlowModel
         var dir = bc.Direction;
         double rho = bc.Pressure / (_R * bc.Temperature);
         double c = Math.Sqrt(_g * _R * bc.Temperature);
-        double V = bc.Type == BcType.VelocityInlet ? bc.Velocity : bc.Type == BcType.PressureFarfield ? bc.Mach * c : 0;
+        double V = bc.Type == BcType.VelocityInlet ? bc.Velocity : bc.Type is BcType.PressureFarfield or BcType.SupersonicInlet ? bc.Mach * c : 0;
         q[0] = rho; q[1] = V * dir.X; q[2] = V * dir.Y; q[3] = bc.Pressure;
+        if (bc.Type == BcType.PressureInlet)
+        {
+            double pr = Math.Min(bc.Pressure / bc.TotalPressure, 1);
+            double m2 = 2 / (_g - 1) * (Math.Pow(pr, -(_g - 1) / _g) - 1), T = bc.TotalTemperature / (1 + 0.5 * (_g - 1) * m2);
+            double Vi = Math.Sqrt(m2 * _g * _R * T);
+            q[0] = bc.Pressure / (_R * T); q[1] = Vi * dir.X; q[2] = Vi * dir.Y;
+        }
     }
 
     public double FreestreamKinematicViscosity(BoundaryCondition bc) =>
@@ -261,6 +277,22 @@ public sealed class CompressibleFlowModel : IFlowModel
         qb[1] = 0; qb[2] = 0;
         if (!double.IsNaN(bc.WallTemperature)) qb[0] = qi[3] / (_R * bc.WallTemperature);
     }
+
+    /// <summary>
+    /// Дозвуковой вход: p — изнутри (не выше p0), число Маха из изэнтропы p/p0, T = T0/(1 + (γ−1)/2·M²),
+    /// скорость направлена по углу потока.
+    /// </summary>
+    public void PressureInletState(BoundaryCondition bc, Vec2 n, ReadOnlySpan<double> qi, Span<double> qb)
+    {
+        double g = _g, p0 = bc.TotalPressure, T0 = bc.TotalTemperature;
+        double p = Math.Min(qi[3], p0);
+        double m2 = 2 / (g - 1) * (Math.Pow(p / p0, -(g - 1) / g) - 1);
+        double T = T0 / (1 + 0.5 * (g - 1) * m2);
+        double V = Math.Sqrt(m2 * g * _R * T);
+        var dir = bc.Direction;
+        if (Vec2.Dot(dir, n) > 0) dir = -n; // направление должно быть внутрь области
+        qb[0] = p / (_R * T); qb[1] = V * dir.X; qb[2] = V * dir.Y; qb[3] = p;
+    }
 }
 
 // =====================================================================================
@@ -314,6 +346,8 @@ public sealed class IncompressibleFlowModel : IFlowModel
     {
         FluxScheme.Roe => new ArtificialCompressibilityRoeFlux(_beta),
         FluxScheme.Rusanov => new RusanovFlux(),
+        // AUSM+-up и HLLC построены для сжимаемого газа; для искусственной сжимаемости — поток типа Роу
+        FluxScheme.AusmPlusUp or FluxScheme.Hllc => new ArtificialCompressibilityRoeFlux(_beta),
         _ => throw new NotSupportedException($"Схема {kind} не поддерживается несжимаемой моделью"),
     };
 
@@ -343,8 +377,14 @@ public sealed class IncompressibleFlowModel : IFlowModel
     public void Freestream(BoundaryCondition bc, Span<double> q)
     {
         var dir = bc.Direction;
-        double V = bc.Type is BcType.VelocityInlet or BcType.PressureFarfield ? bc.Velocity : 0;
+        double V = bc.Type is BcType.VelocityInlet or BcType.PressureFarfield or BcType.SupersonicInlet ? bc.Velocity : 0;
         q[0] = bc.Type is BcType.PressureOutlet or BcType.PressureFarfield ? bc.Pressure / _rho : 0;
+        if (bc.Type == BcType.PressureInlet)
+        {
+            double P = bc.Pressure / _rho, P0 = bc.TotalPressure / _rho;
+            V = Math.Sqrt(Math.Max(2 * (P0 - P), 0));
+            q[0] = P;
+        }
         q[1] = V * dir.X; q[2] = V * dir.Y;
     }
 
@@ -377,4 +417,14 @@ public sealed class IncompressibleFlowModel : IFlowModel
         qb[0] = bc.Pressure / _rho;
 
     public void NoSlipWallState(BoundaryCondition bc, ReadOnlySpan<double> qi, Span<double> qb) { qb[1] = 0; qb[2] = 0; }
+
+    /// <summary>Вход по полному давлению: P изнутри, |V| = √(2(P0 − P)) по направлению потока (уравнение Бернулли).</summary>
+    public void PressureInletState(BoundaryCondition bc, Vec2 n, ReadOnlySpan<double> qi, Span<double> qb)
+    {
+        double P0 = bc.TotalPressure / _rho, P = Math.Min(qi[0], P0);
+        double V = Math.Sqrt(2 * (P0 - P));
+        var dir = bc.Direction;
+        if (Vec2.Dot(dir, n) > 0) dir = -n;
+        qb[0] = P; qb[1] = V * dir.X; qb[2] = V * dir.Y;
+    }
 }

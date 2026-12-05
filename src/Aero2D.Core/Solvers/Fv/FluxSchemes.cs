@@ -107,3 +107,104 @@ public sealed class ArtificialCompressibilityRoeFlux : IFluxScheme
         for (int k = 0; k < 3; k++) F[k] = 0.5 * (fl[k] + fr[k] - acc[k]);
     }
 }
+
+/// <summary>
+/// AUSM+-up (Liou, 2006) для совершенного газа: расщепление на конвективную и «давленческую» части
+/// с поправками для малых чисел Маха (масштаб fa по числу Маха набегающего потока).
+/// Хорошо разрешает скачки и контактные разрывы, не требует энтропийной поправки.
+/// </summary>
+public sealed class AusmPlusUpFlux : IFluxScheme
+{
+    private readonly double _g, _minf2;
+    private const double Kp = 0.25, Ku = 0.75, Sigma = 1.0, Beta = 1.0 / 8.0;
+
+    public AusmPlusUpFlux(double gamma, double machInf)
+    {
+        _g = gamma;
+        double m = Math.Max(machInf, 0.05);
+        _minf2 = m * m;
+    }
+
+    private static double M1p(double m) => 0.5 * (m + Math.Abs(m));
+    private static double M1m(double m) => 0.5 * (m - Math.Abs(m));
+    private static double M2p(double m) => 0.25 * (m + 1) * (m + 1);
+    private static double M2m(double m) => -0.25 * (m - 1) * (m - 1);
+    private static double M4p(double m) => Math.Abs(m) >= 1 ? M1p(m) : M2p(m) * (1 - 16 * Beta * M2m(m));
+    private static double M4m(double m) => Math.Abs(m) >= 1 ? M1m(m) : M2m(m) * (1 + 16 * Beta * M2p(m));
+    private static double P5p(double m, double a) => Math.Abs(m) >= 1 ? M1p(m) / m : M2p(m) * ((2 - m) - 16 * a * m * M2m(m));
+    private static double P5m(double m, double a) => Math.Abs(m) >= 1 ? M1m(m) / m : M2m(m) * ((-2 - m) + 16 * a * m * M2p(m));
+
+    public void Flux(IFlowModel model, ReadOnlySpan<double> qL, ReadOnlySpan<double> qR, double nx, double ny, Span<double> F)
+    {
+        double g = _g;
+        double rL = qL[0], uL = qL[1], vL = qL[2], pL = qL[3];
+        double rR = qR[0], uR = qR[1], vR = qR[2], pR = qR[3];
+        double vnL = uL * nx + vL * ny, vnR = uR * nx + vR * ny;
+        double HL = g / (g - 1) * pL / rL + 0.5 * (uL * uL + vL * vL);
+        double HR = g / (g - 1) * pR / rR + 0.5 * (uR * uR + vR * vR);
+        // скорость звука на грани по критической (Liou)
+        double asL = Math.Sqrt(2 * (g - 1) / (g + 1) * HL), asR = Math.Sqrt(2 * (g - 1) / (g + 1) * HR);
+        double ahL = asL * asL / Math.Max(asL, vnL), ahR = asR * asR / Math.Max(asR, -vnR);
+        double a = Math.Min(ahL, ahR);
+        double ML = vnL / a, MR = vnR / a;
+        double mb2 = 0.5 * (vnL * vnL + vnR * vnR) / (a * a);
+        double m02 = Math.Min(1, Math.Max(mb2, _minf2));
+        double m0 = Math.Sqrt(m02);
+        double fa = m0 * (2 - m0);
+        double alpha = 3.0 / 16.0 * (-4 + 5 * fa * fa);
+        double rh = 0.5 * (rL + rR);
+        double mp = -Kp / fa * Math.Max(1 - Sigma * mb2, 0) * (pR - pL) / (rh * a * a);
+        double mh = M4p(ML) + M4m(MR) + mp;
+        double p5p = P5p(ML, alpha), p5m = P5m(MR, alpha);
+        double pu = -Ku * p5p * p5m * (rL + rR) * fa * a * (vnR - vnL);
+        double ph = p5p * pL + p5m * pR + pu;
+        double mdot = a * mh * (mh > 0 ? rL : rR);
+        if (mdot >= 0) { F[0] = mdot; F[1] = mdot * uL; F[2] = mdot * vL; F[3] = mdot * HL; }
+        else { F[0] = mdot; F[1] = mdot * uR; F[2] = mdot * vR; F[3] = mdot * HR; }
+        F[1] += ph * nx; F[2] += ph * ny;
+    }
+}
+
+/// <summary>
+/// HLLC (Toro) для совершенного газа: приближённый решатель Римана с восстановлением контактного разрыва.
+/// Оценки скоростей волн — по Эйнфельдту (среднее по Роу). Положительно-сохраняющая, надёжна на сильных скачках.
+/// </summary>
+public sealed class HllcFlux : IFluxScheme
+{
+    private readonly double _g;
+    public HllcFlux(double gamma) => _g = gamma;
+
+    public void Flux(IFlowModel model, ReadOnlySpan<double> qL, ReadOnlySpan<double> qR, double nx, double ny, Span<double> F)
+    {
+        double g = _g;
+        double rL = qL[0], uL = qL[1], vL = qL[2], pL = qL[3];
+        double rR = qR[0], uR = qR[1], vR = qR[2], pR = qR[3];
+        double vnL = uL * nx + vL * ny, vnR = uR * nx + vR * ny;
+        double EL = pL / (g - 1) + 0.5 * rL * (uL * uL + vL * vL), ER = pR / (g - 1) + 0.5 * rR * (uR * uR + vR * vR);
+        double cL = Math.Sqrt(g * pL / rL), cR = Math.Sqrt(g * pR / rR);
+        double sL = Math.Sqrt(rL), sR = Math.Sqrt(rR), sw = 1 / (sL + sR);
+        double ut = (sL * uL + sR * uR) * sw, vt = (sL * vL + sR * vR) * sw;
+        double Ht = (sL * (EL + pL) / rL + sR * (ER + pR) / rR) * sw;
+        double ct = Math.Sqrt(Math.Max((g - 1) * (Ht - 0.5 * (ut * ut + vt * vt)), 1e-12));
+        double vnt = ut * nx + vt * ny;
+        double SL = Math.Min(vnL - cL, vnt - ct), SR = Math.Max(vnR + cR, vnt + ct);
+        double den = rL * (SL - vnL) - rR * (SR - vnR);
+        double Ss = (pR - pL + rL * vnL * (SL - vnL) - rR * vnR * (SR - vnR)) / den;
+
+        if (SL >= 0) { Phys(rL, uL, vL, pL, EL, vnL, nx, ny, F); return; }
+        if (SR <= 0) { Phys(rR, uR, vR, pR, ER, vnR, nx, ny, F); return; }
+        bool left = Ss >= 0;
+        double r = left ? rL : rR, u = left ? uL : uR, v = left ? vL : vR, p = left ? pL : pR, E = left ? EL : ER;
+        double vn = left ? vnL : vnR, S = left ? SL : SR;
+        Phys(r, u, v, p, E, vn, nx, ny, F);
+        double f = r * (S - vn) / (S - Ss);
+        double us0 = f, us1 = f * (u + (Ss - vn) * nx), us2 = f * (v + (Ss - vn) * ny);
+        double us3 = f * (E / r + (Ss - vn) * (Ss + p / (r * (S - vn))));
+        F[0] += S * (us0 - r); F[1] += S * (us1 - r * u); F[2] += S * (us2 - r * v); F[3] += S * (us3 - E);
+    }
+
+    private static void Phys(double r, double u, double v, double p, double E, double vn, double nx, double ny, Span<double> F)
+    {
+        F[0] = r * vn; F[1] = r * u * vn + p * nx; F[2] = r * v * vn + p * ny; F[3] = (E + p) * vn;
+    }
+}

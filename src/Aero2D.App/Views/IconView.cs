@@ -342,6 +342,11 @@ public sealed class IconView : Control
                 Line(Green, 1.8, 5, 24, 10, 14, 15, 18, 21, 9, 27, 10);
                 Circle(Green, null, 10, 14, 1.6); Circle(Green, null, 21, 9, 1.6);
                 break;
+            case "unsteady":
+                Circle(Paper, Gray, 13, 13, 10, 1.4);
+                Line(Dark, 1.6, 13, 7, 13, 13, 17, 15);
+                Curve(Blue, 1.8, 4, 27, 12, 19, 18, 31, 29, 21);
+                break;
             case "init":
                 Line(Dark, 1.8, 7, 29, 7, 3);
                 Poly(Green, null, 0, 7, 4, 27, 8, 7, 16);

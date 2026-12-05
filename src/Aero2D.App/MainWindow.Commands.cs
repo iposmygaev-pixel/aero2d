@@ -48,7 +48,7 @@ public partial class MainWindow
         ["p"] = FieldKind.StaticPressure, ["cp"] = FieldKind.PressureCoefficient, ["p0"] = FieldKind.TotalPressure,
         ["v"] = FieldKind.VelocityMagnitude, ["u"] = FieldKind.VelocityX, ["vy"] = FieldKind.VelocityY, ["mach"] = FieldKind.Mach,
         ["rho"] = FieldKind.Density, ["t"] = FieldKind.Temperature, ["vort"] = FieldKind.Vorticity,
-        ["mut"] = FieldKind.TurbulentViscosityRatio, ["wall"] = FieldKind.WallDistance, ["oq"] = FieldKind.CellOrthogonalQuality,
+        ["mut"] = FieldKind.TurbulentViscosityRatio, ["k"] = FieldKind.TurbulentKineticEnergy, ["omega"] = FieldKind.SpecificDissipationRate, ["wall"] = FieldKind.WallDistance, ["oq"] = FieldKind.CellOrthogonalQuality,
         ["skew"] = FieldKind.CellSkewness, ["ar"] = FieldKind.CellAspectRatio, ["area"] = FieldKind.CellArea,
     };
 
@@ -99,6 +99,29 @@ public partial class MainWindow
             if (Fields.NeedsSolution(_field)) _lineField = _field;
             PlotLine();
         });
+        RegisterCommand("time|unsteady", "time off | time dt [шагов] [внутр.]", "нестационарный расчёт (двойной шаг по времени)", a =>
+        {
+            var u = _p.Setup.Unsteady;
+            if (a.Length > 1 && a[1] is "off" or "steady") u.Enabled = false;
+            else if (a.Length > 1)
+            {
+                u.Enabled = true; u.TimeStep = double.Parse(a[1], Ci);
+                if (a.Length > 2) u.Steps = int.Parse(a[2], Ci);
+                if (a.Length > 3) u.InnerIterations = int.Parse(a[3], Ci);
+            }
+            SetupChanged();
+            Log(u.Enabled ? string.Create(Ci, $"Нестационарный расчёт: Δt = {u.TimeStep:G4} с, {u.Steps} шагов, до {u.InnerIterations} внутр. итераций") : "Стационарный расчёт");
+        }, true);
+        RegisterCommand("flux", "flux roe|rusanov|ausm|hllc", "схема невязких потоков", a =>
+        {
+            var m = _p.Setup.Methods;
+            m.Flux = a.Length > 1 ? a[1].ToLowerInvariant() switch
+            {
+                "roe" => FluxScheme.Roe, "rusanov" => FluxScheme.Rusanov, "ausm" or "ausm+up" => FluxScheme.AusmPlusUp, "hllc" => FluxScheme.Hllc,
+                _ => m.Flux,
+            } : m.Flux;
+            SetupChanged(); Log("Схема потоков: " + m.Flux);
+        }, true);
         RegisterCommand("undo", "undo", "отменить изменение параметров", _ => UndoRedo(false));
         RegisterCommand("redo", "redo", "повторить отменённое изменение", _ => UndoRedo(true));
         RegisterCommand("stop", "stop", "остановить расчёт", _ => Stop());

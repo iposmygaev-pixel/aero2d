@@ -85,6 +85,31 @@ public static class CaseTemplates
                 return p;
             }));
 
+        Register(new("cylinder-re100", "Цилиндр, вихревая дорожка (нестационарный)",
+            "Круговой цилиндр, Re = 100, несжимаемый ламинарный нестационарный расчёт (BDF2). Эталон: число Струхаля St ≈ 0.165, Cd ≈ 1.33.",
+            () =>
+            {
+                var p = new Project { Name = "Цилиндр, Re = 100, нестационарный", MeshKind = MeshKind.Hybrid };
+                var b0 = p.Bodies[0];
+                b0.Name = "cylinder"; b0.Source = BodySource.Circle; b0.PointsPerSide = 60; b0.Chord = 1;
+                var u = p.Unstructured;
+                u.SurfacePoints = 120; u.FarfieldRadius = 25; u.MaxCellSize = 1.5; u.GrowthRate = 0.07;
+                u.LayerCount = 8; u.FirstLayerHeight = 0.01; u.LayerGrowth = 1.15;
+                var s = p.Setup;
+                s.Solver = SolverKind.PressureBasedIncompressible; s.Viscous = ViscousModel.Laminar;
+                s.Material.Density = 1; s.Material.Viscosity = 1.0 / 100;
+                foreach (var b in s.Boundaries) { b.Velocity = 1; b.FlowAngleDeg = 0; b.SlipWall = false; b.Pressure = 0; }
+                s.Controls.FirstOrderIterations = 0;
+                s.Unsteady.Enabled = true; s.Unsteady.TimeStep = 0.2; s.Unsteady.Steps = 600;
+                s.Unsteady.InnerIterations = 25; s.Unsteady.InnerTolerance = 1e-3;
+                p.IterationsToRun = 300;
+                return p;
+            }));
+
+        Register(new("cavity", "Каверна с подвижной крышкой, Re = 100",
+            "Квадратная каверна, крышка движется со скоростью 1 м/с, несжимаемый ламинарный решатель. Эталон: профили скорости Ghia et al. (1982).",
+            () => Cavity(100)));
+
         Register(new("multi", "Два тела, неструктурированная сетка",
             "Профиль NACA 4412 и закрылок NACA 0012 за ним, M = 0.3, α = 4°, уравнения Эйлера, треугольная сетка.",
             () =>
@@ -100,6 +125,25 @@ public static class CaseTemplates
                 p.IterationsToRun = 800;
                 return p;
             }));
+    }
+
+    /// <summary>Каверна 1×1 м с подвижной крышкой (U = 1 м/с), ν = 1/Re.</summary>
+    public static Project Cavity(double re, int n = 64)
+    {
+        var p = new Project { Name = $"Каверна, Re = {re:G4}", MeshKind = MeshKind.Channel };
+        var c = p.Channel;
+        c.Cavity = true; c.Length = 1; c.Height = 1; c.Nx = n; c.Ny = n; c.BumpHeight = 0; c.WallGrowth = 1;
+        var s = p.Setup;
+        s.Solver = SolverKind.PressureBasedIncompressible; s.Viscous = ViscousModel.Laminar;
+        s.Material.Density = 1; s.Material.Viscosity = 1.0 / re;
+        s.Boundaries.Clear();
+        foreach (var z in new[] { "left-wall", "right-wall", "bottom-wall" }) s.Boundaries.Add(new BoundaryCondition { Zone = z, Type = BcType.Wall });
+        s.Boundaries.Add(new BoundaryCondition { Zone = "lid", Type = BcType.Wall, WallSpeed = 1, Velocity = 1, Pressure = 0 });
+        s.Reference.Velocity = 1; s.Reference.Density = 1; s.Reference.Pressure = 0; s.Reference.Length = 1; s.Reference.Area = 1;
+        s.ForceZones.Add("lid");
+        s.ConvergenceCriterion = 1e-6;
+        p.IterationsToRun = 600;
+        return p;
     }
 
     private static void Flow(Project p, double mach, double alpha)

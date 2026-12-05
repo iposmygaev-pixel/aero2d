@@ -10,7 +10,7 @@ namespace Aero2D.Core.Post;
 public enum FieldKind
 {
     StaticPressure, PressureCoefficient, TotalPressure, VelocityMagnitude, VelocityX, VelocityY,
-    Mach, Density, Temperature, Vorticity, TurbulentViscosityRatio, WallDistance,
+    Mach, Density, Temperature, Vorticity, TurbulentViscosityRatio, TurbulentKineticEnergy, SpecificDissipationRate, WallDistance,
     CellOrthogonalQuality, CellSkewness, CellAspectRatio, CellArea,
 }
 
@@ -29,6 +29,8 @@ public static class Fields
         FieldKind.Temperature => "Температура, К",
         FieldKind.Vorticity => "Завихренность, 1/с",
         FieldKind.TurbulentViscosityRatio => "Отношение μt/μ",
+        FieldKind.TurbulentKineticEnergy => "Кинетическая энергия турбулентности k, м²/с²",
+        FieldKind.SpecificDissipationRate => "Удельная скорость диссипации ω, 1/с",
         FieldKind.WallDistance => "Расстояние до стенки, м",
         FieldKind.CellOrthogonalQuality => "Ортогональное качество ячеек",
         FieldKind.CellSkewness => "Скошенность ячеек",
@@ -38,6 +40,15 @@ public static class Fields
     };
 
     public static bool NeedsSolution(FieldKind k) => k < FieldKind.CellOrthogonalQuality;
+
+    /// <summary>Величина определена для данного решения (турбулентные — только при соответствующей модели).</summary>
+    public static bool Available(FvSolver? s, FieldKind k) => k switch
+    {
+        FieldKind.TurbulentViscosityRatio => s?.HasTurbulence ?? true,
+        FieldKind.TurbulentKineticEnergy => s?.Turbulence?.EquationNames.Contains("k") ?? true,
+        FieldKind.SpecificDissipationRate => s?.Turbulence?.EquationNames.Contains("omega") ?? true,
+        _ => true,
+    };
 
     /// <summary>Значения в центрах ячеек.</summary>
     public static double[] CellValues(Mesh2D m, FvSolver? s, FieldKind k, MeshQualityReport? q = null)
@@ -80,6 +91,8 @@ public static class Fields
                 FieldKind.Vorticity => s.Vorticity(c),
                 FieldKind.TurbulentViscosityRatio => s.MuT[c] / Math.Max(s.Mu[c], 1e-300),
                 FieldKind.WallDistance => s.WallDistance[c],
+                FieldKind.TurbulentKineticEnergy => s.TurbulenceVariable(c, "k"),
+                FieldKind.SpecificDissipationRate => s.TurbulenceVariable(c, "omega"),
                 _ => 0,
             };
         }
@@ -142,7 +155,7 @@ public static class Fields
         var q = MeshQuality.Analyze(m);
         foreach (var k in kinds)
         {
-            if (s != null && !s.HasTurbulence && k == FieldKind.TurbulentViscosityRatio) continue;
+            if (s != null && !Available(s, k)) continue;
             var v = CellValues(m, s, k, q);
             sb.AppendLine($"SCALARS {k} double 1");
             sb.AppendLine("LOOKUP_TABLE default");

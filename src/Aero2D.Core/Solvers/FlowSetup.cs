@@ -11,9 +11,9 @@ public enum SolverKind
     PressureBasedIncompressible,
 }
 
-public enum ViscousModel { Inviscid, Laminar, SpalartAllmaras }
+public enum ViscousModel { Inviscid, Laminar, SpalartAllmaras, KOmegaSst }
 
-public enum FluxScheme { Roe, Rusanov }
+public enum FluxScheme { Roe, Rusanov, AusmPlusUp, Hllc }
 
 public enum SpatialOrder { First, Second }
 
@@ -28,6 +28,10 @@ public enum BcType
     VelocityInlet,
     PressureOutlet,
     Symmetry,
+    /// <summary>Вход по полному давлению и полной температуре (направление — угол потока).</summary>
+    PressureInlet,
+    /// <summary>Сверхзвуковой вход: все параметры потока заданы (сжимаемый решатель).</summary>
+    SupersonicInlet,
     /// <summary>Внутренняя поверхность (не используется на внешних гранях).</summary>
     Interior,
 }
@@ -76,10 +80,24 @@ public sealed class BoundaryCondition
     public double FlowAngleDeg { get; set; } = 0;
     /// <summary>Отношение турбулентной вязкости μt/μ на входе.</summary>
     public double TurbViscosityRatio { get; set; } = 3;
+    /// <summary>Интенсивность турбулентности на входе, % (модель k-ω SST).</summary>
+    public double TurbIntensity { get; set; } = 0.1;
     /// <summary>Скольжение для стенки (true — стенка без трения).</summary>
     public bool SlipWall { get; set; } = false;
     /// <summary>Изотермическая стенка: температура, К; NaN — адиабатическая.</summary>
     public double WallTemperature { get; set; } = double.NaN;
+    /// <summary>Скорость движения стенки, м/с (0 — неподвижная). Учитывается касательная составляющая.</summary>
+    public double WallSpeed { get; set; } = 0;
+    /// <summary>Направление движения стенки (угол к оси x), градусы.</summary>
+    public double WallAngleDeg { get; set; } = 0;
+    /// <summary>Полное давление, Па (вход по давлению; для несжимаемого — избыточное).</summary>
+    public double TotalPressure { get; set; } = 101325;
+    /// <summary>Полная температура, К (вход по давлению).</summary>
+    public double TotalTemperature { get; set; } = 288.15;
+
+    /// <summary>Вектор скорости стенки.</summary>
+    public Vec2 WallVelocity => WallSpeed == 0 ? new Vec2(0, 0)
+        : new(WallSpeed * Math.Cos(WallAngleDeg * Math.PI / 180), WallSpeed * Math.Sin(WallAngleDeg * Math.PI / 180));
 
     public Vec2 Direction => new(Math.Cos(FlowAngleDeg * Math.PI / 180), Math.Sin(FlowAngleDeg * Math.PI / 180));
 
@@ -111,6 +129,26 @@ public sealed class SolutionMethods
     public bool LowMachCorrection { get; set; } = true;
     /// <summary>Порядок для уравнения турбулентности.</summary>
     public SpatialOrder TurbulenceOrder { get; set; } = SpatialOrder.First;
+}
+
+public enum TimeOrder { FirstOrder, SecondOrder }
+
+/// <summary>
+/// Нестационарный расчёт методом двойного шага по времени: физическое время — неявная схема
+/// BDF1/BDF2, на каждом шаге — внутренние итерации по псевдовремени тем же неявным решателем.
+/// </summary>
+public sealed class UnsteadySettings
+{
+    public bool Enabled { get; set; }
+    /// <summary>Шаг по физическому времени, с.</summary>
+    public double TimeStep { get; set; } = 0.01;
+    /// <summary>Число шагов по времени за один запуск.</summary>
+    public int Steps { get; set; } = 200;
+    /// <summary>Наибольшее число внутренних итераций на шаг.</summary>
+    public int InnerIterations { get; set; } = 20;
+    /// <summary>Внутренние итерации прекращаются, когда невязка уменьшилась в 1/InnerTolerance раз.</summary>
+    public double InnerTolerance { get; set; } = 1e-3;
+    public TimeOrder Order { get; set; } = TimeOrder.SecondOrder;
 }
 
 /// <summary>Параметры управления (аналог Solution Controls).</summary>
@@ -149,6 +187,8 @@ public sealed class FlowSetup
     public ReferenceValues Reference { get; set; } = new();
     public SolutionMethods Methods { get; set; } = new();
     public SolutionControls Controls { get; set; } = new();
+    /// <summary>Нестационарный расчёт (двойной шаг по времени).</summary>
+    public UnsteadySettings Unsteady { get; set; } = new();
     /// <summary>Критерий сходимости по нормированным невязкам.</summary>
     public double ConvergenceCriterion { get; set; } = 1e-6;
     /// <summary>
@@ -172,6 +212,7 @@ public sealed class FlowSetup
             var n = z.ToLowerInvariant();
             var t = n.Contains("far") ? BcType.PressureFarfield
                 : n.Contains("inlet") ? BcType.VelocityInlet
+                : n.Contains("lid") ? BcType.Wall
                 : n.Contains("outlet") ? BcType.PressureOutlet
                 : n.Contains("sym") || n == "top" || n == "bottom" ? BcType.Symmetry
                 : BcType.Wall;
@@ -188,6 +229,14 @@ public sealed class FlowSetup
             double c = Math.Sqrt(Material.Gamma * Material.R * bc.Temperature);
             Reference.Density = rho;
             Reference.Velocity = bc.Type == BcType.VelocityInlet ? bc.Velocity : bc.Mach * c;
+            if (bc.Type == BcType.PressureInlet)
+            {
+                // изэнтропическое течение от (p0, T0) до статического давления опорной точки
+                double g = Material.Gamma, pr = Math.Min(bc.Pressure / bc.TotalPressure, 1);
+                double m2 = 2 / (g - 1) * (Math.Pow(pr, -(g - 1) / g) - 1), T = bc.TotalTemperature / (1 + 0.5 * (g - 1) * m2);
+                Reference.Density = bc.Pressure / (Material.R * T);
+                Reference.Velocity = Math.Sqrt(m2 * g * Material.R * T);
+            }
             Reference.Pressure = bc.Pressure;
         }
         else

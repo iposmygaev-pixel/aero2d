@@ -95,7 +95,7 @@ public partial class MainWindow
         DefaultRake();
         var g = NewGrid();
         var kinds = Enum.GetValues<FieldKind>().Where(Fields.NeedsSolution)
-            .Where(k => k != FieldKind.TurbulentViscosityRatio || _p.Solver.HasTurbulence)
+            .Where(k => Fields.Available(_p.Solver, k))
             .Where(k => _p.Solver.IsCompressible || k is not (FieldKind.Density or FieldKind.Temperature or FieldKind.Mach))
             .ToList();
         if (!kinds.Contains(_lineField)) _lineField = kinds[0];

@@ -70,6 +70,7 @@ public partial class MainWindow
         RegisterPage(PageMethods, "solution", "methods");
         RegisterPage(PageControls, "controls");
         RegisterPage(PageMonitors, "monitors");
+        RegisterPage(PageUnsteady, "unsteady");
         RegisterPage(PageInit, "init");
         RegisterPage(PageRun, "run");
         RegisterPage(PagePanel, "panel");
@@ -110,7 +111,7 @@ public partial class MainWindow
             new OutlineNode("Общие", "general") { Info = s.Solver == SolverKind.DensityBased ? "сжимаемый" : "несжимаемый" },
             new OutlineNode("Модели", "models")
             {
-                Info = s.Viscous switch { ViscousModel.Inviscid => "Эйлер", ViscousModel.Laminar => "ламинарное", ViscousModel.SpalartAllmaras => "SA", _ => s.Viscous.ToString() },
+                Info = s.Viscous switch { ViscousModel.Inviscid => "Эйлер", ViscousModel.Laminar => "ламинарное", ViscousModel.SpalartAllmaras => "SA", ViscousModel.KOmegaSst => "SST", _ => s.Viscous.ToString() },
             },
             new OutlineNode("Материалы", "materials"),
             new OutlineNode("Граничные условия", "bc")
@@ -123,6 +124,7 @@ public partial class MainWindow
             new OutlineNode("Методы", "methods"),
             new OutlineNode("Управление", "controls"),
             new OutlineNode("Мониторы", "monitors"),
+            new OutlineNode("Время", "unsteady") { Info = s.Unsteady.Enabled ? "нестац." : "стац." },
             new OutlineNode("Инициализация", "init"),
             new OutlineNode("Запуск расчёта", "run") { Info = _p.Solver != null ? $"{_itOffset + _p.Solver.Iteration} ит." : null },
             new OutlineNode("Поляра", "polar") { Info = _p.Polar.Count > 0 ? $"{_p.Polar.Count} т." : null },
@@ -145,7 +147,8 @@ public partial class MainWindow
     private static string? BcShort(BcType? t) => t switch
     {
         BcType.Wall => "стенка", BcType.PressureFarfield => "дальнее поле", BcType.VelocityInlet => "вход",
-        BcType.PressureOutlet => "выход", BcType.Symmetry => "симметрия", null => null, _ => t.ToString(),
+        BcType.PressureOutlet => "выход", BcType.Symmetry => "симметрия",
+        BcType.PressureInlet => "вход p0", BcType.SupersonicInlet => "сверхзв. вход", null => null, _ => t.ToString(),
     };
 
     private TreeViewItem ToTreeItem(OutlineNode n)
@@ -176,7 +179,7 @@ public partial class MainWindow
             "geometry" => "airfoil", "mesh" => "show-mesh", "mesh-quality" => "mesh-quality", "zones" => "zones",
             "setup" => "general", "general" => "general", "models" => "models", "materials" => "material",
             "bc" => "bc", "reference" => "reference",
-            "solution" => "run", "methods" => "methods", "controls" => "controls", "monitors" => "monitors",
+            "solution" => "run", "methods" => "methods", "controls" => "controls", "monitors" => "monitors", "unsteady" => "unsteady",
             "init" => "init", "run" => "run", "polar" => "polar", "panel" => "panel",
             "results" => "contours", "graphics" => "view-graphics", "show-mesh" => "show-mesh", "contours" => "contours",
             "vectors" => "vectors", "streamlines" => "streamlines",
