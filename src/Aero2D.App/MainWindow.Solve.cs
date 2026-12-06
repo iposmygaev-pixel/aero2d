@@ -87,6 +87,7 @@ public partial class MainWindow
         var lastUi = Stopwatch.StartNew();
         double lastT = 0;
         bool converged = false;
+        int rej0 = s.RejectedSteps;
         int live = _liveUpdateEvery;
         var field = _field;
         var mesh = _p.Mesh;
@@ -129,6 +130,8 @@ public partial class MainWindow
         if (converged) Log($"Решение сошлось за {s.Iteration} итераций ({total:F1} с).");
         else if (ct.IsCancellationRequested) Log($"Расчёт остановлен пользователем на итерации {offset + s.Iteration}.");
         else Log($"Выполнено {s.Iteration} итераций ({total:F1} с), критерий сходимости не достигнут.");
+        if (s.RejectedSteps > rej0)
+            Log($"Отклонено шагов: {s.RejectedSteps - rej0} (невязка после шага росла более чем в {FvSolver.RejectGrowth:G} раза — шаг повторён с меньшим CFL).");
         var fc = s.Forces();
         Log(string.Create(Ci, $"Cl = {fc.Cl:F5}  Cd = {fc.Cd:F6} (давл. {fc.CdPressure:F6}, трение {fc.CdViscous:F6})  Cm = {fc.Cm:F5}"));
         SetStatus(converged ? "Решение сошлось" : "Расчёт завершён");

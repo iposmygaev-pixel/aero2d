@@ -151,20 +151,19 @@ public sealed class BlockSparse
 
     public void Multiply(double[] x, double[] y) => Par.For(N, Threads, (s, e) => MultiplyRows(x, y, s, e), 256);
 
-    private void MultiplyRows(ReadOnlySpan<double> x, Span<double> y, int from, int to)
+    private unsafe void MultiplyRows(ReadOnlySpan<double> x, Span<double> y, int from, int to)
     {
         int b = B, bb = b * b;
-        for (int i = from; i < to; i++)
+        Span<double> acc = stackalloc double[b];
+        fixed (double* val = Val, xp = x)
+        fixed (int* col = Col, rp = RowPtr)
         {
-            for (int r = 0; r < b; r++)
+            for (int i = from; i < to; i++)
             {
-                double s = 0;
-                for (int p = RowPtr[i]; p < RowPtr[i + 1]; p++)
-                {
-                    int off = p * bb + r * b, xc = Col[p] * b;
-                    for (int c = 0; c < b; c++) s += Val[off + c] * x[xc + c];
-                }
-                y[i * b + r] = s;
+                acc.Clear();
+                fixed (double* s = acc)
+                    for (int p = rp[i]; p < rp[i + 1]; p++) BlockKernels.MulAdd(val + (long)p * bb, xp + col[p] * b, s, b);
+                for (int r = 0; r < b; r++) y[i * b + r] = acc[r];
             }
         }
     }
@@ -256,38 +255,79 @@ public sealed class BlockSparse
 
     // ---------- ILU(0) ----------
 
-    public void FactorIlu0()
+    // ---- разложение хранится в порядке исключения: строка k — строка с рангом k, столбцы — ранги ----
+    // Прямой и обратный ходы тогда читают множители подряд (как умножение на матрицу), а не прыгают по памяти
+    // в порядке исключения — промахи кэша на каждой строке были главной стоимостью хода ILU(0).
+    private int[]? _rowOf, _pRowPtr, _pCol, _pDiag, _pSrc;
+    private Schedule? _pLower, _pUpper;
+    private double[]? _pr, _px;
+    /// <summary>
+    /// Множители разложения в одинарной точности для ходов ILU(0) (смешанная точность: разложение и накопление —
+    /// в двойной). Ходы ограничены пропускной способностью памяти, вдвое меньший объём ускоряет их; точность
+    /// предобуславливателя на результат GMRES не влияет.
+    /// </summary>
+    private float[]? _luf;
+
+    private void BuildPermutedLayout()
     {
-        _lu ??= new double[Val.Length];
-        Array.Copy(Val, _lu, Val.Length);
-        Run(LowerSchedule, FactorRow);
+        int n = N;
+        var rowOf = new int[n];
+        for (int i = 0; i < n; i++) rowOf[_rank[i]] = i;
+        var rp = new int[n + 1];
+        for (int k = 0; k < n; k++) rp[k + 1] = rp[k] + RowPtr[rowOf[k] + 1] - RowPtr[rowOf[k]];
+        var col = new int[rp[n]]; var src = new int[rp[n]]; var diag = new int[n];
+        for (int k = 0; k < n; k++)
+        {
+            int i = rowOf[k];
+            for (int p = RowPtr[i]; p < RowPtr[i + 1]; p++)
+            {
+                int pp = rp[k] + p - RowPtr[i];
+                col[pp] = _rank[Col[p]]; src[pp] = p;
+            }
+            diag[k] = rp[k] + _diag[i] - RowPtr[i];
+        }
+        Schedule Map(Schedule sc) => new(sc.Stages.Select(st => new Stage(st.Rows.Select(r => _rank[r]).ToArray(), st.GroupPtr)).ToArray()) { Levels = sc.Levels };
+        _pLower = Map(LowerSchedule); _pUpper = Map(UpperSchedule);
+        _rowOf = rowOf; _pRowPtr = rp; _pCol = col; _pDiag = diag; _pSrc = src;
     }
 
-    private void FactorRow(int i)
+    public void FactorIlu0()
+    {
+        if (_pSrc == null) BuildPermutedLayout();
+        int bb = B * B; var src = _pSrc!; var val = Val;
+        var lu = _lu ??= new double[Val.Length];
+        Par.For(src.Length, Threads, (a, e) => { for (int pp = a; pp < e; pp++) Array.Copy(val, src[pp] * bb, lu, pp * bb, bb); }, 2048);
+        Run(_pLower!, FactorRow);
+        var luf = _luf ??= new float[lu.Length];
+        Par.For(lu.Length, Threads, (a, e) => { for (int i = a; i < e; i++) luf[i] = (float)lu[i]; }, 16384);
+    }
+
+    /// <summary>Строка k разложения (в пространстве рангов: столбцы упорядочены по возрастанию).</summary>
+    private void FactorRow(int k)
     {
         int b = B, bb = b * b;
-        var lu = _lu!;
+        var lu = _lu!; var rp = _pRowPtr!; var col = _pCol!; var diag = _pDiag!;
         Span<double> tmp = stackalloc double[bb];
-        for (int p = RowPtr[i]; p < _diag[i]; p++)
+        for (int p = rp[k]; p < diag[k]; p++)
         {
-            int k = Col[p];
-            // L_ik = A_ik * inv(U_kk)  (U_kk хранится уже обращённым)
-            MatMul(lu, p * bb, lu, _diag[k] * bb, tmp, b);
+            int c = col[p];
+            // L_kc = A_kc * inv(U_cc)  (U_cc хранится уже обращённым)
+            MatMul(lu, p * bb, lu, diag[c] * bb, tmp, b);
             tmp.CopyTo(lu.AsSpan(p * bb, bb));
-            // A_ij -= L_ik * U_kj для j > k, присутствующих в строке i
+            // A_kj -= L_kc * U_cj для j > c, присутствующих в строке k
             int q = p + 1;
-            for (int pk = _diag[k] + 1; pk < RowPtr[k + 1]; pk++)
+            for (int pk = diag[c] + 1; pk < rp[c + 1]; pk++)
             {
-                int j = Col[pk], rj = _rank[j];
-                while (q < RowPtr[i + 1] && _rank[Col[q]] < rj) q++;
-                if (q >= RowPtr[i + 1]) break;
-                if (Col[q] != j) continue;
+                int j = col[pk];
+                while (q < rp[k + 1] && col[q] < j) q++;
+                if (q >= rp[k + 1]) break;
+                if (col[q] != j) continue;
                 MatMul(lu, p * bb, lu, pk * bb, tmp, b);
                 for (int t = 0; t < bb; t++) lu[q * bb + t] -= tmp[t];
             }
         }
         // Обратить диагональный блок
-        Invert(lu.AsSpan(_diag[i] * bb, bb), b);
+        Invert(lu.AsSpan(diag[k] * bb, bb), b);
     }
 
     public void SolveIlu(ReadOnlySpan<double> rhs, Span<double> x)
@@ -313,39 +353,46 @@ public sealed class BlockSparse
 
     private void SolveIlu(double[] rhs, double[] x)
     {
-        Run(LowerSchedule, i => ForwardRow(i, rhs, x));
-        Run(UpperSchedule, i => BackwardRow(i, x));
+        int n = N * B, b = B;
+        if (_pr == null || _pr.Length != n) { _pr = new double[n]; _px = new double[n]; }
+        var pr = _pr; var px = _px!; var rowOf = _rowOf!;
+        Par.For(N, Threads, (a, e) => { for (int k = a; k < e; k++) Array.Copy(rhs, rowOf[k] * b, pr, k * b, b); }, 4096);
+        Run(_pLower!, k => ForwardRow(k, pr, px));
+        Run(_pUpper!, k => BackwardRow(k, px));
+        Par.For(N, Threads, (a, e) => { for (int k = a; k < e; k++) Array.Copy(px, k * b, x, rowOf[k] * b, b); }, 4096);
     }
 
-    /// <summary>Прямой ход: L y = r (L с единичной диагональю).</summary>
-    private void ForwardRow(int i, ReadOnlySpan<double> rhs, Span<double> x)
+    /// <summary>Прямой ход: L y = r (L с единичной диагональю), строка k в пространстве рангов.</summary>
+    private unsafe void ForwardRow(int k, double[] rhs, double[] x)
     {
         int b = B, bb = b * b;
-        var lu = _lu!;
-        Span<double> s = stackalloc double[b];
-        for (int r = 0; r < b; r++) s[r] = rhs[i * b + r];
-        for (int p = RowPtr[i]; p < _diag[i]; p++)
+        double* s = stackalloc double[b];
+        fixed (float* lu = _luf!)
+        fixed (double* xp = x, rp = rhs)
+        fixed (int* col = _pCol, ptr = _pRowPtr, diag = _pDiag)
         {
-            int xc = Col[p] * b, off = p * bb;
-            for (int r = 0; r < b; r++) { double a = 0; for (int c = 0; c < b; c++) a += lu[off + r * b + c] * x[xc + c]; s[r] -= a; }
+            for (int r = 0; r < b; r++) s[r] = -rp[k * b + r];
+            for (int p = ptr[k]; p < diag[k]; p++) BlockKernels.MulAdd(lu + (long)p * bb, xp + col[p] * b, s, b);
+            for (int r = 0; r < b; r++) xp[k * b + r] = -s[r];
         }
-        for (int r = 0; r < b; r++) x[i * b + r] = s[r];
     }
 
-    /// <summary>Обратный ход: U x = y.</summary>
-    private void BackwardRow(int i, Span<double> x)
+    /// <summary>Обратный ход: U x = y, строка k в пространстве рангов.</summary>
+    private unsafe void BackwardRow(int k, double[] x)
     {
         int b = B, bb = b * b;
-        var lu = _lu!;
-        Span<double> s = stackalloc double[b];
-        for (int r = 0; r < b; r++) s[r] = x[i * b + r];
-        for (int p = _diag[i] + 1; p < RowPtr[i + 1]; p++)
+        double* s = stackalloc double[b];
+        double* t = stackalloc double[b];
+        fixed (float* lu = _luf!)
+        fixed (double* xp = x)
+        fixed (int* col = _pCol, ptr = _pRowPtr, diag = _pDiag)
         {
-            int xc = Col[p] * b, off = p * bb;
-            for (int r = 0; r < b; r++) { double a = 0; for (int c = 0; c < b; c++) a += lu[off + r * b + c] * x[xc + c]; s[r] -= a; }
+            for (int r = 0; r < b; r++) { s[r] = -xp[k * b + r]; t[r] = 0; }
+            for (int p = diag[k] + 1; p < ptr[k + 1]; p++) BlockKernels.MulAdd(lu + (long)p * bb, xp + col[p] * b, s, b);
+            for (int r = 0; r < b; r++) s[r] = -s[r];
+            BlockKernels.MulAdd(lu + (long)diag[k] * bb, s, t, b);
+            for (int r = 0; r < b; r++) xp[k * b + r] = t[r];
         }
-        int d = _diag[i] * bb;
-        for (int r = 0; r < b; r++) { double a = 0; for (int c = 0; c < b; c++) a += lu[d + r * b + c] * s[c]; x[i * b + r] = a; }
     }
 
     private static void MatMul(double[] A, int ao, double[] Bm, int bo, Span<double> C, int b)
@@ -433,10 +480,21 @@ public sealed class BlockSparse
         return GmresCore(rhs, x, restart, maxIter, relTol, apply, Precondition);
     }
 
+    // рабочие массивы GMRES — переиспользуются между вызовами (без выделения ~2·restart векторов на каждый шаг Ньютона)
+    private double[][]? _gV;
+    private double[][]? _gZ;
+    private double[]? _gR, _gW, _gVk;
+
+    /// <summary>
+    /// GMRES(m) с правым предобуславливанием. Ортогонализация — классический Грам–Шмидт со слитыми ядрами
+    /// (четыре вектора базиса за один проход по рабочему вектору) и повторной ортогонализацией по критерию DGKS.
+    /// </summary>
     private int GmresCore(double[] rhs, double[] x, int restart, int maxIter, double relTol, Action<double[], double[]> apply, Action<double[], double[]> precond)
     {
         int n = N * B, th = Threads;
-        var r = new double[n]; var w = new double[n];
+        if (_gR == null || _gR.Length != n) { _gR = new double[n]; _gW = new double[n]; _gVk = new double[n]; _gV = null; _gZ = null; }
+        if (_gV == null || _gV.Length < restart + 1) { _gV = new double[restart + 1][]; _gZ = new double[restart][]; }
+        var r = _gR; var w = _gW!; var vk = _gVk!; var V = _gV; var Z = _gZ!;
         bool zeroStart = x.All(v => v == 0);
         if (zeroStart) Array.Clear(w); else apply(x, w);
         Par.For(n, th, (s, e) => { for (int i = s; i < e; i++) r[i] = rhs[i] - w[i]; }, 8192);
@@ -444,34 +502,34 @@ public sealed class BlockSparse
         if (b0 == 0) { Array.Clear(x); LastRelativeResidual = 0; return 0; }
         double tol = relTol * b0;
         int total = 0;
-        var V = new double[restart + 1][];
-        var Z = new double[restart][];
         var H = new double[restart + 1, restart];
         var cs = new double[restart]; var sn = new double[restart]; var g = new double[restart + 1];
         var hb = new double[restart + 1];
         while (beta > tol && total < maxIter)
         {
-            V[0] ??= new double[n];
-            Par.Scale(1 / beta, r, V[0], th);
+            SetBasis(V, 0, r, 1 / beta, vk, n);
             Array.Clear(g); g[0] = beta;
             int k;
             for (k = 0; k < restart && total < maxIter; k++, total++)
             {
                 Z[k] ??= new double[n];
-                precond(V[k], Z[k]);
+                precond(vk, Z[k]);
                 apply(Z[k], w);
-                // классический Грам–Шмидт с повторной ортогонализацией (CGS2): все скалярные произведения
-                // и вычитания за один проход по памяти — мало синхронизаций при параллельном счёте
+                // классический Грам–Шмидт: скалярные произведения со всем базисом (и ‖w‖²) — один проход по памяти,
+                // вычитание (и новая ‖w‖²) — второй; повторная ортогонализация — по критерию Даниэля–Грэгга–
+                // Кауфмана–Стюарта (норма упала больше чем в √2 раз).
                 for (int j = 0; j <= k; j++) H[j, k] = 0;
+                double hn = 0;
                 for (int pass = 0; pass < 2; pass++)
                 {
-                    MultiDot(V, k + 1, w, hb);
-                    SubtractCombination(V, k + 1, hb, w);
+                    double before = MultiDot(V, k + 1, w, hb);
+                    double after = SubtractCombination(V, k + 1, hb, w);
                     for (int j = 0; j <= k; j++) H[j, k] += hb[j];
+                    hn = Math.Sqrt(after);
+                    if (after > 0.5 * before) break;
                 }
-                double hn = Norm(w); H[k + 1, k] = hn;
-                V[k + 1] ??= new double[n];
-                if (hn > 0) Par.Scale(1 / hn, w, V[k + 1], th); else Array.Clear(V[k + 1]);
+                H[k + 1, k] = hn;
+                SetBasis(V, k + 1, w, hn > 0 ? 1 / hn : 0, vk, n);
                 for (int j = 0; j < k; j++)
                 {
                     double t = cs[j] * H[j, k] + sn[j] * H[j + 1, k];
@@ -497,6 +555,12 @@ public sealed class BlockSparse
             {
                 for (int j = 0; j < kk; j++) { var zj = Z[j]; double yj = y[j]; for (int i = s; i < e; i++) x[i] += yj * zj[i]; }
             }, 8192);
+            if (total >= maxIter && Math.Abs(g[k]) > tol)
+            {
+                // итерации исчерпаны: истинная невязка не нужна для продолжения — оценка GMRES (без лишнего умножения)
+                beta = Math.Abs(g[k]);
+                break;
+            }
             apply(x, w);
             Par.For(n, th, (s, e) => { for (int i = s; i < e; i++) r[i] = rhs[i] - w[i]; }, 8192);
             beta = Norm(r);
@@ -505,38 +569,74 @@ public sealed class BlockSparse
         return total;
     }
 
-    /// <summary>h[j] = V[j]·w, j &lt; m — по фиксированным блокам (воспроизводимо при любом числе потоков).</summary>
-    private void MultiDot(double[][] V, int m, double[] w, double[] h)
+    /// <summary>V[j] = a·src; vk — тот же вектор (вход предобуславливателя).</summary>
+    private void SetBasis(double[][] V, int j, double[] src, double a, double[] vk, int n)
+    {
+        var vj = V[j] ??= new double[n];
+        Par.For(n, Threads, (s, e) => { for (int i = s; i < e; i++) vj[i] = a * src[i]; }, 8192);
+        Array.Copy(vj, vk, n);
+    }
+
+    /// <summary>
+    /// h[j] = V[j]·w, j &lt; m, и возвращает ‖w‖² — по фиксированным блокам (воспроизводимо при любом числе потоков).
+    /// Внутри блока произведения считаются по четыре вектора за проход: w читается один раз на четыре вектора,
+    /// четыре независимых накопителя — в 3–4 раза быстрее поочерёдного счёта.
+    /// </summary>
+    private double MultiDot(double[][] V, int m, double[] w, double[] h)
+    {
+        int n = w.Length, nb = (n + Par.ReduceBlock - 1) / Par.ReduceBlock, m1 = m + 1;
+        var part = new double[nb * m1];
+        Par.For(nb, Threads, (b0, b1) =>
+        {
+            for (int blk = b0; blk < b1; blk++)
+            {
+                int s = blk * Par.ReduceBlock, e = Math.Min(n, s + Par.ReduceBlock), o = blk * m1;
+                int j = 0;
+                for (; j + 3 < m; j += 4)
+                {
+                    var v0 = V[j]; var v1 = V[j + 1]; var v2 = V[j + 2]; var v3 = V[j + 3];
+                    double a0 = 0, a1 = 0, a2 = 0, a3 = 0;
+                    for (int i = s; i < e; i++) { double x = w[i]; a0 += v0[i] * x; a1 += v1[i] * x; a2 += v2[i] * x; a3 += v3[i] * x; }
+                    part[o + j] = a0; part[o + j + 1] = a1; part[o + j + 2] = a2; part[o + j + 3] = a3;
+                }
+                for (; j < m; j++) part[o + j] = Par.DotRange(V[j], w, s, e);
+                part[o + m] = Par.DotRange(w, w, s, e);
+            }
+        }, 1);
+        for (int j = 0; j <= m; j++)
+        {
+            double a = 0;
+            for (int blk = 0; blk < nb; blk++) a += part[blk * m1 + j];
+            if (j < m) h[j] = a; else return a;
+        }
+        return 0;
+    }
+
+    /// <summary>w −= Σ h[j]·V[j] (по четыре вектора за проход); возвращает новое ‖w‖² (за тот же проход, по фиксированным блокам).</summary>
+    private double SubtractCombination(double[][] V, int m, double[] h, double[] w)
     {
         int n = w.Length, nb = (n + Par.ReduceBlock - 1) / Par.ReduceBlock;
-        var part = new double[nb * m];
+        var part = new double[nb];
         Par.For(nb, Threads, (b0, b1) =>
         {
             for (int blk = b0; blk < b1; blk++)
             {
                 int s = blk * Par.ReduceBlock, e = Math.Min(n, s + Par.ReduceBlock);
-                for (int j = 0; j < m; j++)
+                int j = 0;
+                for (; j + 3 < m; j += 4)
                 {
-                    var v = V[j]; double a = 0;
-                    for (int i = s; i < e; i++) a += v[i] * w[i];
-                    part[blk * m + j] = a;
+                    var v0 = V[j]; var v1 = V[j + 1]; var v2 = V[j + 2]; var v3 = V[j + 3];
+                    double c0 = h[j], c1 = h[j + 1], c2 = h[j + 2], c3 = h[j + 3];
+                    for (int i = s; i < e; i++) w[i] -= c0 * v0[i] + c1 * v1[i] + c2 * v2[i] + c3 * v3[i];
                 }
+                for (; j < m; j++) { var v = V[j]; double c = h[j]; for (int i = s; i < e; i++) w[i] -= c * v[i]; }
+                part[blk] = Par.DotRange(w, w, s, e);
             }
         }, 1);
-        for (int j = 0; j < m; j++)
-        {
-            double a = 0;
-            for (int blk = 0; blk < nb; blk++) a += part[blk * m + j];
-            h[j] = a;
-        }
+        double a = 0;
+        for (int blk = 0; blk < nb; blk++) a += part[blk];
+        return a;
     }
-
-    /// <summary>w -= Σ h[j]·V[j].</summary>
-    private void SubtractCombination(double[][] V, int m, double[] h, double[] w) =>
-        Par.For(w.Length, Threads, (s, e) =>
-        {
-            for (int j = 0; j < m; j++) { var v = V[j]; double c = h[j]; for (int i = s; i < e; i++) w[i] -= c * v[i]; }
-        }, 8192);
 
     private double Norm(double[] a) => Math.Sqrt(Par.Dot(a, a, Threads));
 }

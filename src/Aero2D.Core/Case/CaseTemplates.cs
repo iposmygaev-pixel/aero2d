@@ -62,6 +62,8 @@ public static class CaseTemplates
                     b.Mach = M; b.FlowAngleDeg = 0; b.Temperature = T; b.Pressure = rho * s.Material.R * T; b.SlipWall = false;
                 }
                 s.ForceTolerance = 1e-3;
+                // предобусловливание малых M и отклонение шагов с ростом невязки допускают большой CFL
+                s.Controls.CflMax = 1000;
                 p.IterationsToRun = 900;
                 return p;
             }));

@@ -153,11 +153,12 @@ public class ValidationTests(ITestOutputHelper output)
         double T = 300, M = 0.15, V = M * Math.Sqrt(s.Material.Gamma * s.Material.R * T);
         double rho = 6e6 * s.Material.Mu(T) / V;
         foreach (var b in s.Boundaries) { b.Mach = M; b.FlowAngleDeg = 0; b.Temperature = T; b.Pressure = rho * s.Material.R * T; b.SlipWall = false; }
+        s.Controls.CflMax = 1000; // как в шаблоне rans-sa
         p.UpdateReference();
         var f = new FvSolver(p.Mesh, s);
         f.Run(900);
         var fc = f.Forces();
-        output.WriteLine($"Cd = {fc.Cd:F5} (давление {fc.CdPressure:F5}, трение {fc.CdViscous:F5}), Cl = {fc.Cl:F5}");
+        output.WriteLine($"Cd = {fc.Cd:F5} (давление {fc.CdPressure:F5}, трение {fc.CdViscous:F5}), Cl = {fc.Cl:F5}, итераций {f.Iteration}, отклонено шагов {f.RejectedSteps}");
         Assert.InRange(fc.Cd, 0.0073, 0.0089);
         Assert.InRange(Math.Abs(fc.Cl), 0, 0.002);
     }

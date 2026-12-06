@@ -72,35 +72,42 @@ public sealed partial class FvSolver
     }
 
     private bool _perturbing;
-    private double[]? _saveW, _saveQ, _saveMu, _saveMuT, _saveRes, _saveLam, _saveSrc, _saveGrad;
+    private double[]? _shW, _shQ, _shMu, _shMuT, _shLam, _shSrc, _shGrad;
 
     /// <summary>
-    /// Невязка в точке W + ε·v при замороженном ограничителе (для безматричного умножения на якобиан).
-    /// Состояние решателя (W, Q, μ, невязка) после вызова восстанавливается.
+    /// Невязка в точке W + ε·v при замороженном ограничителе (для безматричного умножения на якобиан), в <paramref name="result"/>.
+    /// Состояние решателя не меняется: возмущённое поле, вязкость, градиенты и невязка считаются в теневых массивах
+    /// (ссылки на рабочие массивы на время вызова подменяются), поэтому ничего не нужно сохранять и восстанавливать.
     /// </summary>
     public void PerturbedResidual(double[] v, double eps, bool second, double[] result)
     {
-        int n = W.Length;
-        _saveW ??= new double[n]; _saveQ ??= new double[n]; _saveRes ??= new double[n];
-        _saveMu ??= new double[_nc]; _saveMuT ??= new double[_nc];
-        _saveLam ??= new double[_nf]; _saveSrc ??= new double[SourceJacobian.Length];
-        _saveGrad ??= new double[Gradients.Length];
-        Par.Copy(Threads, (W, _saveW), (Q, _saveQ), (Residual, _saveRes), (Mu, _saveMu), (MuT, _saveMuT),
-            (FaceSpectralRadius, _saveLam), (SourceJacobian, _saveSrc), (Gradients, _saveGrad));
-        Par.For(n, Threads, (i0, i1) => { for (int i = i0; i < i1; i++) W[i] += eps * v[i]; }, 8192);
-        _perturbing = true;
-        Parallel.For(0, _nc, Par.Options(Threads), c =>
+        int n = W.Length, nv = NVar;
+        if (ReferenceEquals(result, Residual)) throw new ArgumentException("Результат не может совпадать с невязкой решателя");
+        _shW ??= new double[n]; _shQ ??= new double[n];
+        _shMu ??= new double[_nc]; _shMuT ??= new double[_nc];
+        _shLam ??= new double[_nf]; _shSrc ??= new double[SourceJacobian.Length]; _shGrad ??= new double[Gradients.Length];
+        var (w0, q0, mu0, mut0, r0, lam0, src0, g0) = (W, Q, Mu, MuT, Residual, FaceSpectralRadius, SourceJacobian, Gradients);
+        var sw = _shW; var sq = _shQ;
+        // вязкость без турбулентности и якобиан источников не всегда перезаписываются целиком — берутся текущие
+        Par.Copy(Threads, (mu0, _shMu), (mut0, _shMuT), (src0, _shSrc));
+        Par.For(_nc, Threads, (c0, c1) =>
         {
-            Span<double> q = stackalloc double[NVar];
-            ConsToPrim(W.AsSpan(c * NVar, NVar), q);
-            q.CopyTo(Q.AsSpan(c * NVar, NVar));
-        });
-        UpdateViscosity();
-        ComputeResidual(second, freezeLimiter: true);
-        _perturbing = false;
-        Array.Copy(Residual, result, n);
-        Par.Copy(Threads, (_saveW, W), (_saveQ, Q), (_saveRes, Residual), (_saveMu, Mu), (_saveMuT, MuT),
-            (_saveLam, FaceSpectralRadius), (_saveSrc, SourceJacobian), (_saveGrad, Gradients));
+            for (int i = c0 * nv; i < c1 * nv; i++) sw[i] = w0[i] + eps * v[i];
+            for (int c = c0; c < c1; c++) ConsToPrim(sw.AsSpan(c * nv, nv), sq.AsSpan(c * nv, nv));
+        }, 1024);
+        W = sw; Q = sq; Mu = _shMu; MuT = _shMuT; Residual = result;
+        FaceSpectralRadius = _shLam; SourceJacobian = _shSrc; Gradients = _shGrad;
+        _perturbing = true;
+        try
+        {
+            UpdateViscosity();
+            ComputeResidual(second, freezeLimiter: true);
+        }
+        finally
+        {
+            _perturbing = false;
+            (W, Q, Mu, MuT, Residual, FaceSpectralRadius, SourceJacobian, Gradients) = (w0, q0, mu0, mut0, r0, lam0, src0, g0);
+        }
     }
 
     /// <summary>Поток через непроницаемую грань: только давление (у движущейся стенки — и работа давления p·(v_g·n)).</summary>

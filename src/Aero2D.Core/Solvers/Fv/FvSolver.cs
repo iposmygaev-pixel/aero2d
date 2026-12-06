@@ -34,24 +34,24 @@ public sealed partial class FvSolver
     private readonly bool _viscous;
 
     /// <summary>Консервативные переменные [cell * NVar + k].</summary>
-    public double[] W { get; }
+    public double[] W { get; private set; }
     /// <summary>Примитивные переменные (состав определяет модель течения) [cell * NVar + k].</summary>
-    public double[] Q { get; }
+    public double[] Q { get; private set; }
     /// <summary>Молекулярная вязкость в ячейках (0 для невязкого течения).</summary>
-    public double[] Mu { get; }
+    public double[] Mu { get; private set; }
     /// <summary>Турбулентная вязкость в ячейках.</summary>
-    public double[] MuT { get; }
+    public double[] MuT { get; private set; }
     public double[] WallDistance { get; }
     /// <summary>Градиенты примитивных переменных [(cell * NVar + k) * 2 + d].</summary>
-    public double[] Gradients { get; }
+    public double[] Gradients { get; private set; }
     /// <summary>Невязка (интеграл потоков минус источники) [cell * NVar + k].</summary>
-    public double[] Residual { get; }
+    public double[] Residual { get; private set; }
     /// <summary>Локальный шаг по псевдовремени.</summary>
     public double[] TimeStep { get; }
     /// <summary>Спектральный радиус (λc/2 + λv) на гранях — для неявных схем.</summary>
-    public double[] FaceSpectralRadius { get; }
+    public double[] FaceSpectralRadius { get; private set; }
     /// <summary>Диагональ якобиана источников турбулентности на единицу площади [cell * NEq + e].</summary>
-    public double[] SourceJacobian { get; }
+    public double[] SourceJacobian { get; private set; }
     /// <summary>Масштабы консервативных переменных.</summary>
     public double[] ConservativeScales { get; }
 
@@ -205,6 +205,7 @@ public sealed partial class FvSolver
             for (int k = 0; k < NVar; k++) { W[c * NVar + k] = w[k]; Q[c * NVar + k] = _qFree[k]; }
         Iteration = 0; ResidualHistory.Clear(); ForceHistory.Clear(); ResetTime();
         Array.Clear(_resNorm); _normCount = 0; Cfl = Setup.Controls.Cfl; _prevResSum = double.NaN;
+        ForgetLastStep();
         UpdateViscosity();
     }
 
@@ -220,6 +221,7 @@ public sealed partial class FvSolver
             PrimToCons(q, w);
             for (int k = 0; k < NVar; k++) { W[c * NVar + k] = w[k]; Q[c * NVar + k] = q[k]; }
         }
+        ForgetLastStep();
         UpdateViscosity();
     }
 
@@ -305,21 +307,33 @@ public sealed partial class FvSolver
     /// <summary>Одна итерация. Возвращает нормированные невязки.</summary>
     public double[] Iterate()
     {
-        int nv = NVar;
         bool second = Setup.Methods.Order == SpatialOrder.Second && Iteration >= Setup.Controls.FirstOrderIterations;
         var swr = System.Diagnostics.Stopwatch.StartNew();
         UpdateWallViscosity();
         ComputeResidual(second);
         Timing[3] += swr.Elapsed.TotalMilliseconds;
+        var scaled = ScaledResidual();
+        if (ShouldRejectLastStep(scaled, second))
+        {
+            // Отклонение шага (псевдовременная продолжаемость с защитой): невязка после шага выросла слишком сильно —
+            // возврат к состоянию до шага и повтор с меньшим CFL. Расходящееся решение не принимается.
+            Array.Copy(_wBackup!, W, W.Length);
+            for (int c = 0; c < _nc; c++) ConsToPrim(W.AsSpan(c * NVar, NVar), Q.AsSpan(c * NVar, NVar));
+            UpdateViscosity();
+            UpdateWallViscosity();
+            ComputeResidual(second);
+            scaled = ScaledResidual();
+            Cfl = Math.Max(Setup.Controls.Cfl * 0.1, Cfl * RejectCflFactor);
+            _cflCeiling = Cfl;
+            RejectedSteps++;
+        }
         ComputeTimeSteps();
-
-        // Нормы невязок (масштабирование по максимуму первых 5 итераций)
-        var rms = new double[nv];
-        for (int c = 0; c < _nc; c++) for (int k = 0; k < nv; k++) rms[k] += Residual[c * nv + k] * Residual[c * nv + k];
-        for (int k = 0; k < nv; k++) rms[k] = Math.Sqrt(rms[k] / _nc);
-        if (_normCount < 5) { for (int k = 0; k < nv; k++) _resNorm[k] = Math.Max(_resNorm[k], rms[k]); _normCount++; }
-        var scaled = new double[nv];
-        for (int k = 0; k < nv; k++) scaled[k] = _resNorm[k] > 0 ? rms[k] / _resNorm[k] : 0;
+        if (RejectionActive)
+        {
+            _wBackup ??= new double[W.Length];
+            Array.Copy(W, _wBackup, W.Length);
+            _backupSecond = second;
+        }
 
         Integrator.Step(this, second);
         UpdateViscosity();
@@ -328,6 +342,44 @@ public sealed partial class FvSolver
         ResidualHistory.Add(scaled);
         ForceHistory.Add(Forces());
         return scaled;
+    }
+
+    /// <summary>Нормы невязок, масштабированные по максимуму первых 5 итераций.</summary>
+    private double[] ScaledResidual()
+    {
+        int nv = NVar;
+        var rms = new double[nv];
+        for (int c = 0; c < _nc; c++) for (int k = 0; k < nv; k++) rms[k] += Residual[c * nv + k] * Residual[c * nv + k];
+        for (int k = 0; k < nv; k++) rms[k] = Math.Sqrt(rms[k] / _nc);
+        if (_normCount < 5) { for (int k = 0; k < nv; k++) _resNorm[k] = Math.Max(_resNorm[k], rms[k]); _normCount++; }
+        var scaled = new double[nv];
+        for (int k = 0; k < nv; k++) scaled[k] = _resNorm[k] > 0 ? rms[k] / _resNorm[k] : 0;
+        return scaled;
+    }
+
+    /// <summary>Во сколько раз может вырасти суммарная невязка за шаг, прежде чем шаг будет отклонён.</summary>
+    public const double RejectGrowth = 3;
+    /// <summary>Множитель CFL после отклонённого шага.</summary>
+    public const double RejectCflFactor = 0.25;
+    /// <summary>Число отклонённых шагов (защита псевдовременного метода).</summary>
+    public int RejectedSteps { get; private set; }
+    private double[]? _wBackup;
+    private bool _backupSecond;
+    /// <summary>Временный потолок CFL после отклонения шага: растёт на 2 % за итерацию до наибольшего.</summary>
+    private double _cflCeiling = double.PositiveInfinity;
+
+    /// <summary>Отклонение шагов — для стационарного неявного расчёта (Ньютон–Крылов) после первых итераций.</summary>
+    private bool RejectionActive => Integrator is NewtonKrylovIntegrator && _wn == null && _normCount >= 5;
+
+    /// <summary>Поле задано извне — предыдущий шаг не с чем сравнивать.</summary>
+    private void ForgetLastStep() { _wBackup = null; _cflCeiling = double.PositiveInfinity; }
+
+    private bool ShouldRejectLastStep(double[] scaled, bool second)
+    {
+        if (!RejectionActive || _wBackup == null || second != _backupSecond || double.IsNaN(_prevResSum)) return false;
+        double sum = 0;
+        foreach (var x in scaled) sum += x;
+        return !double.IsFinite(sum) || sum > RejectGrowth * _prevResSum;
     }
 
     private double _prevResSum = double.NaN;
@@ -350,7 +402,10 @@ public sealed partial class FvSolver
         else if (lin > 0.9)
             Cfl = Math.Max(ctl.Cfl * 0.1, Cfl * 0.7);
         else
-            Cfl = Math.Min(ctl.CflMax, Cfl * ctl.CflRamp);
+        {
+            if (!double.IsPositiveInfinity(_cflCeiling)) _cflCeiling = _cflCeiling >= ctl.CflMax ? double.PositiveInfinity : _cflCeiling * 1.02;
+            Cfl = Math.Min(Math.Min(ctl.CflMax, _cflCeiling), Cfl * ctl.CflRamp);
+        }
         _prevResSum = sum;
     }
 

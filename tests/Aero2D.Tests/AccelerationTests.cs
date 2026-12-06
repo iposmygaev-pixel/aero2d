@@ -199,4 +199,55 @@ public class AccelerationTests(ITestOutputHelper output)
         p.Setup.Controls.LowMachPreconditioning = false;
         Assert.False(new FvSolver(p.Mesh, p.Setup).LowMachActive);
     }
+
+    private static Aero2D.Core.Case.Project CoarseCase(string template)
+    {
+        var p = Aero2D.Core.Case.CaseTemplates.Find(template)!.Create();
+        p.Structured.SurfacePoints = 60; p.Structured.NormalLayers = 24; p.Structured.WakePoints = 10;
+        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        return p;
+    }
+
+    /// <summary>
+    /// Безматричное умножение считает невязку в теневых массивах: состояние решателя не меняется,
+    /// а результат совпадает с невязкой, посчитанной для возмущённого поля обычным путём.
+    /// </summary>
+    [Fact]
+    public void PerturbedResidual_LeavesStateAndMatchesDirectEvaluation()
+    {
+        var p = CoarseCase("rans-sa");
+        var s = new FvSolver(p.Mesh!, p.Setup); s.Initialize(); s.Run(30);
+        int n = s.W.Length;
+        var v = Enumerable.Range(0, n).Select(i => Math.Sin(0.37 * i) * Math.Abs(s.W[i])).ToArray();
+        var (w0, q0, r0, g0) = ((double[])s.W.Clone(), (double[])s.Q.Clone(), (double[])s.Residual.Clone(), (double[])s.Gradients.Clone());
+        var y = new double[n];
+        s.PerturbedResidual(v, 1e-3, true, y);
+        Assert.Equal(w0, s.W); Assert.Equal(q0, s.Q); Assert.Equal(r0, s.Residual); Assert.Equal(g0, s.Gradients);
+        Assert.Throws<ArgumentException>(() => s.PerturbedResidual(v, 1e-3, true, s.Residual));
+        // то же поле напрямую
+        s.ImportState(w0.Zip(v, (a, b) => a + 1e-3 * b).ToArray());
+        s.ComputeResidual(true, freezeLimiter: true);
+        double scale = s.Residual.Max(Math.Abs);
+        for (int i = 0; i < n; i++) Assert.True(Math.Abs(y[i] - s.Residual[i]) <= 1e-9 * scale, $"элемент {i}: {y[i]} ≠ {s.Residual[i]}");
+    }
+
+    /// <summary>
+    /// Отклонение шагов: при заведомо слишком быстром росте CFL шаги с резким ростом невязки отклоняются,
+    /// решение остаётся конечным и сходится.
+    /// </summary>
+    [Fact]
+    public void StepRejection_KeepsAggressiveCflRunStable()
+    {
+        var p = CoarseCase("rans-sa");
+        p.Setup.Controls.Cfl = 50; p.Setup.Controls.CflRamp = 3; p.Setup.Controls.CflMax = 1e7;
+        p.Setup.Controls.FirstOrderIterations = 5;
+        var s = new FvSolver(p.Mesh!, p.Setup); s.Initialize();
+        s.Run(150);
+        var r = s.ResidualHistory[^1];
+        output.WriteLine($"отклонено шагов {s.RejectedSteps}, итераций {s.Iteration}, невязки {string.Join(" ", r.Select(x => x.ToString("E1")))}, Cd = {s.Forces().Cd:F5}");
+        Assert.True(s.RejectedSteps > 0);
+        Assert.All(s.W, x => Assert.True(double.IsFinite(x)));
+        Assert.True(r.Take(4).Max() < 1e-2); // уравнения течения
+        Assert.InRange(s.Forces().Cd, 0.005, 0.05); // сетка 60×24 — трение завышено
+    }
 }

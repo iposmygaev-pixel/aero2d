@@ -137,6 +137,7 @@ public sealed partial class FvSolver
         Array.Copy(w, W, w.Length);
         Span<double> q = stackalloc double[NVar];
         for (int c = 0; c < _nc; c++) { ConsToPrim(W.AsSpan(c * NVar, NVar), q); for (int k = 0; k < NVar; k++) Q[c * NVar + k] = q[k]; }
+        ForgetLastStep();
         UpdateViscosity();
     }
 }

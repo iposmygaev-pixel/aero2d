@@ -101,6 +101,7 @@ public sealed partial class FvSolver
         if (!bdf2) { _c0 = 1; _c1 = -1; _c2 = 0; }
         else { _c0 = 1.5; _c1 = -2; _c2 = 0.5; }
         _prevResSum = double.NaN;
+        ForgetLastStep();
         double first = double.NaN;
         int it = 0;
         for (; it < Math.Max(1, u.InnerIterations); it++)

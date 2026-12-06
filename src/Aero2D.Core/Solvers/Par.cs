@@ -43,11 +43,21 @@ public static class Par
         return sum;
     }
 
-    private static double DotRange(double[] a, double[] b, int s, int e)
+    /// <summary>
+    /// Σ a[i]·b[i] на [s, e): четыре независимых накопителя (разрывают цепочку зависимостей сложения — в несколько раз
+    /// быстрее одного накопителя); порядок суммирования фиксирован и одинаков на любой машине.
+    /// </summary>
+    public static double DotRange(double[] a, double[] b, int s, int e)
     {
-        double r = 0;
-        for (int i = s; i < e; i++) r += a[i] * b[i];
-        return r;
+        double r0 = 0, r1 = 0, r2 = 0, r3 = 0;
+        int i = s;
+        for (; i + 3 < e; i += 4)
+        {
+            r0 += a[i] * b[i]; r1 += a[i + 1] * b[i + 1];
+            r2 += a[i + 2] * b[i + 2]; r3 += a[i + 3] * b[i + 3];
+        }
+        for (; i < e; i++) r0 += a[i] * b[i];
+        return (r0 + r1) + (r2 + r3);
     }
 
     /// <summary>y += α·x.</summary>
