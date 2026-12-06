@@ -138,7 +138,7 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
     public void Step(FvSolver s, bool second)
     {
         var mesh = s.Mesh;
-        int nv = s.NVar, nn = nv * nv, nc = mesh.CellCount, nfl = s.Flow.NFlow, nt = nv - nfl;
+        int nv = s.NVar, nc = mesh.CellCount;
         if (_jac == null || _jac.N != nc || _jac.B != nv)
         {
             var nbrs = new int[nc][];
@@ -150,10 +150,32 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
         }
         var J = _jac;
         J.Threads = s.Threads;
-        var W = s.W; var wScale = s.ConservativeScales; var srcJac = s.SourceJacobian;
+        var ctl = s.Setup.Controls;
         _sw.Restart();
-        J.Clear();
         _pt = PseudoTimeBlocks(s);
+        // предобуславливатель прошлого шага годится, пока CFL на максимуме и GMRES сходится (оператор — точный безматричный)
+        bool reuse = ctl.MatrixFree && second && _secondLast && _age < ctl.PreconditionerReuse - 1
+            && s.Cfl >= ctl.CflMax && _cflLast >= ctl.CflMax && s.LastLinearResidual < 0.5;
+        _secondLast = second; _cflLast = s.Cfl;
+        if (reuse) { _age++; PreconditionerReuses++; }
+        else { _age = 0; AssemblePreconditioner(s, J); }
+        s.Timing[1] += _sw.Elapsed.TotalMilliseconds; _sw.Restart();
+        SolveAndUpdate(s, J, second);
+    }
+
+    private int _age;
+    private bool _secondLast;
+    private double _cflLast;
+    /// <summary>Число шагов, на которых предобуславливатель взят с предыдущего шага.</summary>
+    public int PreconditionerReuses { get; private set; }
+
+    /// <summary>Якобиан первого порядка с псевдовременным членом и его ILU(0) (или многосеточный цикл).</summary>
+    private void AssemblePreconditioner(FvSolver s, BlockSparse J)
+    {
+        var mesh = s.Mesh;
+        int nv = s.NVar, nn = nv * nv, nc = mesh.CellCount, nfl = s.Flow.NFlow, nt = nv - nfl;
+        var W = s.W; var wScale = s.ConservativeScales; var srcJac = s.SourceJacobian;
+        J.Clear();
         for (int c = 0; c < nc; c++) for (int k = 0; k < nv; k++)
         {
             double d = (k >= nfl ? srcJac[c * nt + (k - nfl)] * mesh.CellArea[c] : 0);
@@ -236,11 +258,17 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
             J.Preconditioner = _mg.Apply;
         }
         else { J.FactorIlu0(); J.Preconditioner = null; }
-        s.Timing[1] += _sw.Elapsed.TotalMilliseconds; _sw.Restart();
+    }
+
+    private double[]? _rhs, _dW;
+
+    private void SolveAndUpdate(FvSolver s, BlockSparse J, bool second)
+    {
         var res = s.Residual;
-        var rhs = new double[nc * nv];
-        for (int i = 0; i < rhs.Length; i++) rhs[i] = -res[i];
-        var dW = new double[nc * nv];
+        int n = res.Length;
+        if (_rhs == null || _rhs.Length != n) { _rhs = new double[n]; _dW = new double[n]; }
+        var rhs = _rhs; var dW = _dW!;
+        Par.For(n, s.Threads, (a, b) => { for (int i = a; i < b; i++) { rhs[i] = -res[i]; dW[i] = 0; } }, 8192);
         var ctl = s.Setup.Controls;
         if (ctl.MatrixFree && second)
             s.LastLinearIterations = J.Gmres(rhs, dW, ctl.GmresRestart, ctl.GmresMaxIterations, ctl.GmresTolerance,
@@ -259,7 +287,7 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
         s.ApplyUpdate(dW, ctl.UnderRelaxation);
     }
 
-    private double[]? _rp;
+    private double[]? _rp, _invScale, _part;
     /// <summary>Блоки псевдовременного члена (A/Δτ)·Γ·M⁻¹ по ячейкам (NFlow×NFlow) или null — без предобусловливания.</summary>
     private double[]? _pt;
 
@@ -296,17 +324,24 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
         var mesh = s.Mesh;
         int nv = s.NVar, nc = mesh.CellCount;
         var scale = s.ConservativeScales;
-        var part = new double[(nc + 4095) / 4096];
-        Par.For(part.Length, s.Threads, (p0, p1) =>
+        if (_invScale == null || _invScale.Length != nv) _invScale = new double[nv];
+        for (int k = 0; k < nv; k++) _invScale[k] = 1 / scale[k];
+        var inv = _invScale;
+        int np = (nc + 4095) / 4096;
+        if (_part == null || _part.Length != np) _part = new double[np];
+        var part = _part;
+        Par.For(np, s.Threads, (p0, p1) =>
         {
             for (int p = p0; p < p1; p++)
             {
                 double m = 0;
-                for (int i = p * 4096 * nv, e = Math.Min(nc, (p + 1) * 4096) * nv; i < e; i++) m = Math.Max(m, Math.Abs(v[i]) / scale[i % nv]);
+                for (int c = p * 4096, ce = Math.Min(nc, (p + 1) * 4096); c < ce; c++)
+                    for (int k = 0, i = c * nv; k < nv; k++, i++) m = Math.Max(m, Math.Abs(v[i]) * inv[k]);
                 part[p] = m;
             }
         }, 1);
-        double vmax = part.Length > 0 ? part.Max() : 0;
+        double vmax = 0;
+        foreach (var m in part) vmax = Math.Max(vmax, m);
         if (vmax == 0) { Array.Clear(y); return; }
         double eps = 1e-6 / vmax; // возмущение ~1e-6 от масштаба переменной
         _rp ??= new double[nc * nv];

@@ -131,9 +131,15 @@ public sealed partial class FvSolver
     /// <summary>Сохранение/восстановление полей (данные решения).</summary>
     public double[] ExportState() => (double[])W.Clone();
 
-    public void ImportState(double[] w)
+    /// <summary>
+    /// Задать поле консервативных переменных. <paramref name="iteration"/> — номер итерации сохранённого решения:
+    /// продолжение расчёта второго порядка не возвращается к итерациям первого порядка.
+    /// </summary>
+    public void ImportState(double[] w, int iteration = 0)
     {
         if (w.Length != W.Length) throw new ArgumentException("Размер данных не совпадает с сеткой");
+        if (iteration < 0) throw new ArgumentOutOfRangeException(nameof(iteration));
+        Iteration = iteration;
         Array.Copy(w, W, w.Length);
         Span<double> q = stackalloc double[NVar];
         for (int c = 0; c < _nc; c++) { ConsToPrim(W.AsSpan(c * NVar, NVar), q); for (int k = 0; k < NVar; k++) Q[c * NVar + k] = q[k]; }

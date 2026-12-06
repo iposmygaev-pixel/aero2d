@@ -190,6 +190,12 @@ public sealed class SolutionControls
     /// Решение не меняется; при M &lt; 0.3 система лучше обусловлена и допускает большие CFL. Включается при M∞ &lt; 0.5.
     /// </summary>
     public bool LowMachPreconditioning { get; set; } = true;
+    /// <summary>
+    /// Сколько шагов Ньютона подряд можно использовать один предобуславливатель (якобиан первого порядка и его ILU),
+    /// когда CFL достиг наибольшего, а GMRES сходится: оператор GMRES (безматричный, второго порядка) остаётся точным,
+    /// устаревает только предобуславливатель. 1 — пересчитывать на каждом шаге.
+    /// </summary>
+    public int PreconditionerReuse { get; set; } = 1;
     /// <summary>Число симметричных проходов Гаусса–Зейделя неявной схемы.</summary>
     public int ImplicitSweeps { get; set; } = 4;
     public double Cfl { get; set; } = 5;

@@ -25,6 +25,8 @@ public sealed partial class FvSolver
             int o = c * nv;
             for (int k = 0; k < nv; k++) { qmin[k] = qmax[k] = Q[o + k]; }
             var xc = Mesh.CellCenter[c];
+            // ε² Венкатакришнана: (K·h)³ — один раз на ячейку, нормировка на масштаб переменной — ниже
+            double h = Math.Sqrt(Math.Abs(Mesh.CellArea[c])), kh = venK * h, eps2Cell = kh * kh * kh;
             for (int i = _lsStart[c], ie = _lsStart[c + 1]; i < ie; i++)
             {
                 int nb = _lsNb[i];
@@ -48,10 +50,8 @@ public sealed partial class FvSolver
                 if (!limit || limiter == LimiterKind.None) { _lim[c * nv + k] = 1; continue; }
                 double phi = 1;
                 double q0 = Q[c * nv + k];
-                double h = Math.Sqrt(Math.Abs(Mesh.CellArea[c]));
-                double eps2 = Math.Pow(venK * h, 3);
                 // нормировка eps2 на характерный масштаб переменной (по набегающему потоку)
-                eps2 *= _qScale[k] * _qScale[k];
+                double eps2 = eps2Cell * _qScale[k] * _qScale[k];
                 foreach (int f in Mesh.CellFaces[c])
                 {
                     var df = Mesh.FaceCenter[f] - xc;

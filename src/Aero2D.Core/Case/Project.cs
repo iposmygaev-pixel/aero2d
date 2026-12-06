@@ -266,7 +266,7 @@ public static class CaseIO
             if (dto.Data != null)
             {
                 var s = new FvSolver(p.Mesh, p.Setup);
-                if (dto.Data.Length == s.W.Length) { s.ImportState(dto.Data); p.Solver = s; }
+                if (dto.Data.Length == s.W.Length) { s.ImportState(dto.Data, dto.Iteration); p.Solver = s; }
             }
         }
         return p;
