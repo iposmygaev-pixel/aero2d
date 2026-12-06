@@ -59,4 +59,55 @@ public class CaseTests
         p.SyncBoundaries();
         Assert.Contains(p.Setup.Boundaries, bc => bc.Zone == "inlet");
     }
+
+    /// <summary>
+    /// Ошибка этапа 11: номер итерации сохранённого решения не восстанавливался при загрузке, и продолжение
+    /// сошедшегося расчёта второго порядка заново проходило итерации первого порядка (решение портилось).
+    /// </summary>
+    [Fact]
+    public void LoadedSolution_ContinuesAtSavedIteration()
+    {
+        var p = CaseTemplates.Find("subsonic")!.Create();
+        p.Structured.SurfacePoints = 40; p.Structured.NormalLayers = 16; p.Structured.WakePoints = 8;
+        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        p.Setup.Controls.FirstOrderIterations = 10;
+        var s = new FvSolver(p.Mesh, p.Setup); s.Initialize();
+        s.Run(40);
+        double cl = s.Forces().Cl;
+        p.Solver = s;
+        string f = Path.Combine(Path.GetTempPath(), $"aero2d_iter_{Guid.NewGuid():N}.a2d");
+        try
+        {
+            CaseIO.Save(f, p);
+            var q = CaseIO.Load(f);
+            Assert.Equal(s.Iteration, q.Solver!.Iteration);
+            q.Solver.Iterate();
+            // второй порядок сохранён: подъёмная сила почти не меняется (в первом порядке она заметно ниже)
+            Assert.Equal(cl, q.Solver.Forces().Cl, 0.02 * Math.Abs(cl));
+        }
+        finally { File.Delete(f); }
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.ImportState(s.ExportState(), -1));
+    }
+
+    /// <summary>Новые параметры методов и управления сохраняются в файле проекта.</summary>
+    [Fact]
+    public void SolverOptions_RoundTrip()
+    {
+        var p = CaseTemplates.Find("rans-sst")!.Create();
+        p.Setup.Methods.SstSustainingTerms = true;
+        p.Setup.Methods.FreezeLimiter = false;
+        p.Setup.Controls.PreconditionerReuse = 3;
+        string f = Path.Combine(Path.GetTempPath(), $"aero2d_opt_{Guid.NewGuid():N}.a2d");
+        try
+        {
+            CaseIO.Save(f, p);
+            var q = CaseIO.Load(f);
+            Assert.True(q.Setup.Methods.SstSustainingTerms);
+            Assert.False(q.Setup.Methods.FreezeLimiter);
+            Assert.Equal(3, q.Setup.Controls.PreconditionerReuse);
+            Assert.Equal(ViscousModel.KOmegaSst, q.Setup.Viscous);
+            Assert.All(q.Setup.Boundaries, b => Assert.Equal(0.05, b.TurbIntensity));
+        }
+        finally { File.Delete(f); }
+    }
 }

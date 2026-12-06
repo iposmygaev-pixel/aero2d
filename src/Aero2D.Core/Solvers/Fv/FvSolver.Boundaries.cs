@@ -61,10 +61,4 @@ public sealed partial class FvSolver
             qb.CopyTo(_qb.AsSpan((f - nInt) * NVar, NVar));
         }
     }
-
-    private double NeighbourValue(int c, int f, int k)
-    {
-        int nb = Mesh.Owner[f] == c ? Mesh.Neighbour[f] : Mesh.Owner[f];
-        return nb >= 0 ? Q[nb * NVar + k] : _qb[(f - Mesh.InternalFaceCount) * NVar + k];
-    }
 }

@@ -31,6 +31,7 @@ public partial class MainWindow
         if (s.Methods.Limiter != LimiterKind.None) g.AddObject(s.Methods, "FreezeLimiter");
         if (s.Solver == SolverKind.DensityBased && s.Methods.Flux == FluxScheme.Roe) g.AddObject(s.Methods, "LowMachCorrection");
         if (s.Viscous is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst) g.AddObject(s.Methods, "TurbulenceOrder");
+        if (s.Viscous == ViscousModel.KOmegaSst) g.AddObject(s.Methods, "SstSustainingTerms");
         g.Changed += n => { SetupChanged(); if (n is "Limiter" or "Flux") ShowPage(tag); };
         Note("Градиенты — взвешенный МНК. Второй порядок — MUSCL-реконструкция с ограничителем. " +
              "Первые итерации выполняются с первым порядком (см. «Управление»).");
@@ -54,6 +55,7 @@ public partial class MainWindow
         var g = NewGrid();
         g.AddObject(s.Controls, "TimeScheme", "Cfl", "CflMax", "CflRamp", "FirstOrderIterations");
         if (s.Controls.TimeScheme == TimeScheme.ImplicitGmres) g.AddObject(s.Controls, "MatrixFree", "GmresRestart", "GmresMaxIterations", "GmresTolerance", "LineOrdering", "LowMachPreconditioning", "Multigrid");
+        if (s.Controls.TimeScheme == TimeScheme.ImplicitGmres && s.Controls.MatrixFree) g.AddObject(s.Controls, "PreconditionerReuse");
         if (s.Controls.TimeScheme == TimeScheme.ImplicitLuSgs) g.AddObject(s.Controls, "ImplicitSweeps");
         if (s.Solver == SolverKind.PressureBasedIncompressible) g.AddObject(s.Controls, "ArtificialCompressibility");
         g.AddObject(s.Controls, "UnderRelaxation");

@@ -99,7 +99,8 @@ public static class Labels
         // Методы
         ["SolutionMethods.Flux"] = "Схема потока", ["SolutionMethods.Order"] = "Порядок (поток)",
         ["SolutionMethods.Limiter"] = "Ограничитель градиента", ["SolutionMethods.VenkatK"] = "Параметр K Венкатакришнана", ["SolutionMethods.FreezeLimiter"] = "Замораживать ограничитель при застое", ["SolutionMethods.LowMachCorrection"] = "Поправка Роу для малых M",
-        ["SolutionMethods.TurbulenceOrder"] = "Порядок (турбулентность)",
+        ["SolutionMethods.TurbulenceOrder"] = "Порядок (турбулентность)", ["SolutionMethods.SstSustainingTerms"] = "SST: поддержка турбулентности набегающего потока",
+        ["SolutionControls.PreconditionerReuse"] = "Шагов на один предобуславливатель (при наибольшем CFL)",
         // Управление
         ["SolutionControls.TimeScheme"] = "Схема по псевдовремени", ["SolutionControls.GmresRestart"] = "GMRES: перезапуск",
         ["SolutionControls.GmresMaxIterations"] = "GMRES: макс. итераций", ["SolutionControls.GmresTolerance"] = "GMRES: относит. точность", ["SolutionControls.MatrixFree"] = "Безматричный якобиан",

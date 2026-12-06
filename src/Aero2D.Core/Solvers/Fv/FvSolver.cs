@@ -68,10 +68,11 @@ public sealed partial class FvSolver
     private readonly double[] _qScale;
 
     public int Iteration { get; private set; }
-    public double Cfl { get; private set; }
     public List<double[]> ResidualHistory { get; } = new();
     public List<ForceCoefficients> ForceHistory { get; } = new();
     private readonly double[] _resNorm;
+    // нижняя граница нормы невязки: 1e-8 от характерного потока через грань (иначе точное начальное поле нормируется на шум округления)
+    private readonly double[] _resFloor;
     private readonly double[] _faceFlux; // F·ℓ на гранях [f * NVar + k]
     private readonly int[][] _cellFacesSorted; // грани ячейки по возрастанию номера (порядок суммирования как в последовательном цикле)
 
@@ -147,10 +148,15 @@ public sealed partial class FvSolver
             double carrier = Flow.ScalarCarrier(_qFree);
             for (int k = _nFlow; k < NVar; k++) ConservativeScales[k] = carrier * _qScale[k];
         }
+        double hMean = 0;
+        for (int f = 0; f < _nf; f++) hMean += Mesh.FaceLength[f];
+        hMean /= Math.Max(_nf, 1);
+        _resFloor = new double[NVar];
+        for (int k = 0; k < NVar; k++) _resFloor[k] = 1e-8 * Math.Abs(ConservativeScales[k]) * _qScale[1] * hMean;
         _lsA = new double[_nc]; _lsB = new double[_nc]; _lsC = new double[_nc];
         BuildLeastSquares();
         WallDistance = ComputeWallDistance();
-        Cfl = setup.Controls.Cfl;
+        PseudoTime = new PseudoTimeController(this);
         Initialize();
     }
 
@@ -204,8 +210,8 @@ public sealed partial class FvSolver
         for (int c = 0; c < _nc; c++)
             for (int k = 0; k < NVar; k++) { W[c * NVar + k] = w[k]; Q[c * NVar + k] = _qFree[k]; }
         Iteration = 0; ResidualHistory.Clear(); ForceHistory.Clear(); ResetTime();
-        Array.Clear(_resNorm); _normCount = 0; Cfl = Setup.Controls.Cfl; _prevResSum = double.NaN;
-        ForgetLastStep();
+        Array.Clear(_resNorm); _normCount = 0;
+        PseudoTime.Reset();
         UpdateViscosity();
         InitializeNearWall();
     }
@@ -270,15 +276,19 @@ public sealed partial class FvSolver
 
     private void ComputeTimeSteps()
     {
-        Array.Clear(TimeStep);
-        var sum = new double[_nc];
-        for (int f = 0; f < _nf; f++)
-        {
-            double l = FaceSpectralRadius[f] * 2 * Mesh.FaceLength[f]; // ≈ (λc + 2λv)ℓ
-            sum[Mesh.Owner[f]] += l;
-            if (Mesh.Neighbour[f] >= 0) sum[Mesh.Neighbour[f]] += l;
-        }
+        // суммы (λc + 2λv)ℓ по граням накапливаются прямо в TimeStep (без временного массива на каждой итерации)
+        var sum = TimeStep;
         if (LowMachActive) LowMachTimeStepSums(sum);
+        else
+        {
+            Array.Clear(sum);
+            for (int f = 0; f < _nf; f++)
+            {
+                double l = FaceSpectralRadius[f] * 2 * Mesh.FaceLength[f];
+                sum[Mesh.Owner[f]] += l;
+                if (Mesh.Neighbour[f] >= 0) sum[Mesh.Neighbour[f]] += l;
+            }
+        }
         for (int c = 0; c < _nc; c++) TimeStep[c] = Cfl * Mesh.CellArea[c] / Math.Max(sum[c], 1e-300);
         if (_wn != null)
             for (int c = 0; c < _nc; c++) TimeStep[c] = 1 / (1 / TimeStep[c] + _c0 / _dtPhys);
@@ -299,6 +309,9 @@ public sealed partial class FvSolver
 
     /// <summary>Предобусловливание малых M и порядок по линиям включаются при числе Маха набегающего потока ниже этого значения.</summary>
     public const double LowMachLimit = 0.5;
+
+    /// <summary>Примитивная переменная <paramref name="k"/> набегающего потока.</summary>
+    public double FreestreamValue(int k) => _qFree[k];
 
     /// <summary>Число Маха набегающего потока (0 — несжимаемый решатель или нет набегающего потока).</summary>
     public double FreestreamMach => Flow.IsCompressible && _qFree[0] > 0 && _qFree[3] > 0
@@ -337,57 +350,15 @@ public sealed partial class FvSolver
         UpdateWallViscosity();
         ComputeResidual(second);
         Timing[3] += swr.Elapsed.TotalMilliseconds;
-        var scaled = ScaledResidual();
-        if (ShouldRejectLastStep(scaled, second))
-        {
-            // Отклонение шага (псевдовременная продолжаемость с защитой): невязка после шага выросла слишком сильно —
-            // возврат к состоянию до шага и повтор с меньшим CFL. Расходящееся решение не принимается.
-            Array.Copy(_wBackup!, W, W.Length);
-            for (int c = 0; c < _nc; c++) ConsToPrim(W.AsSpan(c * NVar, NVar), Q.AsSpan(c * NVar, NVar));
-            UpdateViscosity();
-            UpdateWallViscosity();
-            ComputeResidual(second);
-            scaled = ScaledResidual();
-            Cfl = Math.Max(Setup.Controls.Cfl * 0.1, Cfl * RejectCflFactor);
-            _cflCeiling = Cfl;
-            RejectedSteps++;
-        }
-        else if (ShouldRollBack(scaled, second))
-        {
-            // Откат к лучшему состоянию: невязка медленно (по шагам меньше чем в RejectGrowth раз), но далеко ушла
-            // вверх от наименьшей — расчёт расходится. Возврат к состоянию с наименьшей невязкой и CFL вчетверо меньше,
-            // чем тогда.
-            Array.Copy(_wBest!, W, W.Length);
-            for (int c = 0; c < _nc; c++) ConsToPrim(W.AsSpan(c * NVar, NVar), Q.AsSpan(c * NVar, NVar));
-            UpdateViscosity();
-            UpdateWallViscosity();
-            ComputeResidual(second);
-            scaled = ScaledResidual();
-            Cfl = Math.Max(Setup.Controls.Cfl * 0.1, _bestCfl * RejectCflFactor);
-            _bestCfl = Cfl;
-            // опорный уровень — фактическая невязка восстановленного состояния: повторный откат возможен,
-            // только если расчёт снова уйдёт от него вверх
-            _bestSum = FlowResidualSum(scaled);
-            _cflCeiling = Cfl;
-            RollBacks++;
-        }
-        RememberBest(scaled, second);
+        var scaled = PseudoTime.BeforeStep(ScaledResidual(), second);
         ComputeTimeSteps();
-        if (RejectionActive)
-        {
-            _wBackup ??= new double[W.Length];
-            Array.Copy(W, _wBackup, W.Length);
-            _backupSecond = second;
-            _backupDiscretization = _discretization;
-        }
 
         Integrator.Step(this, second);
         UpdateViscosity();
         Iteration++;
-        AdaptCfl(scaled);
         ResidualHistory.Add(scaled);
         ForceHistory.Add(Forces());
-        UpdateLimiterFreeze(scaled, second);
+        PseudoTime.AfterStep(scaled, second);
         return scaled;
     }
 
@@ -398,186 +369,44 @@ public sealed partial class FvSolver
         var rms = new double[nv];
         for (int c = 0; c < _nc; c++) for (int k = 0; k < nv; k++) rms[k] += Residual[c * nv + k] * Residual[c * nv + k];
         for (int k = 0; k < nv; k++) rms[k] = Math.Sqrt(rms[k] / _nc);
-        if (_normCount < 5) { for (int k = 0; k < nv; k++) _resNorm[k] = Math.Max(_resNorm[k], rms[k]); _normCount++; }
+        if (_normCount < 5) { for (int k = 0; k < nv; k++) _resNorm[k] = Math.Max(_resNorm[k], Math.Max(rms[k], _resFloor[k])); _normCount++; }
         var scaled = new double[nv];
         for (int k = 0; k < nv; k++) scaled[k] = _resNorm[k] > 0 ? rms[k] / _resNorm[k] : 0;
         return scaled;
     }
 
-    /// <summary>Во сколько раз может вырасти суммарная невязка за шаг, прежде чем шаг будет отклонён.</summary>
-    public const double RejectGrowth = 3;
-    /// <summary>Множитель CFL после отклонённого шага.</summary>
-    public const double RejectCflFactor = 0.25;
+    /// <summary>Управление псевдовременем: CFL, отклонение шага, откат, заморозка ограничителя.</summary>
+    public PseudoTimeController PseudoTime { get; }
+    public double Cfl => PseudoTime.Cfl;
     /// <summary>Число отклонённых шагов (защита псевдовременного метода).</summary>
-    public int RejectedSteps { get; private set; }
-    private double[]? _wBackup;
-    private bool _backupSecond;
-    private int _backupDiscretization;
-    /// <summary>Временный потолок CFL после отклонения шага: растёт на 2 % за итерацию до наибольшего.</summary>
-    private double _cflCeiling = double.PositiveInfinity;
+    public int RejectedSteps => PseudoTime.RejectedSteps;
+    /// <summary>Число откатов к лучшему состоянию.</summary>
+    public int RollBacks => PseudoTime.RollBacks;
+    /// <summary>Ограничитель заморожен (см. <see cref="PseudoTimeController"/>).</summary>
+    public bool LimiterFrozen => PseudoTime.LimiterFrozen;
+    /// <summary>Итерация, на которой ограничитель был заморожен последний раз (−1 — не замораживался).</summary>
+    public int LimiterFrozenAt => PseudoTime.LimiterFrozenAt;
+    public const double RejectGrowth = PseudoTimeController.RejectGrowth;
+    public const double RollBackGrowth = PseudoTimeController.RollBackGrowth;
 
-    /// <summary>Отклонение шагов — для стационарного неявного расчёта (Ньютон–Крылов) после первых итераций.</summary>
-    private bool RejectionActive => Integrator is NewtonKrylovIntegrator && _wn == null && _normCount >= 5;
+    /// <summary>Стационарный расчёт (нет производной по физическому времени).</summary>
+    internal bool IsSteady => _wn == null;
+    /// <summary>Нормы невязок уже определены (первые итерации пройдены).</summary>
+    internal bool NormsReady => _normCount >= 5;
+
+    /// <summary>Восстановить сохранённое поле, пересчитать вязкость и невязку; возвращает нормированные невязки.</summary>
+    internal double[] RestoreState(double[] w, bool second)
+    {
+        Array.Copy(w, W, W.Length);
+        for (int c = 0; c < _nc; c++) ConsToPrim(W.AsSpan(c * NVar, NVar), Q.AsSpan(c * NVar, NVar));
+        UpdateViscosity();
+        UpdateWallViscosity();
+        ComputeResidual(second);
+        return ScaledResidual();
+    }
 
     /// <summary>Поле задано извне — предыдущий шаг не с чем сравнивать.</summary>
-    private void ForgetLastStep() { _wBackup = null; _wBest = null; _cflCeiling = double.PositiveInfinity; UnfreezeLimiter(); }
-
-    // ---------- откат к лучшему состоянию ----------
-    /// <summary>Во сколько раз сумма невязок уравнений течения может превысить наименьшую, прежде чем расчёт откатится к лучшему состоянию.</summary>
-    public const double RollBackGrowth = 10;
-    /// <summary>
-    /// Откат — только если сумма невязок течения к тому же выше начального уровня (невязки нормированы на первые итерации):
-    /// физический переходный процесс (развитие турбулентности в пограничном слое, сход вихря) поднимает невязку
-    /// на порядки над минимумом, но не выше начальной; расходящийся расчёт уходит выше неё.
-    /// </summary>
-    public const double RollBackLevel = 1;
-    /// <summary>Число откатов к лучшему состоянию.</summary>
-    public int RollBacks { get; private set; }
-    private double[]? _wBest;
-    private double _bestSum, _bestCfl;
-    private bool _bestSecond;
-    /// <summary>Номер дискретизации: меняется при заморозке и размораживании ограничителя (невязки до и после несравнимы).</summary>
-    private int _discretization, _bestDiscretization;
-
-    private bool ShouldRollBack(double[] scaled, bool second)
-    {
-        if (!RejectionActive || _wBest == null || second != _bestSecond || _bestDiscretization != _discretization) return false;
-        double sum = FlowResidualSum(scaled);
-        return !double.IsFinite(sum) || (sum > RollBackGrowth * _bestSum && sum > RollBackLevel);
-    }
-
-    /// <summary>Запомнить состояние, если его невязка наименьшая с начала расчёта (или с перехода ко второму порядку).</summary>
-    private void RememberBest(double[] scaled, bool second)
-    {
-        if (!RejectionActive) return;
-        double sum = FlowResidualSum(scaled);
-        if (!double.IsFinite(sum)) return;
-        if (_wBest != null && second == _bestSecond && _bestDiscretization == _discretization && sum >= _bestSum) return;
-        _wBest ??= new double[W.Length];
-        Array.Copy(W, _wBest, W.Length);
-        _bestSum = sum; _bestCfl = Cfl; _bestSecond = second; _bestDiscretization = _discretization;
-    }
-
-    // ---------- заморозка ограничителя ----------
-    /// <summary>Окно (итераций), за которое проверяется застой невязки перед заморозкой ограничителя.</summary>
-    public const int FreezeWindow = 50;
-    /// <summary>Заморозка допускается, когда невязки уравнений течения ниже этого уровня.</summary>
-    public const double FreezeBelow = 1e-2;
-    /// <summary>Застой: наименьшая невязка второй половины окна не ниже этой доли наименьшей невязки первой половины.</summary>
-    public const double FreezeStallRatio = 0.5;
-    /// <summary>Застой: за окно невязка колеблется не больше чем в столько раз (плато, а не сильные колебания).</summary>
-    public const double FreezeSpread = 3;
-
-    private bool _limiterFrozen;
-    private double _freezeLevel, _freezeAllowedBelow = FreezeBelow;
-    private int _guardsAtFreeze;
-    private int _freezeCheckFrom;
-
-    /// <summary>Ограничитель заморожен: его значения в ячейках не пересчитываются (невязка дифференцируема, Ньютон сходится).</summary>
-    public bool LimiterFrozen => _limiterFrozen;
-    /// <summary>Итерация, на которой ограничитель был заморожен последний раз (−1 — не замораживался).</summary>
-    public int LimiterFrozenAt { get; private set; } = -1;
-
-    private void UnfreezeLimiter()
-    {
-        if (_limiterFrozen) _discretization++;
-        _limiterFrozen = false; _freezeCheckFrom = Iteration; _freezeAllowedBelow = FreezeBelow;
-    }
-
-    /// <summary>
-    /// Ограничитель (Венкатакришнан, Барт) — недифференцируемая функция решения: у скачков его значения «переключаются»
-    /// от итерации к итерации, и невязка застывает на уровне 1e-3…1e-2, хотя линейная система решается точно.
-    /// При застое в стационарном расчёте второго порядка значения ограничителя фиксируются: дискретизация становится
-    /// гладкой, и метод Ньютона сходится до машинной точности. Если невязка затем выросла в 100 раз (сменился режим
-    /// течения), ограничитель снова пересчитывается.
-    /// </summary>
-    private void UpdateLimiterFreeze(double[] scaled, bool second)
-    {
-        bool allowed = Setup.Methods.FreezeLimiter && second && _wn == null && Setup.Methods.Limiter != LimiterKind.None;
-        if (!allowed) { if (_limiterFrozen) UnfreezeLimiter(); return; }
-        double r = FlowResidualMax(scaled);
-        if (_limiterFrozen)
-        {
-            // замороженная дискретизация неустойчива (ограничитель зафиксирован далеко от решения): снова пересчитывать,
-            // следующая заморозка — только на порядок ниже
-            if (!double.IsFinite(r) || r > 10 * _freezeLevel || RejectedSteps + RollBacks > _guardsAtFreeze)
-            {
-                double level = _freezeLevel;
-                UnfreezeLimiter();
-                _freezeAllowedBelow = 0.1 * level;
-            }
-            return;
-        }
-        int n = ResidualHistory.Count;
-        if (!(r < _freezeAllowedBelow) || Iteration - Math.Max(_freezeCheckFrom, Setup.Controls.FirstOrderIterations) < FreezeWindow || n < FreezeWindow) return;
-        // застой — плато: за окно невязка колеблется не больше чем в FreezeSpread раз и вторая половина окна
-        // не ниже половины первой (медленная, но идущая сходимость или сильные колебания — не застой)
-        double lo = double.MaxValue, hi = 0, loFirst = double.MaxValue, loSecond = double.MaxValue;
-        for (int i = n - FreezeWindow; i < n; i++)
-        {
-            double x = FlowResidualMax(ResidualHistory[i]);
-            lo = Math.Min(lo, x); hi = Math.Max(hi, x);
-            if (i < n - FreezeWindow / 2) loFirst = Math.Min(loFirst, x); else loSecond = Math.Min(loSecond, x);
-        }
-        if (hi <= FreezeSpread * lo && loSecond >= FreezeStallRatio * loFirst)
-        {
-            _limiterFrozen = true; _discretization++; _freezeLevel = r; LimiterFrozenAt = Iteration; _guardsAtFreeze = RejectedSteps + RollBacks;
-        }
-    }
-
-    /// <summary>
-    /// Сумма невязок уравнений течения. Невязки уравнений турбулентности нормированы по однородному начальному полю
-    /// и при развитии турбулентности законно растут на порядки — для обнаружения расхождения они не годятся.
-    /// </summary>
-    private double FlowResidualSum(double[] scaled)
-    {
-        double r = 0;
-        for (int k = 0; k < Math.Min(_nFlow, scaled.Length); k++) r += scaled[k];
-        return r;
-    }
-
-    private double FlowResidualMax(double[] scaled)
-    {
-        double r = 0;
-        for (int k = 0; k < Math.Min(_nFlow, scaled.Length); k++) r = Math.Max(r, scaled[k]);
-        return r;
-    }
-
-    private bool ShouldRejectLastStep(double[] scaled, bool second)
-    {
-        if (!RejectionActive || _wBackup == null || second != _backupSecond || _backupDiscretization != _discretization
-            || double.IsNaN(_prevResSum)) return false;
-        double sum = 0;
-        foreach (var x in scaled) sum += x;
-        return !double.IsFinite(sum) || sum > RejectGrowth * _prevResSum;
-    }
-
-    private double _prevResSum = double.NaN;
-
-    /// <summary>
-    /// Адаптивный CFL: рост с множителем CflRamp, пока невязка не растёт; при росте суммарной невязки
-    /// более чем в 1.5 раза за итерацию CFL уменьшается вдвое (не ниже начального/10).
-    /// Для метода Ньютона–Крылова CFL ограничивается и сходимостью линейного решателя: если GMRES почти не снизил
-    /// невязку системы (меньше чем на 10 %), шаг слишком велик для предобуславливателя (поправка получается почти
-    /// нулевой и расчёт «замерзает») — CFL уменьшается.
-    /// </summary>
-    private void AdaptCfl(double[] scaled)
-    {
-        double sum = 0;
-        foreach (var x in scaled) sum += x;
-        var ctl = Setup.Controls;
-        double lin = LastLinearResidual;
-        if (!double.IsNaN(_prevResSum) && sum > 1.5 * _prevResSum)
-            Cfl = Math.Max(ctl.Cfl * 0.1, Cfl * 0.5);
-        else if (lin > 0.9)
-            Cfl = Math.Max(ctl.Cfl * 0.1, Cfl * 0.7);
-        else
-        {
-            if (!double.IsPositiveInfinity(_cflCeiling)) _cflCeiling = _cflCeiling >= ctl.CflMax ? double.PositiveInfinity : _cflCeiling * 1.02;
-            Cfl = Math.Min(Math.Min(ctl.CflMax, _cflCeiling), Cfl * ctl.CflRamp);
-        }
-        _prevResSum = sum;
-    }
+    private void ForgetLastStep() => PseudoTime.Forget();
 
     /// <summary>W += a·ΔW с защитой допустимости состояния и ограничением приращений турбулентности.</summary>
     public void ApplyUpdate(double[] dW, double relax)
