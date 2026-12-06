@@ -129,6 +129,11 @@ public sealed class SolutionMethods
     public SpatialOrder Order { get; set; } = SpatialOrder.Second;
     public LimiterKind Limiter { get; set; } = LimiterKind.Venkatakrishnan;
     public double VenkatK { get; set; } = 5;
+    /// <summary>
+    /// Замораживать ограничитель при застое невязки (стационарный расчёт второго порядка): значения ограничителя
+    /// в ячейках перестают пересчитываться, и невязка сходится дальше уровня, на котором её держит «дрожание» ограничителя у скачков.
+    /// </summary>
+    public bool FreezeLimiter { get; set; } = true;
     /// <summary>Поправка схемы Роу для малых чисел Маха (Рипер): без неё при M &lt; 0.3 завышается сопротивление давления.</summary>
     public bool LowMachCorrection { get; set; } = true;
     /// <summary>Порядок для уравнения турбулентности.</summary>

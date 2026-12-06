@@ -341,6 +341,7 @@ public sealed partial class FvSolver
         AdaptCfl(scaled);
         ResidualHistory.Add(scaled);
         ForceHistory.Add(Forces());
+        UpdateLimiterFreeze(scaled, second);
         return scaled;
     }
 
@@ -372,7 +373,59 @@ public sealed partial class FvSolver
     private bool RejectionActive => Integrator is NewtonKrylovIntegrator && _wn == null && _normCount >= 5;
 
     /// <summary>Поле задано извне — предыдущий шаг не с чем сравнивать.</summary>
-    private void ForgetLastStep() { _wBackup = null; _cflCeiling = double.PositiveInfinity; }
+    private void ForgetLastStep() { _wBackup = null; _cflCeiling = double.PositiveInfinity; UnfreezeLimiter(); }
+
+    // ---------- заморозка ограничителя ----------
+    /// <summary>Окно (итераций), за которое проверяется застой невязки перед заморозкой ограничителя.</summary>
+    public const int FreezeWindow = 30;
+    /// <summary>Заморозка допускается, когда невязки уравнений течения ниже этого уровня.</summary>
+    public const double FreezeBelow = 1e-2;
+    /// <summary>Застой: за окно невязка снизилась меньше чем в столько раз.</summary>
+    public const double FreezeStallRatio = 0.3;
+
+    private bool _limiterFrozen;
+    private double _freezeLevel;
+    private int _freezeCheckFrom;
+
+    /// <summary>Ограничитель заморожен: его значения в ячейках не пересчитываются (невязка дифференцируема, Ньютон сходится).</summary>
+    public bool LimiterFrozen => _limiterFrozen;
+    /// <summary>Итерация, на которой ограничитель был заморожен последний раз (−1 — не замораживался).</summary>
+    public int LimiterFrozenAt { get; private set; } = -1;
+
+    private void UnfreezeLimiter() { _limiterFrozen = false; _freezeCheckFrom = Iteration; }
+
+    /// <summary>
+    /// Ограничитель (Венкатакришнан, Барт) — недифференцируемая функция решения: у скачков его значения «переключаются»
+    /// от итерации к итерации, и невязка застывает на уровне 1e-3…1e-2, хотя линейная система решается точно.
+    /// При застое в стационарном расчёте второго порядка значения ограничителя фиксируются: дискретизация становится
+    /// гладкой, и метод Ньютона сходится до машинной точности. Если невязка затем выросла в 100 раз (сменился режим
+    /// течения), ограничитель снова пересчитывается.
+    /// </summary>
+    private void UpdateLimiterFreeze(double[] scaled, bool second)
+    {
+        bool allowed = Setup.Methods.FreezeLimiter && second && _wn == null && Setup.Methods.Limiter != LimiterKind.None;
+        if (!allowed) { if (_limiterFrozen) UnfreezeLimiter(); return; }
+        double r = FlowResidualMax(scaled);
+        if (_limiterFrozen)
+        {
+            if (!double.IsFinite(r) || r > 100 * _freezeLevel) UnfreezeLimiter();
+            return;
+        }
+        int n = ResidualHistory.Count;
+        if (!(r < FreezeBelow) || Iteration - Math.Max(_freezeCheckFrom, Setup.Controls.FirstOrderIterations) < FreezeWindow || n <= FreezeWindow) return;
+        double rOld = FlowResidualMax(ResidualHistory[n - 1 - FreezeWindow]);
+        if (r > FreezeStallRatio * rOld)
+        {
+            _limiterFrozen = true; _freezeLevel = r; LimiterFrozenAt = Iteration;
+        }
+    }
+
+    private double FlowResidualMax(double[] scaled)
+    {
+        double r = 0;
+        for (int k = 0; k < Math.Min(_nFlow, scaled.Length); k++) r = Math.Max(r, scaled[k]);
+        return r;
+    }
 
     private bool ShouldRejectLastStep(double[] scaled, bool second)
     {
