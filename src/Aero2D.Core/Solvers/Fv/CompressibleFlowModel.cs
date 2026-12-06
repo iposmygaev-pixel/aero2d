@@ -33,6 +33,35 @@ public sealed class CompressibleFlowModel : IFlowModel
         w[0] = r; w[1] = r * u; w[2] = r * v; w[3] = p / (_g - 1) + 0.5 * r * (u * u + v * v);
     }
 
+    /// <summary>
+    /// Предобусловливание Вайсса–Смита: Γ отличается от ∂W/∂Q только столбцом производных по давлению, где ∂ρ/∂p = 1/(RT)
+    /// заменено на θ = 1/U_r² + 1/(c_p T). Отсюда Γ·(∂W/∂Q)⁻¹ = I + (1/U_r² − 1/c²)·e·(∂p/∂W)ᵀ, e = (1, u, v, H).
+    /// При U_r = c (большие числа Маха) матрица единичная.
+    /// </summary>
+    public bool PseudoTimeMatrix(ReadOnlySpan<double> q, double uRef, Span<double> m)
+    {
+        double r = q[0], u = q[1], v = q[2], p = q[3];
+        double c2 = _g * p / r, ur2 = Math.Min(uRef * uRef, c2);
+        double k = 1 / ur2 - 1 / c2;
+        double q2 = u * u + v * v, H = c2 / (_g - 1) + 0.5 * q2;
+        Span<double> e = stackalloc double[] { 1, u, v, H };
+        Span<double> pw = stackalloc double[] { (_g - 1) * 0.5 * q2, -(_g - 1) * u, -(_g - 1) * v, _g - 1 };
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 4; j++)
+                m[i * 4 + j] = (i == j ? 1 : 0) + k * e[i] * pw[j];
+        return true;
+    }
+
+    /// <summary>Собственные числа Вайсса–Смита: u′ ± c′, u′ = vₙ(1 − α), c′ = √(α²vₙ² + U_r²), α = (1 − U_r²/c²)/2.</summary>
+    public double PreconditionedSpectralRadius(ReadOnlySpan<double> q, double nx, double ny, double uRef)
+    {
+        double vn = q[1] * nx + q[2] * ny;
+        double c2 = _g * Math.Max(q[3], 1e-30) / Math.Max(q[0], 1e-30);
+        double ur2 = Math.Min(uRef * uRef, c2);
+        double a = 0.5 * (1 - ur2 / c2);
+        return Math.Abs(vn) * (1 - a) + Math.Sqrt(a * a * vn * vn + ur2);
+    }
+
     public void ConsToPrim(ReadOnlySpan<double> w, Span<double> q)
     {
         double r = w[0], u = w[1] / r, v = w[2] / r;

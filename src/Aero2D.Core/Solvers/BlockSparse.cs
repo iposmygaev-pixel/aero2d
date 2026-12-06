@@ -2,9 +2,9 @@ namespace Aero2D.Core.Solvers;
 
 /// <summary>
 /// Блочная разреженная матрица (CSR с блоками b×b) с ILU(0)-разложением и GMRES.
-/// Порядок исключения в ILU(0) задаётся рангами строк: без разбиения — естественный порядок, с разбиением
-/// на подобласти — сначала внутренние строки каждой подобласти, затем интерфейсные (граничащие с другими
-/// подобластями). Внутренние строки разных подобластей независимы и обрабатываются параллельно, интерфейсные —
+/// Порядок исключения в ILU(0) задаётся рангами строк: без разбиения — заданная последовательность строк
+/// (по умолчанию естественный порядок), с разбиением на подобласти — сначала внутренние строки каждой подобласти,
+/// затем интерфейсные (граничащие с другими подобластями), внутри групп — в заданной последовательности. Внутренние строки разных подобластей независимы и обрабатываются параллельно, интерфейсные —
 /// по связным компонентам. Разбиение задаёт вызывающий (по сетке), поэтому результат не зависит от числа потоков.
 /// </summary>
 public sealed class BlockSparse
@@ -17,6 +17,10 @@ public sealed class BlockSparse
     public double[] Val { get; }
     private readonly int[] _diag;
     private readonly int[] _rank;
+    /// <summary>Строки в порядке исключения без учёта разбиения.</summary>
+    private readonly int[] _seq;
+    /// <summary>Заданная последовательность строк (порядок исключения без учёта разбиения).</summary>
+    public IReadOnlyList<int> Sequence => _seq;
     private double[]? _lu;
     private readonly Schedule? _partLower, _partUpper;
 
@@ -26,15 +30,23 @@ public sealed class BlockSparse
     public double InterfaceFraction { get; }
 
     /// <param name="neighbours">Списки соседей для каждой строки (без диагонали).</param>
-    /// <param name="partition">Номер подобласти каждой строки (null — без разбиения, естественный порядок).</param>
-    public BlockSparse(int n, int b, IReadOnlyList<int[]> neighbours, int[]? partition = null)
+    /// <param name="partition">Номер подобласти каждой строки (null — без разбиения).</param>
+    /// <param name="order">Последовательность строк для исключения (перестановка 0..n−1; null — естественный порядок).</param>
+    public BlockSparse(int n, int b, IReadOnlyList<int[]> neighbours, int[]? partition = null, int[]? order = null)
     {
         N = n; B = b;
         _rank = new int[n];
+        if (order != null)
+        {
+            if (order.Length != n) throw new ArgumentException("Порядок исключения должен содержать все строки");
+            var seen = new bool[n];
+            foreach (int i in order) { if (seen[i]) throw new ArgumentException("Порядок исключения: повтор строки"); seen[i] = true; }
+        }
+        _seq = order ?? Enumerable.Range(0, n).ToArray();
         int nParts = partition == null || n == 0 ? 1 : partition.Max() + 1;
         Parts = nParts;
-        if (nParts <= 1) for (int i = 0; i < n; i++) _rank[i] = i;
-        else (_partLower, _partUpper, InterfaceFraction) = BuildPartitionOrder(neighbours, partition!, nParts, _rank);
+        if (nParts <= 1) for (int k = 0; k < n; k++) _rank[_seq[k]] = k;
+        else (_partLower, _partUpper, InterfaceFraction) = BuildPartitionOrder(neighbours, partition!, nParts, _seq, _rank);
         RowPtr = new int[n + 1];
         for (int i = 0; i < n; i++) RowPtr[i + 1] = RowPtr[i] + neighbours[i].Length + 1;
         Col = new int[RowPtr[n]];
@@ -57,19 +69,21 @@ public sealed class BlockSparse
     /// Ранги строк при разбиении и расписания прямого/обратного хода: этап 1 — внутренние строки подобластей
     /// (по группе на подобласть), этап 2 — связные компоненты интерфейсных строк.
     /// </summary>
-    private static (Schedule, Schedule, double) BuildPartitionOrder(IReadOnlyList<int[]> nb, int[] part, int nParts, int[] rank)
+    private static (Schedule, Schedule, double) BuildPartitionOrder(IReadOnlyList<int[]> nb, int[] part, int nParts, int[] seq, int[] rank)
     {
         int n = part.Length;
+        var seqPos = new int[n];
+        for (int k = 0; k < n; k++) seqPos[seq[k]] = k;
         var iface = new bool[n];
         for (int i = 0; i < n; i++) foreach (int j in nb[i]) if (part[j] != part[i]) { iface[i] = true; break; }
         var groups1 = new List<int>[nParts];
         for (int p = 0; p < nParts; p++) groups1[p] = new List<int>();
-        for (int i = 0; i < n; i++) if (!iface[i]) groups1[part[i]].Add(i);
-        // компоненты интерфейса (обход в ширину по интерфейсным соседям), строки компоненты — по возрастанию
+        foreach (int i in seq) if (!iface[i]) groups1[part[i]].Add(i);
+        // компоненты интерфейса (обход в ширину по интерфейсным соседям), строки компоненты — в заданном порядке
         var comp = new int[n]; Array.Fill(comp, -1);
         var groups2 = new List<List<int>>();
         var queue = new Queue<int>();
-        for (int i = 0; i < n; i++)
+        foreach (int i in seq)
         {
             if (!iface[i] || comp[i] >= 0) continue;
             var g = new List<int>(); comp[i] = groups2.Count; queue.Enqueue(i);
@@ -78,7 +92,7 @@ public sealed class BlockSparse
                 int r = queue.Dequeue(); g.Add(r);
                 foreach (int j in nb[r]) if (iface[j] && comp[j] < 0) { comp[j] = groups2.Count; queue.Enqueue(j); }
             }
-            g.Sort(); groups2.Add(g);
+            g.Sort((a, b) => seqPos[a].CompareTo(seqPos[b])); groups2.Add(g);
         }
         int pos = 0;
         foreach (var g in groups1) foreach (int i in g) rank[i] = pos++;
@@ -185,16 +199,16 @@ public sealed class BlockSparse
         var level = new int[N];
         int maxLevel = 0;
         if (lower)
-            for (int i = 0; i < N; i++)
+            foreach (int i in _seq)
             {
                 int l = 0;
                 for (int p = RowPtr[i]; p < _diag[i]; p++) l = Math.Max(l, level[Col[p]] + 1);
                 level[i] = l; maxLevel = Math.Max(maxLevel, l);
             }
         else
-            for (int i = N - 1; i >= 0; i--)
+            for (int k = N - 1; k >= 0; k--)
             {
-                int l = 0;
+                int i = _seq[k], l = 0;
                 for (int p = _diag[i] + 1; p < RowPtr[i + 1]; p++) l = Math.Max(l, level[Col[p]] + 1);
                 level[i] = l; maxLevel = Math.Max(maxLevel, l);
             }
@@ -203,8 +217,8 @@ public sealed class BlockSparse
         for (int l = 0; l <= maxLevel; l++) count[l + 1] += count[l];
         var rows = new int[N];
         var pos = (int[])count.Clone();
-        if (lower) for (int i = 0; i < N; i++) rows[pos[level[i]]++] = i;
-        else for (int i = N - 1; i >= 0; i--) rows[pos[level[i]]++] = i;
+        if (lower) foreach (int i in _seq) rows[pos[level[i]]++] = i;
+        else for (int k = N - 1; k >= 0; k--) rows[pos[level[_seq[k]]]++] = _seq[k];
         var stages = new List<Stage>();
         int runStart = -1;
         for (int l = 0; l <= maxLevel; l++)
@@ -281,6 +295,20 @@ public sealed class BlockSparse
         var r = rhs.ToArray(); var xa = new double[x.Length];
         SolveIlu(r, xa);
         xa.CopyTo(x);
+    }
+
+    /// <summary>x = (LU)⁻¹·rhs по текущему разложению ILU(0).</summary>
+    public void ApplyIlu(double[] rhs, double[] x) => SolveIlu(rhs, x);
+
+    /// <summary>
+    /// Предобуславливатель GMRES (z = M⁻¹·v). null — ILU(0) этой матрицы; иначе, например, многосеточный цикл,
+    /// использующий ILU(0) как сглаживатель.
+    /// </summary>
+    public Action<double[], double[]>? Preconditioner { get; set; }
+
+    private void Precondition(double[] v, double[] z)
+    {
+        if (Preconditioner != null) Preconditioner(v, z); else SolveIlu(v, z);
     }
 
     private void SolveIlu(double[] rhs, double[] x)
@@ -363,7 +391,6 @@ public sealed class BlockSparse
         inv.CopyTo(a);
     }
 
-    /// <summary>GMRES(m) с правым ILU(0)-предобуславливанием. Возвращает число итераций.</summary>
     /// <summary>Достигнутое относительное снижение невязки в последнем вызове GMRES (‖b − Ax‖/‖b‖).</summary>
     public double LastRelativeResidual { get; private set; } = double.NaN;
 
@@ -399,11 +426,11 @@ public sealed class BlockSparse
             Action<double[], double[]> sPrec = (v, z) =>
             {
                 Par.For(n, th, (s, e) => { for (int i = s; i < e; i++) tmp[i] = v[i] / d[i % bs]; }, 8192);
-                SolveIlu(tmp, z);
+                Precondition(tmp, z);
             };
             return GmresCore(srhs, x, restart, maxIter, relTol, sApply, sPrec);
         }
-        return GmresCore(rhs, x, restart, maxIter, relTol, apply, SolveIlu);
+        return GmresCore(rhs, x, restart, maxIter, relTol, apply, Precondition);
     }
 
     private int GmresCore(double[] rhs, double[] x, int restart, int maxIter, double relTol, Action<double[], double[]> apply, Action<double[], double[]> precond)

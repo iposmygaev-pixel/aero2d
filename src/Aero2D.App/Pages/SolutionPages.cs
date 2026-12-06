@@ -52,7 +52,7 @@ public partial class MainWindow
         TaskTitle.Text = "Управление решением";
         var g = NewGrid();
         g.AddObject(s.Controls, "TimeScheme", "Cfl", "CflMax", "CflRamp", "FirstOrderIterations");
-        if (s.Controls.TimeScheme == TimeScheme.ImplicitGmres) g.AddObject(s.Controls, "MatrixFree", "GmresRestart", "GmresMaxIterations", "GmresTolerance");
+        if (s.Controls.TimeScheme == TimeScheme.ImplicitGmres) g.AddObject(s.Controls, "MatrixFree", "GmresRestart", "GmresMaxIterations", "GmresTolerance", "LineOrdering", "LowMachPreconditioning", "Multigrid");
         if (s.Controls.TimeScheme == TimeScheme.ImplicitLuSgs) g.AddObject(s.Controls, "ImplicitSweeps");
         if (s.Solver == SolverKind.PressureBasedIncompressible) g.AddObject(s.Controls, "ArtificialCompressibility");
         g.AddObject(s.Controls, "UnderRelaxation");
@@ -61,7 +61,8 @@ public partial class MainWindow
         g.Changed += n => { SetupChanged(); if (n == "TimeScheme") ShowPage(tag); };
         Note(s.Controls.TimeScheme switch
         {
-            TimeScheme.ImplicitGmres => "Ньютон–Крылов: GMRES с ILU(0) якобиана первого порядка; в безматричном режиме GMRES работает с точным якобианом второго порядка (устойчивее, особенно на треугольных сетках, но итерация дороже). CFL растёт до максимального — сходимость за десятки–сотни итераций.",
+            TimeScheme.ImplicitGmres => "Ньютон–Крылов: GMRES с ILU(0) якобиана первого порядка; в безматричном режиме GMRES работает с точным якобианом второго порядка (устойчивее, особенно на треугольных сетках, но итерация дороже). CFL растёт до максимального — сходимость за десятки–сотни итераций. " +
+                "Ускорение: ILU(0) исключает ячейки по линиям пограничного слоя и по направлению потока; предобусловливание малых M (Вайсс–Смит, только в псевдовремени, решение не меняется) допускает CFL до ~1000 при M < 0.3. Многосеточный предобуславливатель — экспериментальный.",
             TimeScheme.ImplicitLuSgs => "LU-SGS: дешёвая неявная схема, CFL до ~10–50.",
             _ => "Явная схема Рунге–Кутты: CFL ≤ 2, медленная сходимость; для проверки и отладки.",
         });

@@ -127,6 +127,9 @@ public sealed class LuSgsIntegrator : ITimeIntegrator
 public sealed class NewtonKrylovIntegrator : ITimeIntegrator
 {
     private BlockSparse? _jac;
+    /// <summary>Матрица последнего шага (якобиан первого порядка с псевдовременным членом), для диагностики.</summary>
+    public BlockSparse? Jacobian => _jac;
+    private AggregationMultigrid? _mg;
     private double[]? _dF;
     private readonly System.Diagnostics.Stopwatch _sw = new();
     /// <summary>Число граней в пачке параллельного дифференцирования потоков.</summary>
@@ -141,15 +144,33 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
             var nbrs = new int[nc][];
             for (int c = 0; c < nc; c++)
                 nbrs[c] = mesh.CellFaces[c].Select(f => mesh.Owner[f] == c ? mesh.Neighbour[f] : mesh.Owner[f]).Where(x => x >= 0).Distinct().ToArray();
-            _jac = new BlockSparse(nc, nv, nbrs, Aero2D.Core.Mesh.Partition.ForPreconditioner(mesh));
+            _jac = new BlockSparse(nc, nv, nbrs, Aero2D.Core.Mesh.Partition.ForPreconditioner(mesh),
+                s.LineOrderingActive ? Aero2D.Core.Mesh.CellOrdering.ForPreconditioner(mesh, s.FreestreamDirection) : null);
+            _mg = null;
         }
         var J = _jac;
         J.Threads = s.Threads;
         var W = s.W; var wScale = s.ConservativeScales; var srcJac = s.SourceJacobian;
         _sw.Restart();
         J.Clear();
+        _pt = PseudoTimeBlocks(s);
         for (int c = 0; c < nc; c++) for (int k = 0; k < nv; k++)
-            J.AddDiagScalar(c, k, mesh.CellArea[c] / s.TimeStep[c] + (k >= nfl ? srcJac[c * nt + (k - nfl)] * mesh.CellArea[c] : 0));
+        {
+            double d = (k >= nfl ? srcJac[c * nt + (k - nfl)] * mesh.CellArea[c] : 0);
+            if (_pt == null || k >= nfl) d += mesh.CellArea[c] / s.TimeStep[c];
+            J.AddDiagScalar(c, k, d);
+        }
+        if (_pt != null)
+        {
+            // псевдовременной член с предобусловливанием: блок течения (A/Δτ)·Γ·M⁻¹
+            var blk = new double[nn]; int fb = nfl * nfl;
+            for (int c = 0; c < nc; c++)
+            {
+                Array.Clear(blk);
+                for (int i = 0; i < nfl; i++) for (int j = 0; j < nfl; j++) blk[i * nv + j] = _pt[c * fb + i * nfl + j];
+                J.Add(c, c, blk, 1);
+            }
+        }
         if (s.FrameActive && s.Frame.OmegaZ != 0)
         {
             // источник подвижной системы −Ω×ρu: ∂R₁/∂W₂ = −AΩ, ∂R₂/∂W₁ = AΩ
@@ -208,7 +229,13 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
             }
         }
         s.Timing[0] += _sw.Elapsed.TotalMilliseconds; _sw.Restart();
-        J.FactorIlu0();
+        if (s.Setup.Controls.Multigrid)
+        {
+            _mg ??= new AggregationMultigrid(mesh, J);
+            _mg.Update();
+            J.Preconditioner = _mg.Apply;
+        }
+        else { J.FactorIlu0(); J.Preconditioner = null; }
         s.Timing[1] += _sw.Elapsed.TotalMilliseconds; _sw.Restart();
         var res = s.Residual;
         var rhs = new double[nc * nv];
@@ -221,11 +248,47 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
         else
             s.LastLinearIterations = J.Gmres(rhs, dW, ctl.GmresRestart, ctl.GmresMaxIterations, ctl.GmresTolerance);
         s.LastLinearResidual = J.LastRelativeResidual;
+        // разрушение предобуславливателя (неустойчивые множители ILU) даёт нечисловую поправку: шаг пропускается,
+        // невязка системы считается несниженной — CFL уменьшится
+        if (!double.IsFinite(s.LastLinearResidual) || dW.Any(x => !double.IsFinite(x)))
+        {
+            Array.Clear(dW);
+            s.LastLinearResidual = 1;
+        }
         s.Timing[2] += _sw.Elapsed.TotalMilliseconds; _sw.Restart();
         s.ApplyUpdate(dW, ctl.UnderRelaxation);
     }
 
     private double[]? _rp;
+    /// <summary>Блоки псевдовременного члена (A/Δτ)·Γ·M⁻¹ по ячейкам (NFlow×NFlow) или null — без предобусловливания.</summary>
+    private double[]? _pt;
+
+    /// <summary>
+    /// Предобусловливание по малым числам Маха (только стационарный расчёт сжимаемого течения): опорная скорость
+    /// U_r = min(c, max(|V|, V∞)). Установившееся решение не меняется — меняется путь к нему по псевдовремени:
+    /// акустические и конвективные волны распространяются с близкими скоростями, и система для GMRES лучше обусловлена.
+    /// </summary>
+    private double[]? PseudoTimeBlocks(FvSolver s)
+    {
+        if (!s.LowMachActive) return null;
+        var mesh = s.Mesh;
+        int nv = s.NVar, nc = mesh.CellCount, nfl = s.Flow.NFlow, fb = nfl * nfl;
+        var pt = _pt != null && _pt.Length == nc * fb ? _pt : new double[nc * fb];
+        bool any = false;
+        Par.For(nc, s.Threads, (c0, c1) =>
+        {
+            Span<double> m = stackalloc double[fb];
+            for (int c = c0; c < c1; c++)
+            {
+                var q = s.Q.AsSpan(c * nv, nv);
+                double d = mesh.CellArea[c] / s.TimeStep[c];
+                if (!s.Flow.PseudoTimeMatrix(q, s.LowMachReferenceSpeed(c), m)) { m.Clear(); for (int i = 0; i < nfl; i++) m[i * nfl + i] = 1; }
+                else any = true;
+                for (int i = 0; i < fb; i++) pt[c * fb + i] = d * m[i];
+            }
+        }, 1024);
+        return any ? pt : null;
+    }
 
     /// <summary>y = (A/Δt)·v + [R(W + εv) − R(W)]/ε — умножение на якобиан полной (второго порядка) невязки.</summary>
     private void MatrixFreeProduct(FvSolver s, double[] v, double[] y)
@@ -249,7 +312,7 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
         _rp ??= new double[nc * nv];
         if (_rp.Length != nc * nv) _rp = new double[nc * nv];
         s.PerturbedResidual(v, eps, true, _rp);
-        var r0 = s.Residual; var rp = _rp;
+        var r0 = s.Residual; var rp = _rp; var pt = _pt; int nfl = s.Flow.NFlow;
         Par.For(nc, s.Threads, (c0, c1) =>
         {
             for (int c = c0; c < c1; c++)
@@ -260,6 +323,13 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
                     int i = c * nv + k;
                     y[i] = d * v[i] + (rp[i] - r0[i]) / eps;
                 }
+                if (pt != null)
+                    for (int k = 0; k < nfl; k++)
+                    {
+                        double a = -d * v[c * nv + k];
+                        for (int j = 0; j < nfl; j++) a += pt[c * nfl * nfl + k * nfl + j] * v[c * nv + j];
+                        y[c * nv + k] += a;
+                    }
             }
         }, 2048);
     }

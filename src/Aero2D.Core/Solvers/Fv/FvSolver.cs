@@ -61,6 +61,10 @@ public sealed partial class FvSolver
     private readonly IBoundaryHandler[] _zone;
     private readonly BoundaryContext _bctx;
     private readonly double[] _qFree;
+    /// <summary>Скорость набегающего потока (опорная для предобусловливания по малым числам Маха).</summary>
+    public double FreestreamSpeed { get; }
+    /// <summary>Направление набегающего потока (null — нет набегающего потока).</summary>
+    public Vec2? FreestreamDirection { get; }
     private readonly double[] _qScale;
 
     public int Iteration { get; private set; }
@@ -134,6 +138,8 @@ public sealed partial class FvSolver
         _qScale = new double[NVar];
         ConservativeScales = new double[NVar];
         Flow.Scales(_qFree, _qScale, ConservativeScales);
+        FreestreamSpeed = Math.Sqrt(_qFree[1] * _qFree[1] + _qFree[2] * _qFree[2]);
+        FreestreamDirection = FreestreamSpeed > 0 ? new Vec2(_qFree[1], _qFree[2]) / FreestreamSpeed : null;
         if (movingWallRef) { _qFree[1] = 0; _qFree[2] = 0; }
         if (Turbulence != null)
         {
@@ -245,9 +251,55 @@ public sealed partial class FvSolver
             sum[Mesh.Owner[f]] += l;
             if (Mesh.Neighbour[f] >= 0) sum[Mesh.Neighbour[f]] += l;
         }
+        if (LowMachActive) LowMachTimeStepSums(sum);
         for (int c = 0; c < _nc; c++) TimeStep[c] = Cfl * Mesh.CellArea[c] / Math.Max(sum[c], 1e-300);
         if (_wn != null)
             for (int c = 0; c < _nc; c++) TimeStep[c] = 1 / (1 / TimeStep[c] + _c0 / _dtPhys);
+    }
+
+    /// <summary>
+    /// Предобусловливание по малым числам Маха действует: неявная схема Ньютона–Крылова, стационарный расчёт
+    /// сжимаемого течения с набегающим потоком.
+    /// </summary>
+    public bool LowMachActive => Setup.Controls.LowMachPreconditioning && Integrator is NewtonKrylovIntegrator
+        && _wn == null && Flow.IsCompressible && FreestreamSpeed > 0 && FreestreamMach < LowMachLimit;
+
+    /// <summary>
+    /// Порядок ILU(0) по линиям и потоку — только при M∞ &lt; <see cref="LowMachLimit"/> (несжимаемый решатель — всегда):
+    /// на трансзвуке со скачками путь сходимости с ним оказывался хуже, чем с порядком по подобластям.
+    /// </summary>
+    public bool LineOrderingActive => Setup.Controls.LineOrdering && FreestreamMach < LowMachLimit;
+
+    /// <summary>Предобусловливание малых M и порядок по линиям включаются при числе Маха набегающего потока ниже этого значения.</summary>
+    public const double LowMachLimit = 0.5;
+
+    /// <summary>Число Маха набегающего потока (0 — несжимаемый решатель или нет набегающего потока).</summary>
+    public double FreestreamMach => Flow.IsCompressible && _qFree[0] > 0 && _qFree[3] > 0
+        ? FreestreamSpeed / Math.Sqrt(Setup.Material.Gamma * _qFree[3] / _qFree[0]) : 0;
+
+    /// <summary>Опорная скорость предобусловливания в ячейке: max(|V|, V∞) (не больше скорости звука — в модели).</summary>
+    public double LowMachReferenceSpeed(int c)
+    {
+        double u = Q[c * NVar + 1], v = Q[c * NVar + 2];
+        return Math.Max(Math.Sqrt(u * u + v * v), FreestreamSpeed);
+    }
+
+    /// <summary>Суммы (λ′c + 2λv)ℓ по граням ячеек с предобусловленным конвективным радиусом.</summary>
+    private void LowMachTimeStepSums(double[] sum)
+    {
+        Array.Clear(sum);
+        int nv = NVar;
+        for (int f = 0; f < _nf; f++)
+        {
+            int cL = Mesh.Owner[f], cR = Mesh.Neighbour[f];
+            var n = Mesh.FaceNormal[f]; double len = Mesh.FaceLength[f];
+            double nx = n.X / len, ny = n.Y / len;
+            double lam = Flow.PreconditionedSpectralRadius(Q.AsSpan(cL * nv, nv), nx, ny, LowMachReferenceSpeed(cL));
+            if (cR >= 0) lam = Math.Max(lam, Flow.PreconditionedSpectralRadius(Q.AsSpan(cR * nv, nv), nx, ny, LowMachReferenceSpeed(cR)));
+            double l = (lam + (_viscous ? 2 * ViscousLambda(f, cL, cR) : 0)) * len;
+            sum[cL] += l;
+            if (cR >= 0) sum[cR] += l;
+        }
     }
 
     /// <summary>Одна итерация. Возвращает нормированные невязки.</summary>

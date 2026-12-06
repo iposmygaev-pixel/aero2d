@@ -51,6 +51,14 @@ public interface IFlowModel
     double FreestreamKinematicViscosity(BoundaryCondition bc);
     /// <summary>Масштабы примитивных и консервативных переменных (ограничитель, шаг конечных разностей).</summary>
     void Scales(ReadOnlySpan<double> qFree, Span<double> qScale, Span<double> wScale);
+    /// <summary>
+    /// Матрица псевдовременного члена в консервативных переменных (размер NFlow×NFlow, по строкам) с предобусловливанием
+    /// для малых чисел Маха: Γ·(∂W/∂Q)⁻¹, где Γ — матрица Вайсса–Смита с опорной скоростью <paramref name="uRef"/>.
+    /// false — предобусловливание не требуется (единичная матрица).
+    /// </summary>
+    bool PseudoTimeMatrix(ReadOnlySpan<double> q, double uRef, Span<double> m) => false;
+    /// <summary>Спектральный радиус предобусловленной системы (для шага по псевдовремени); без предобусловливания — обычный.</summary>
+    double PreconditionedSpectralRadius(ReadOnlySpan<double> q, double nx, double ny, double uRef) => SpectralRadius(q, nx, ny);
     /// <summary>Ограничение шага обновления (доля 0..1) из соображений устойчивости.</summary>
     double UpdateRelaxation(ReadOnlySpan<double> w, ReadOnlySpan<double> dw, double relax);
 

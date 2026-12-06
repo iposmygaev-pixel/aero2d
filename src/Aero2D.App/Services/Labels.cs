@@ -103,6 +103,8 @@ public static class Labels
         // Управление
         ["SolutionControls.TimeScheme"] = "Схема по псевдовремени", ["SolutionControls.GmresRestart"] = "GMRES: перезапуск",
         ["SolutionControls.GmresMaxIterations"] = "GMRES: макс. итераций", ["SolutionControls.GmresTolerance"] = "GMRES: относит. точность", ["SolutionControls.MatrixFree"] = "Безматричный якобиан",
+        ["SolutionControls.LineOrdering"] = "ILU(0): порядок по линиям и потоку", ["SolutionControls.Multigrid"] = "Многосеточный предобуславливатель",
+        ["SolutionControls.LowMachPreconditioning"] = "Предобусловливание малых M",
         ["SolutionControls.ImplicitSweeps"] = "LU-SGS: проходов", ["SolutionControls.Cfl"] = "Число Куранта (начальное)",
         ["SolutionControls.CflMax"] = "Число Куранта (макс.)", ["SolutionControls.CflRamp"] = "Рост CFL за итерацию",
         ["SolutionControls.FirstOrderIterations"] = "Итераций 1-го порядка в начале",
