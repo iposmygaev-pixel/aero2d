@@ -52,6 +52,11 @@ public sealed partial class FvSolver
                 double eps2 = Math.Pow(venK * h, 3);
                 // нормировка eps2 на характерный масштаб переменной (по набегающему потоку)
                 eps2 *= _qScale[k] * _qScale[k];
+                if (limiter == LimiterKind.Smooth)
+                {
+                    _lim[c * nv + k] = SmoothLimiter(c, k, gx, gy, q0, qmin[k], qmax[k], eps2, xc);
+                    continue;
+                }
                 foreach (int f in Mesh.CellFaces[c])
                 {
                     var df = Mesh.FaceCenter[f] - xc;
@@ -67,6 +72,35 @@ public sealed partial class FvSolver
             }
             }
         }, 256);
+    }
+
+    /// <summary>Порог гладкого многочлена ограничителя: при y ≥ YT значение равно 1.</summary>
+    private const double SmoothYt = 1.5;
+
+    /// <summary>
+    /// Ограничитель Михалака–Оливье-Гуча: φ = σ + (1 − σ)·min_f P(y_f), y_f = Δmax/Δ_f; P — кубический многочлен
+    /// (P(0) = 0, P(YT) = 1, P′(YT) = 0) вместо min(1, y); σ — гладкое выключение по разбросу Δ = q_max − q_min:
+    /// σ = 1 при Δ² ≤ ε², 0 при Δ² ≥ 2ε², между ними — кубический сплайн.
+    /// </summary>
+    private double SmoothLimiter(int c, int k, double gx, double gy, double q0, double qmin, double qmax, double eps2, Vec2 xc)
+    {
+        double range2 = (qmax - qmin) * (qmax - qmin);
+        double sigma;
+        if (range2 <= eps2) return 1;
+        if (range2 >= 2 * eps2) sigma = 0;
+        else { double t = (range2 - eps2) / eps2; sigma = 2 * t * t * t - 3 * t * t + 1; }
+        double phi = 1;
+        foreach (int f in Mesh.CellFaces[c])
+        {
+            var df = Mesh.FaceCenter[f] - xc;
+            double d2 = gx * df.X + gy * df.Y;
+            if (Math.Abs(d2) < 1e-300) continue;
+            double y = ((d2 > 0 ? qmax : qmin) - q0) / d2;
+            double p = y >= SmoothYt ? 1
+                : y + (3 - 2 * SmoothYt) / (SmoothYt * SmoothYt) * y * y + (SmoothYt - 2) / (SmoothYt * SmoothYt * SmoothYt) * y * y * y;
+            phi = Math.Min(phi, Math.Max(0, p));
+        }
+        return sigma + (1 - sigma) * phi;
     }
 
     private void Reconstruct(int c, Vec2 at, bool second, Span<double> q)

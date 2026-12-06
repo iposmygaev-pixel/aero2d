@@ -151,7 +151,7 @@ public static class Labels
         ["SpatialOrder.First"] = "Первый, против потока", ["SpatialOrder.Second"] = "Второй, против потока",
         ["TimeScheme.ImplicitGmres"] = "Неявная, Ньютон–Крылов (GMRES+ILU0)", ["TimeScheme.ImplicitLuSgs"] = "Неявная, LU-SGS",
         ["TimeScheme.ExplicitRungeKutta"] = "Явная, Рунге–Кутта 4 ст.",
-        ["LimiterKind.None"] = "Нет", ["LimiterKind.Venkatakrishnan"] = "Венкатакришнан", ["LimiterKind.Barth"] = "Барт–Йесперсен",
+        ["LimiterKind.None"] = "Нет", ["LimiterKind.Venkatakrishnan"] = "Венкатакришнан", ["LimiterKind.Barth"] = "Барт–Йесперсен", ["LimiterKind.Smooth"] = "Гладкий (Михалак–Оливье-Гуч)",
         ["BcType.Wall"] = "Стенка", ["BcType.PressureFarfield"] = "Дальнее поле (давление)", ["BcType.VelocityInlet"] = "Вход (скорость)",
         ["BcType.PressureOutlet"] = "Выход (давление)", ["BcType.Symmetry"] = "Симметрия",
         ["BcType.PressureInlet"] = "Вход (полное давление)", ["BcType.SupersonicInlet"] = "Сверхзвуковой вход", ["BcType.MassFlowInlet"] = "Вход (массовый расход)",

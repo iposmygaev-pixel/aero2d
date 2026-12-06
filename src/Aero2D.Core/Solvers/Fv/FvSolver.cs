@@ -365,6 +365,9 @@ public sealed partial class FvSolver
             scaled = ScaledResidual();
             Cfl = Math.Max(Setup.Controls.Cfl * 0.1, _bestCfl * RejectCflFactor);
             _bestCfl = Cfl;
+            // опорный уровень — фактическая невязка восстановленного состояния: повторный откат возможен,
+            // только если расчёт снова уйдёт от него вверх
+            _bestSum = 0; foreach (var x in scaled) _bestSum += x;
             _cflCeiling = Cfl;
             RollBacks++;
         }
@@ -375,6 +378,7 @@ public sealed partial class FvSolver
             _wBackup ??= new double[W.Length];
             Array.Copy(W, _wBackup, W.Length);
             _backupSecond = second;
+            _backupDiscretization = _discretization;
         }
 
         Integrator.Step(this, second);
@@ -408,6 +412,7 @@ public sealed partial class FvSolver
     public int RejectedSteps { get; private set; }
     private double[]? _wBackup;
     private bool _backupSecond;
+    private int _backupDiscretization;
     /// <summary>Временный потолок CFL после отклонения шага: растёт на 2 % за итерацию до наибольшего.</summary>
     private double _cflCeiling = double.PositiveInfinity;
 
@@ -425,10 +430,12 @@ public sealed partial class FvSolver
     private double[]? _wBest;
     private double _bestSum, _bestCfl;
     private bool _bestSecond;
+    /// <summary>Номер дискретизации: меняется при заморозке и размораживании ограничителя (невязки до и после несравнимы).</summary>
+    private int _discretization, _bestDiscretization;
 
     private bool ShouldRollBack(double[] scaled, bool second)
     {
-        if (!RejectionActive || _wBest == null || second != _bestSecond) return false;
+        if (!RejectionActive || _wBest == null || second != _bestSecond || _bestDiscretization != _discretization) return false;
         double sum = 0;
         foreach (var x in scaled) sum += x;
         return !double.IsFinite(sum) || sum > RollBackGrowth * _bestSum;
@@ -441,15 +448,15 @@ public sealed partial class FvSolver
         double sum = 0;
         foreach (var x in scaled) sum += x;
         if (!double.IsFinite(sum)) return;
-        if (_wBest != null && second == _bestSecond && sum >= _bestSum) return;
+        if (_wBest != null && second == _bestSecond && _bestDiscretization == _discretization && sum >= _bestSum) return;
         _wBest ??= new double[W.Length];
         Array.Copy(W, _wBest, W.Length);
-        _bestSum = sum; _bestCfl = Cfl; _bestSecond = second;
+        _bestSum = sum; _bestCfl = Cfl; _bestSecond = second; _bestDiscretization = _discretization;
     }
 
     // ---------- заморозка ограничителя ----------
     /// <summary>Окно (итераций), за которое проверяется застой невязки перед заморозкой ограничителя.</summary>
-    public const int FreezeWindow = 30;
+    public const int FreezeWindow = 50;
     /// <summary>Заморозка допускается, когда невязки уравнений течения ниже этого уровня.</summary>
     public const double FreezeBelow = 1e-2;
     /// <summary>Застой: за окно невязка снизилась меньше чем в столько раз.</summary>
@@ -465,7 +472,11 @@ public sealed partial class FvSolver
     /// <summary>Итерация, на которой ограничитель был заморожен последний раз (−1 — не замораживался).</summary>
     public int LimiterFrozenAt { get; private set; } = -1;
 
-    private void UnfreezeLimiter() { _limiterFrozen = false; _freezeCheckFrom = Iteration; _freezeAllowedBelow = FreezeBelow; }
+    private void UnfreezeLimiter()
+    {
+        if (_limiterFrozen) _discretization++;
+        _limiterFrozen = false; _freezeCheckFrom = Iteration; _freezeAllowedBelow = FreezeBelow;
+    }
 
     /// <summary>
     /// Ограничитель (Венкатакришнан, Барт) — недифференцируемая функция решения: у скачков его значения «переключаются»
@@ -496,7 +507,7 @@ public sealed partial class FvSolver
         double rOld = FlowResidualMax(ResidualHistory[n - 1 - FreezeWindow]);
         if (r > FreezeStallRatio * rOld)
         {
-            _limiterFrozen = true; _freezeLevel = r; LimiterFrozenAt = Iteration; _guardsAtFreeze = RejectedSteps + RollBacks;
+            _limiterFrozen = true; _discretization++; _freezeLevel = r; LimiterFrozenAt = Iteration; _guardsAtFreeze = RejectedSteps + RollBacks;
         }
     }
 
@@ -509,7 +520,8 @@ public sealed partial class FvSolver
 
     private bool ShouldRejectLastStep(double[] scaled, bool second)
     {
-        if (!RejectionActive || _wBackup == null || second != _backupSecond || double.IsNaN(_prevResSum)) return false;
+        if (!RejectionActive || _wBackup == null || second != _backupSecond || _backupDiscretization != _discretization
+            || double.IsNaN(_prevResSum)) return false;
         double sum = 0;
         foreach (var x in scaled) sum += x;
         return !double.IsFinite(sum) || sum > RejectGrowth * _prevResSum;
