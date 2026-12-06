@@ -193,7 +193,7 @@ public sealed class KOmegaSstModel : ITurbulenceModel
     /// Поддерживающие члены (Спаларт–Рамзи, вариант SST-sust): к источникам добавляются β*·k∞·ω∞ и β·ω∞², и набегающий поток
     /// становится точным решением. Без них k и ω вырождаются на пути от границы к телу, и результат зависит от размера области.
     /// </summary>
-    public bool Sustaining { get; init; } = true;
+    public bool Sustaining { get; init; }
 
     // последние вычисленные (рабочие) и зафиксированные на итерацию значения F1, F2 и модуля тензора скоростей деформации
     private double[] _f1 = Array.Empty<double>(), _f2 = Array.Empty<double>(), _s = Array.Empty<double>();

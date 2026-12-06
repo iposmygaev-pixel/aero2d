@@ -76,6 +76,7 @@ public class InvarianceTests(ITestOutputHelper output)
     {
         var s = Farfield(visc, mach: 0.3, angle: -25);
         s.Solver = kind;
+        s.Methods.SstSustainingTerms = true; // стандартный SST: k и ω набегающего потока затухают (это свойство модели)
         if (kind == SolverKind.PressureBasedIncompressible)
         {
             s.Boundaries[0].Velocity = 12;
@@ -185,8 +186,8 @@ public class InvarianceTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Ошибка этапа 11: в SST без поддерживающих членов k и ω набегающего потока убывают по пути к телу.
-    /// С членами SST-sust (по умолчанию) однородный поток точен; без них — заметно затухает.
+    /// В стандартном SST k и ω набегающего потока убывают по пути к телу (свойство модели, по умолчанию так и считается).
+    /// С членами SST-sust однородный поток точен; без них — заметно затухает.
     /// </summary>
     [Fact]
     public void Sst_SustainingTermsPreserveFreestreamTurbulence()
@@ -202,6 +203,7 @@ public class InvarianceTests(ITestOutputHelper output)
             double k0 = solver.FreestreamValue(kk);
             return Enumerable.Range(0, solver.Mesh.CellCount).Min(c => solver.Q[c * solver.NVar + kk]) / k0;
         }
+        Assert.False(new FlowSetup().Methods.SstSustainingTerms);
         double with = Decay(true), without = Decay(false);
         output.WriteLine($"min k/k∞: с поддержкой {with:F6}, без {without:F6}");
         Assert.Equal(1, with, 1e-9);

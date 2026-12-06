@@ -94,7 +94,7 @@ public class CaseTests
     public void SolverOptions_RoundTrip()
     {
         var p = CaseTemplates.Find("rans-sst")!.Create();
-        p.Setup.Methods.SstSustainingTerms = false;
+        p.Setup.Methods.SstSustainingTerms = true;
         p.Setup.Methods.FreezeLimiter = false;
         p.Setup.Controls.PreconditionerReuse = 3;
         string f = Path.Combine(Path.GetTempPath(), $"aero2d_opt_{Guid.NewGuid():N}.a2d");
@@ -102,7 +102,7 @@ public class CaseTests
         {
             CaseIO.Save(f, p);
             var q = CaseIO.Load(f);
-            Assert.False(q.Setup.Methods.SstSustainingTerms);
+            Assert.True(q.Setup.Methods.SstSustainingTerms);
             Assert.False(q.Setup.Methods.FreezeLimiter);
             Assert.Equal(3, q.Setup.Controls.PreconditionerReuse);
             Assert.Equal(ViscousModel.KOmegaSst, q.Setup.Viscous);
