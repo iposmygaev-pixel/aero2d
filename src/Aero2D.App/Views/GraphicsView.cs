@@ -228,7 +228,9 @@ public sealed class GraphicsView : Control
             double sc = _scale * _rs, ox = _bw / 2.0, oy = _bh / 2.0;
             for (int i = 0; i < nn; i++) { sx[i] = (m.Nodes[i].X - _center.X) * sc + ox; sy[i] = oy - (m.Nodes[i].Y - _center.Y) * sc; }
 
-            bool contours = ShowContours && NodeValues != null && CellValues != null;
+            // значения от прежней сетки (например, запоздавшее обновление после адаптации) не рисуются
+            bool contours = ShowContours && NodeValues?.Length == nn && CellValues?.Length == m.CellCount;
+            var highlight = HighlightCells?.Length == m.CellCount ? HighlightCells : null;
             var lut = BuildLut();
             double lo = RangeMin, inv = 1.0 / (RangeMax - RangeMin);
             uint fillPlain = 0xFFF4F6F9;
@@ -239,7 +241,7 @@ public sealed class GraphicsView : Control
                 double minx = double.MaxValue, maxx = double.MinValue, miny = double.MaxValue, maxy = double.MinValue;
                 foreach (int n in cell) { minx = Math.Min(minx, sx[n]); maxx = Math.Max(maxx, sx[n]); miny = Math.Min(miny, sy[n]); maxy = Math.Max(maxy, sy[n]); }
                 if (maxx < 0 || maxy < 0 || minx >= _bw || miny >= _bh) continue;
-                bool hl = HighlightCells != null && HighlightCells[c];
+                bool hl = highlight != null && highlight[c];
                 for (int k = 1; k + 1 < cell.Length; k++)
                 {
                     int a = cell[0], bb = cell[k], cc = cell[k + 1];

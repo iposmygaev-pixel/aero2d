@@ -42,6 +42,18 @@ public sealed class Mesh2D
     /// <summary>Списки граней каждой ячейки.</summary>
     public int[][] CellFaces { get; private set; } = Array.Empty<int[]>();
 
+    /// <summary>Уровень измельчения ячейки при адаптации (null — исходная сетка, все уровни 0).</summary>
+    public int[]? CellLevel { get; set; }
+    public int Level(int c) => CellLevel?[c] ?? 0;
+
+    /// <summary>Имена зон граничных рёбер: ключ ребра (DelaunayMesher.Key) → имя зоны.</summary>
+    public Dictionary<long, string> BoundaryTags()
+    {
+        var d = new Dictionary<long, string>();
+        for (int f = InternalFaceCount; f < FaceCount; f++) d[DelaunayMesher.Key(FaceN0[f], FaceN1[f])] = Zones[FaceZoneId[f]].Name;
+        return d;
+    }
+
     public int CellCount => Cells.Length;
     public int FaceCount => FaceN0.Length;
     public int NodeCount => Nodes.Length;

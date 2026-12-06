@@ -8,7 +8,7 @@ namespace Aero2D.Core.Case;
 
 public enum BodySource { Naca, Points, Circle, Ellipse }
 
-public enum MeshKind { OGrid, CGrid, Triangular, Hybrid, Channel }
+public enum MeshKind { OGrid, CGrid, Triangular, Hybrid, Channel, Imported }
 
 /// <summary>Описание тела (геометрия задаётся параметрически или точками).</summary>
 public sealed class BodySpec
@@ -80,6 +80,9 @@ public sealed class Project
     public StructuredMeshSettings Structured { get; set; } = new();
     public UnstructuredMeshSettings Unstructured { get; set; } = new();
     public ChannelSpec Channel { get; set; } = new();
+    /// <summary>Импорт внешней сетки (Gmsh, Plot3D).</summary>
+    public MeshImportSettings Import { get; set; } = new();
+    public AdaptSettings Adaptation { get; set; } = new();
     public FlowSetup Setup { get; set; } = DefaultSetup();
     public PanelSettings Panel { get; set; } = new();
     public int IterationsToRun { get; set; } = 500;
@@ -124,8 +127,17 @@ public sealed class Project
             {
                 var u = Clone(Unstructured);
                 u.PrismLayers = MeshKind == MeshKind.Hybrid;
+                if (u.PrismLayers && u.TargetYPlus > 0 && Bodies.Count > 0)
+                {
+                    UpdateReference();
+                    var rf = Setup.Reference;
+                    double mu = Setup.Material.Mu(rf.Pressure / (rf.Density * Setup.Material.R));
+                    u.FirstLayerHeight = YPlus.FirstLayerHeight(u.TargetYPlus, rf.Velocity, rf.Density, mu, Bodies[0].Chord);
+                }
                 return UnstructuredGenerator.Generate(Bodies.Select(b => new BodyDef { Shape = b.Build(), Zone = b.Zone }).ToList(), u);
             }
+            case MeshKind.Imported:
+                return MeshImport.Load(Import);
             case MeshKind.Channel:
             {
                 var c = Channel;
@@ -163,7 +175,23 @@ public sealed class Project
         var src = Setup.Boundaries.FirstOrDefault(b => b.Type == BcType.PressureFarfield)
                ?? Setup.Boundaries.FirstOrDefault(b => b.Type is BcType.VelocityInlet or BcType.SupersonicInlet or BcType.PressureInlet);
         if (src != null) Setup.ComputeReferenceFrom(src);
-        if (MeshKind != MeshKind.Channel && Bodies.Count > 0)
+        if (MeshKind == MeshKind.Imported)
+        {
+            // Опорная длина — размах самой длинной стенки по x
+            var m = Mesh;
+            var wall = m?.Zones.Where(z => Setup.Bc(z.Name)?.Type == BcType.Wall)
+                .Select(z => m.ZoneFaces(z.Id).ToList()).Where(l => l.Count > 0)
+                .Select(l => (Min: l.Min(f => Math.Min(m.Nodes[m.FaceN0[f]].X, m.Nodes[m.FaceN1[f]].X)),
+                              Max: l.Max(f => Math.Max(m.Nodes[m.FaceN0[f]].X, m.Nodes[m.FaceN1[f]].X)), Y: l.Average(f => m.FaceCenter[f].Y)))
+                .OrderByDescending(t => t.Max - t.Min).FirstOrDefault();
+            if (m != null && wall is { } w && w.Max > w.Min)
+            {
+                double c = w.Max - w.Min;
+                Setup.Reference.Length = c; Setup.Reference.Area = c;
+                Setup.Reference.MomentCenter = new Vec2(w.Min + 0.25 * c, w.Y);
+            }
+        }
+        else if (MeshKind != MeshKind.Channel && Bodies.Count > 0)
         {
             Setup.Reference.Length = Bodies[0].Chord;
             Setup.Reference.Area = Bodies[0].Chord;
@@ -189,6 +217,8 @@ public static class CaseIO
         /// <summary>Граничные рёбра: n0, n1, индекс зоны.</summary>
         public int[] Boundary { get; set; } = Array.Empty<int>();
         public string[] Zones { get; set; } = Array.Empty<string>();
+        /// <summary>Уровни адаптации ячеек (если сетка адаптирована).</summary>
+        public int[]? Levels { get; set; }
     }
 
     private sealed class FileDto
@@ -210,6 +240,7 @@ public static class CaseIO
                 Xy = m.Nodes.SelectMany(v => new[] { v.X, v.Y }).ToArray(),
                 Cells = m.Cells,
                 Zones = m.Zones.Select(z => z.Name).ToArray(),
+                Levels = m.CellLevel,
             };
             var b = new List<int>();
             for (int f = m.InternalFaceCount; f < m.FaceCount; f++) { b.Add(m.FaceN0[f]); b.Add(m.FaceN1[f]); b.Add(m.FaceZoneId[f]); }
@@ -231,6 +262,7 @@ public static class CaseIO
             var tags = new Dictionary<long, string>();
             for (int i = 0; i + 2 < md.Boundary.Length; i += 3) tags[DelaunayMesher.Key(md.Boundary[i], md.Boundary[i + 1])] = md.Zones[md.Boundary[i + 2]];
             p.Mesh = new Mesh2D(nodes, md.Cells, (a, b) => tags.TryGetValue(DelaunayMesher.Key(a, b), out var z) ? z : null);
+            if (md.Levels is { } lv && lv.Length == p.Mesh.CellCount) p.Mesh.CellLevel = lv;
             if (dto.Data != null)
             {
                 var s = new FvSolver(p.Mesh, p.Setup);

@@ -54,7 +54,7 @@ public class UnsteadyTests(ITestOutputHelper output)
     public void Cylinder_Re100_Strouhal()
     {
         var p = CaseTemplates.Find("cylinder-re100")!.Create();
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries();
+        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
         var f = new FvSolver(p.Mesh, p.Setup);
         // возмущение для быстрого возникновения срыва вихрей
         f.InitializeVelocity(x => new Vec2(1, 0.3 * Math.Exp(-((x.X - 1.5) * (x.X - 1.5) + x.Y * x.Y))));

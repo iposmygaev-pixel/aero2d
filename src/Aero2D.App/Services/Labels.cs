@@ -38,9 +38,26 @@ public static class Labels
         ["UnstructuredMeshSettings.LayerCount"] = "Число слоёв",
         ["UnstructuredMeshSettings.FirstLayerHeight"] = "Высота 1-го слоя, м",
         ["UnstructuredMeshSettings.LayerGrowth"] = "Коэффициент роста слоёв",
+        ["UnstructuredMeshSettings.TargetYPlus"] = "Целевой y+ (0 — высота вручную)",
+        ["UnstructuredMeshSettings.AutoLayerCount"] = "Число слоёв автоматически",
+        ["UnstructuredMeshSettings.TransitionRatio"] = "Переход: высота слоя / шаг",
+        ["UnstructuredMeshSettings.MaxLayers"] = "Макс. число слоёв",
+        ["UnstructuredMeshSettings.ProximityLimit"] = "Ограничение в узких зазорах",
         ["UnstructuredMeshSettings.FarfieldZone"] = "Зона дальнего поля", ["UnstructuredMeshSettings.InletZone"] = "Зона входа",
         ["UnstructuredMeshSettings.OutletZone"] = "Зона выхода", ["UnstructuredMeshSettings.TopZone"] = "Зона верха",
         ["UnstructuredMeshSettings.BottomZone"] = "Зона низа",
+        // Импорт сетки
+        ["MeshImportSettings.Path"] = "Файл сетки", ["MeshImportSettings.Format"] = "Формат",
+        ["MeshImportSettings.Scale"] = "Масштаб координат", ["MeshImportSettings.Naming"] = "Имена зон",
+        ["MeshImportSettings.MergeTolerance"] = "Допуск слияния узлов (доля размера)",
+        // Адаптация
+        ["AdaptSettings.Criterion"] = "Критерий", ["AdaptSettings.Field"] = "Величина",
+        ["AdaptSettings.RefineFraction"] = "Доля измельчаемых ячеек", ["AdaptSettings.Threshold"] = "Порог индикатора (0 — по доле)",
+        ["AdaptSettings.MaxLevel"] = "Макс. уровень измельчения", ["AdaptSettings.MinCellSize"] = "Мин. размер ячейки, м",
+        ["AdaptSettings.MaxCells"] = "Макс. число ячеек", ["AdaptSettings.MaxAspectRatio"] = "Не дробить ячейки с удлинением более",
+        ["AdaptSettings.RegionMin"] = "Область: мин. угол", ["AdaptSettings.RegionMax"] = "Область: макс. угол",
+        ["AdaptSettings.Zone"] = "Граничная зона", ["AdaptSettings.ZoneLayers"] = "Слоёв ячеек от границы",
+        ["AdaptSettings.ProjectToGeometry"] = "Проецировать узлы на геометрию",
         // Канал
         ["ChannelSpec.Length"] = "Длина, м", ["ChannelSpec.Height"] = "Высота, м", ["ChannelSpec.Nx"] = "Ячеек по X",
         ["ChannelSpec.Ny"] = "Ячеек по Y", ["ChannelSpec.WallGrowth"] = "Сгущение к нижней стенке",
@@ -107,7 +124,12 @@ public static class Labels
         ["BodySource.Ellipse"] = "Эллипс",
         ["MeshKind.OGrid"] = "Структурированная O-сетка", ["MeshKind.CGrid"] = "Структурированная C-сетка",
         ["MeshKind.Triangular"] = "Неструктурированная (треугольники)", ["MeshKind.Hybrid"] = "Гибридная (призм. слои + треугольники)",
-        ["MeshKind.Channel"] = "Канал (внутреннее течение)",
+        ["MeshKind.Channel"] = "Канал (внутреннее течение)", ["MeshKind.Imported"] = "Импорт из файла (Gmsh, Plot3D)",
+        ["MeshFileFormat.Auto"] = "По расширению", ["MeshFileFormat.Gmsh"] = "Gmsh (.msh, ASCII 2.2 / 4.1)",
+        ["MeshFileFormat.Plot3D"] = "Plot3D (ASCII, 2D/3D, многоблочный)",
+        ["ZoneNaming.FromFile"] = "Из файла (физ. группы / грани блоков)", ["ZoneNaming.ByLoops"] = "По контурам (farfield, wall, wall-2…)",
+        ["AdaptCriterion.Gradient"] = "Градиент величины", ["AdaptCriterion.Shock"] = "Скачки уплотнения",
+        ["AdaptCriterion.Region"] = "Область (прямоугольник)", ["AdaptCriterion.Boundary"] = "У граничной зоны",
         ["SolverKind.DensityBased"] = "На основе плотности (сжимаемый)",
         ["SolverKind.PressureBasedIncompressible"] = "Несжимаемый (иск. сжимаемость)",
         ["ViscousModel.Inviscid"] = "Невязкое (Эйлер)", ["ViscousModel.Laminar"] = "Ламинарное (Навье–Стокс)",
@@ -131,5 +153,6 @@ public static class Labels
         Props.TryGetValue(owner.Name + "." + name, out var s) ? s : name;
 
     public static string Enum(object value) =>
+        value is Aero2D.Core.Post.FieldKind fk ? Aero2D.Core.Post.Fields.Title(fk) :
         Enums.TryGetValue(value.GetType().Name + "." + value, out var s) ? s : value.ToString() ?? "";
 }

@@ -36,9 +36,10 @@ public static class LayerMarching
     /// <param name="heights">Шаги по нормали для каждого слоя.</param>
     /// <param name="smoothing">Максимальный коэффициент сглаживания положения (к последнему слою).</param>
     /// <param name="fixedEndDirections">Для открытой кривой: фиксированные направления марша концевых точек.</param>
+    /// <param name="pointScale">Множители высоты слоёв по точкам (ограничение в узких зазорах).</param>
     /// <returns>layers[j][i]: j = 0 — исходная кривая.</returns>
     public static List<Vec2[]> March(IReadOnlyList<Vec2> curve, bool closed, bool outwardLeft, double[] heights,
-        double smoothing = 0.35, (Vec2 First, Vec2 Last)? fixedEndDirections = null, int normalSmoothPasses = 4)
+        double smoothing = 0.35, (Vec2 First, Vec2 Last)? fixedEndDirections = null, int normalSmoothPasses = 4, double[]? pointScale = null)
     {
         int n = curve.Count;
         var layers = new List<Vec2[]> { curve.ToArray() };
@@ -61,7 +62,9 @@ public static class LayerMarching
                 nrm = tmp;
             }
             var next = new Vec2[n];
-            for (int i = 0; i < n; i++) next[i] = cur[i] + nrm[i] * heights[j];
+            int jj = j;
+            double H(int i) => heights[jj] * (pointScale?[i] ?? 1);
+            for (int i = 0; i < n; i++) next[i] = cur[i] + nrm[i] * H(i);
             // Сглаживание положений (диссипация) — растёт от стенки к внешней границе
             double eps = smoothing * Math.Pow((double)(j + 1) / L, 1.5);
             if (eps > 0)
@@ -77,7 +80,7 @@ public static class LayerMarching
                         // в основном касательная составляющая, чтобы не терять толщину слоя
                         var d = avg - next[i];
                         var t = (b - a).Normalized();
-                        tmp[i] = next[i] + Clamp(t * (Vec2.Dot(d, t) * eps), MaxShift(heights[j], 0.5 * Vec2.Dist(a, b)));
+                        tmp[i] = next[i] + Clamp(t * (Vec2.Dot(d, t) * eps), MaxShift(H(i), 0.5 * Vec2.Dist(a, b)));
                     }
                     next = tmp;
                 }
@@ -85,7 +88,7 @@ public static class LayerMarching
             // Перераспределение по длине дуги: постепенное выравнивание шага от слоя к слою
             // (не даёт линиям i = const сходиться и перекручиваться вдали от стенки)
             double beta = smoothing * 0.3 * Math.Pow((double)(j + 1) / L, 2);
-            if (beta > 0) Redistribute(next, closed, beta, 0.3 * heights[j]);
+            if (beta > 0) Redistribute(next, closed, beta, i => 0.3 * H(i));
             RepairStrip(cur, next, closed, outwardLeft);
             layers.Add(next);
             cur = next;
@@ -133,7 +136,7 @@ public static class LayerMarching
     /// <summary>Допустимый касательный сдвиг: у стенки (h ≪ шага) почти ноль — сохраняется ортогональность.</summary>
     private static double MaxShift(double h, double ds) => 0.3 * h * Math.Min(1, h / Math.Max(ds, 1e-300));
 
-    private static void Redistribute(Vec2[] p, bool closed, double beta, double maxShift)
+    private static void Redistribute(Vec2[] p, bool closed, double beta, Func<int, double> maxShift)
     {
         int n = p.Length, m = closed ? n : n - 1;
         var s = new double[m + 1];
@@ -148,7 +151,7 @@ public static class LayerMarching
             while (seg < m - 1 && s[seg + 1] < target) seg++;
             double ds = s[seg + 1] - s[seg];
             double t = ds > 0 ? (target - s[seg]) / ds : 0;
-            p[i] = src[i] + Clamp(Vec2.Lerp(src[seg], src[(seg + 1) % n], Math.Clamp(t, 0, 1)) - src[i], MaxShift(maxShift / 0.3, 0.5 * Vec2.Dist(src[(i - 1 + n) % n], src[(i + 1) % n])));
+            p[i] = src[i] + Clamp(Vec2.Lerp(src[seg], src[(seg + 1) % n], Math.Clamp(t, 0, 1)) - src[i], MaxShift(maxShift(i) / 0.3, 0.5 * Vec2.Dist(src[(i - 1 + n) % n], src[(i + 1) % n])));
         }
     }
 

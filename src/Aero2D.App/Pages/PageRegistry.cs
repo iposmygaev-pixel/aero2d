@@ -59,6 +59,7 @@ public partial class MainWindow
         RegisterPage(PageMesh, "mesh");
         RegisterPage(PageMeshQuality, "mesh-quality");
         RegisterPage(PageZones, "zones");
+        RegisterPage(PageAdapt, "adapt");
         // Постановка
         RegisterPage(PageGeneral, "setup", "general");
         RegisterPage(PageModels, "models");
@@ -103,7 +104,8 @@ public partial class MainWindow
         };
         yield return new OutlineNode("Сетка", "mesh",
             new OutlineNode("Качество", "mesh-quality"),
-            new OutlineNode("Зоны", "zones"))
+            new OutlineNode("Зоны", "zones"),
+            new OutlineNode("Адаптация", "adapt") { Info = _p.Mesh?.CellLevel is { Length: > 0 } lv ? $"ур. {lv.Max()}" : null })
         {
             Info = _p.Mesh != null ? $"{_p.Mesh.CellCount} яч." : "нет",
         };
@@ -176,7 +178,7 @@ public partial class MainWindow
         if (key.StartsWith("bc:")) return "zone-colors";
         return key switch
         {
-            "geometry" => "airfoil", "mesh" => "show-mesh", "mesh-quality" => "mesh-quality", "zones" => "zones",
+            "geometry" => "airfoil", "mesh" => "show-mesh", "mesh-quality" => "mesh-quality", "zones" => "zones", "adapt" => "adapt",
             "setup" => "general", "general" => "general", "models" => "models", "materials" => "material",
             "bc" => "bc", "reference" => "reference",
             "solution" => "run", "methods" => "methods", "controls" => "controls", "monitors" => "monitors", "unsteady" => "unsteady",

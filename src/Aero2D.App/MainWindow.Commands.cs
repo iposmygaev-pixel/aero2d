@@ -60,6 +60,46 @@ public partial class MainWindow
             Log("Команды:\n" + string.Join("\n", _commands.Select(c => "  " + c.Usage.PadRight(22) + " — " + c.Help))));
         RegisterCommand("mesh", "mesh", "построить сетку", _ => BuildMesh());
         RegisterCommand("check", "check", "проверка сетки", _ => MeshCheck());
+        RegisterCommand("import-mesh", "import-mesh ФАЙЛ", "импорт сетки Gmsh (.msh) или Plot3D", a =>
+        {
+            if (a.Length < 2) { Log("Укажите путь к файлу сетки."); return Task.CompletedTask; }
+            return ImportMesh(Rest(a));
+        });
+        RegisterCommand("export-mesh", "export-mesh ФАЙЛ.msh", "записать сетку в формате Gmsh 2.2", a =>
+        {
+            if (_p.Mesh == null) { Log("Нет сетки."); return; }
+            if (a.Length < 2) { Log("Укажите путь к файлу."); return; }
+            MeshImport.WriteGmsh(Rest(a), _p.Mesh); Log("Записан " + Rest(a));
+        });
+        RegisterCommand("adapt", "adapt [grad ПОЛЕ|shock|wall ЗОНА|region x0 y0 x1 y1] [доля]",
+            "адаптация сетки (по умолчанию — текущие параметры)", a =>
+        {
+            var ad = _p.Adaptation;
+            int k = 1;
+            if (a.Length > 1)
+            {
+                switch (a[1].ToLowerInvariant())
+                {
+                    case "grad" or "gradient":
+                        ad.Criterion = AdaptCriterion.Gradient;
+                        if (a.Length > 2 && ContourFields.TryGetValue(a[2].ToLowerInvariant(), out var fk)) { ad.Field = fk; k = 3; } else k = 2;
+                        break;
+                    case "shock": ad.Criterion = AdaptCriterion.Shock; k = 2; break;
+                    case "wall" or "boundary":
+                        ad.Criterion = AdaptCriterion.Boundary; k = 2;
+                        if (a.Length > 2 && !double.TryParse(a[2], NumberStyles.Float, Ci, out _)) { ad.Zone = a[2]; k = 3; }
+                        break;
+                    case "region" when a.Length >= 6:
+                        ad.Criterion = AdaptCriterion.Region;
+                        ad.RegionMin = new Vec2(double.Parse(a[2], Ci), double.Parse(a[3], Ci));
+                        ad.RegionMax = new Vec2(double.Parse(a[4], Ci), double.Parse(a[5], Ci));
+                        k = 6;
+                        break;
+                }
+                if (a.Length > k && double.TryParse(a[k], NumberStyles.Float, Ci, out var fr)) ad.RefineFraction = fr;
+            }
+            return AdaptMesh();
+        }, refreshPage: true);
         RegisterCommand("init", "init [potential]", "инициализация (potential — поле панельного метода)",
             a => { Initialize(a.Length > 1 && a[1].StartsWith("pot")); });
         RegisterCommand("it|iterate", "it N | iterate N", "выполнить N итераций",

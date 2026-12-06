@@ -1,0 +1,447 @@
+using System.Globalization;
+using System.Text;
+using Aero2D.Core.Geometry;
+
+namespace Aero2D.Core.Mesh;
+
+public enum MeshFileFormat { Auto, Gmsh, Plot3D }
+
+/// <summary>Как назвать граничные зоны импортированной сетки.</summary>
+public enum ZoneNaming
+{
+    /// <summary>Gmsh — по физическим группам, Plot3D — по граням блоков (imin, imax, jmin, jmax).</summary>
+    FromFile,
+    /// <summary>По замкнутым контурам границы: внешний — farfield, внутренние — wall, wall-2, …</summary>
+    ByLoops,
+}
+
+/// <summary>Параметры импорта внешней сетки.</summary>
+public sealed class MeshImportSettings
+{
+    public string Path { get; set; } = "";
+    public MeshFileFormat Format { get; set; } = MeshFileFormat.Auto;
+    /// <summary>Масштаб координат (например, 0.001 для сетки в миллиметрах).</summary>
+    public double Scale { get; set; } = 1;
+    /// <summary>Для Plot3D по умолчанию зоны называются по контурам (в файле нет имён границ).</summary>
+    public ZoneNaming Naming { get; set; } = ZoneNaming.FromFile;
+    /// <summary>Допуск слияния совпадающих узлов (доля размера области), для многоблочных Plot3D-сеток и разрезов O/C-сеток.</summary>
+    public double MergeTolerance { get; set; } = 1e-8;
+}
+
+/// <summary>Импорт сеток: Gmsh (.msh, ASCII версий 2.x и 4.1) и Plot3D (ASCII, одно- и многоблочные, 2D и 3D с k = 1).</summary>
+public static class MeshImport
+{
+    public static MeshFileFormat Detect(string path)
+    {
+        var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
+        if (ext == ".msh") return MeshFileFormat.Gmsh;
+        if (ext is ".x" or ".xyz" or ".p3d" or ".grd" or ".g" or ".fmt" or ".p2d") return MeshFileFormat.Plot3D;
+        using var r = new StreamReader(path);
+        var first = r.ReadLine()?.Trim() ?? "";
+        return first.StartsWith("$MeshFormat") ? MeshFileFormat.Gmsh : MeshFileFormat.Plot3D;
+    }
+
+    public static Mesh2D Load(MeshImportSettings s)
+    {
+        if (string.IsNullOrWhiteSpace(s.Path)) throw new InvalidOperationException("Не указан файл сетки");
+        if (!File.Exists(s.Path)) throw new FileNotFoundException($"Файл сетки не найден: {s.Path}");
+        var fmt = s.Format == MeshFileFormat.Auto ? Detect(s.Path) : s.Format;
+        var text = File.ReadAllText(s.Path);
+        var raw = fmt == MeshFileFormat.Gmsh ? ReadGmsh(text) : ReadPlot3D(text);
+        if (s.Scale != 1) for (int i = 0; i < raw.Nodes.Count; i++) raw.Nodes[i] *= s.Scale;
+        return Build(raw, s.Naming, s.MergeTolerance);
+    }
+
+    /// <summary>Промежуточное представление: узлы, ячейки и именованные рёбра.</summary>
+    public sealed class RawMesh
+    {
+        public List<Vec2> Nodes = new();
+        public List<int[]> Cells = new();
+        /// <summary>Имена рёбер (из линейных элементов / граней блоков).</summary>
+        public Dictionary<long, string> EdgeZones = new();
+    }
+
+    // ===================================== Gmsh =====================================
+
+    public static RawMesh ReadGmsh(string text)
+    {
+        var lines = text.Split('\n').Select(l => l.Trim()).ToArray();
+        int Find(string tag) { for (int i = 0; i < lines.Length; i++) if (lines[i] == tag) return i; return -1; }
+        int fmtLine = Find("$MeshFormat");
+        if (fmtLine < 0) throw new InvalidDataException("Не файл Gmsh: нет раздела $MeshFormat");
+        var hdr = Split(lines[fmtLine + 1]);
+        double version = Num(hdr[0]);
+        if (hdr.Length > 1 && hdr[1] != "0") throw new InvalidDataException("Двоичный формат Gmsh не поддерживается — сохраните сетку как ASCII (Mesh.Binary = 0).");
+        if (version >= 3 && version < 4.1 - 1e-9) throw new InvalidDataException($"Версия Gmsh {version} не поддерживается: сохраните в формате 2.2 или 4.1");
+
+        // Физические имена
+        var physNames = new Dictionary<(int Dim, int Tag), string>();
+        int pn = Find("$PhysicalNames");
+        if (pn >= 0)
+        {
+            int n = (int)Num(lines[pn + 1]);
+            for (int k = 0; k < n; k++)
+            {
+                var l = lines[pn + 2 + k];
+                var t = Split(l);
+                int q = l.IndexOf('"');
+                string name = q >= 0 ? l.Substring(q + 1, l.LastIndexOf('"') - q - 1) : t[2];
+                physNames[((int)Num(t[0]), (int)Num(t[1]))] = name;
+            }
+        }
+
+        var raw = new RawMesh();
+        var nodeIndex = new Dictionary<long, int>();
+        var lineElems = new List<(long A, long B, string Zone)>();
+        var cellElems = new List<long[]>();
+
+        string ZoneName(int phys, int entity)
+        {
+            if (phys > 0) return physNames.TryGetValue((1, phys), out var nm) ? nm : $"zone-{phys}";
+            return entity > 0 ? $"curve-{entity}" : "boundary";
+        }
+
+        if (version < 3)
+        {
+            int nb = Find("$Nodes");
+            if (nb < 0) throw new InvalidDataException("Нет раздела $Nodes");
+            int nn = (int)Num(lines[nb + 1]);
+            for (int k = 0; k < nn; k++)
+            {
+                var t = Split(lines[nb + 2 + k]);
+                nodeIndex[(long)Num(t[0])] = raw.Nodes.Count;
+                raw.Nodes.Add(new Vec2(Num(t[1]), Num(t[2])));
+            }
+            int eb = Find("$Elements");
+            if (eb < 0) throw new InvalidDataException("Нет раздела $Elements");
+            int ne = (int)Num(lines[eb + 1]);
+            for (int k = 0; k < ne; k++)
+            {
+                var t = Split(lines[eb + 2 + k]);
+                int type = (int)Num(t[1]), ntags = (int)Num(t[2]);
+                int phys = ntags > 0 ? (int)Num(t[3]) : 0, ent = ntags > 1 ? (int)Num(t[4]) : 0;
+                var nodes = t.Skip(3 + ntags).Select(x => (long)Num(x)).ToArray();
+                AddElement(type, nodes, () => ZoneName(phys, ent), lineElems, cellElems);
+            }
+        }
+        else
+        {
+            // Сущности: физические группы кривых
+            var curvePhys = new Dictionary<int, int>();
+            int en = Find("$Entities");
+            if (en >= 0)
+            {
+                var cnt = Split(lines[en + 1]).Select(x => (int)Num(x)).ToArray();
+                int li = en + 2 + cnt[0]; // точки пропускаем
+                for (int k = 0; k < cnt[1]; k++)
+                {
+                    var t = Split(lines[li + k]);
+                    int tag = (int)Num(t[0]);
+                    int np = (int)Num(t[7]);
+                    if (np > 0) curvePhys[tag] = (int)Num(t[8]);
+                }
+            }
+            int nb = Find("$Nodes");
+            if (nb < 0) throw new InvalidDataException("Нет раздела $Nodes");
+            var h = Split(lines[nb + 1]);
+            int blocks = (int)Num(h[0]);
+            int li2 = nb + 2;
+            for (int b = 0; b < blocks; b++)
+            {
+                var bh = Split(lines[li2++]);
+                int parametric = (int)Num(bh[2]), count = (int)Num(bh[3]);
+                var tags = new long[count];
+                for (int k = 0; k < count; k++) tags[k] = (long)Num(lines[li2++]);
+                for (int k = 0; k < count; k++)
+                {
+                    var t = Split(lines[li2++]);
+                    nodeIndex[tags[k]] = raw.Nodes.Count;
+                    raw.Nodes.Add(new Vec2(Num(t[0]), Num(t[1])));
+                }
+                _ = parametric;
+            }
+            int eb = Find("$Elements");
+            if (eb < 0) throw new InvalidDataException("Нет раздела $Elements");
+            var eh = Split(lines[eb + 1]);
+            int eblocks = (int)Num(eh[0]);
+            int le = eb + 2;
+            for (int b = 0; b < eblocks; b++)
+            {
+                var bh = Split(lines[le++]);
+                int dim = (int)Num(bh[0]), ent = (int)Num(bh[1]), type = (int)Num(bh[2]), count = (int)Num(bh[3]);
+                for (int k = 0; k < count; k++)
+                {
+                    var t = Split(lines[le++]);
+                    var nodes = t.Skip(1).Select(x => (long)Num(x)).ToArray();
+                    int phys = dim == 1 && curvePhys.TryGetValue(ent, out var p) ? p : 0;
+                    AddElement(type, nodes, () => ZoneName(phys, ent), lineElems, cellElems);
+                }
+            }
+        }
+
+        int Idx(long tag) => nodeIndex.TryGetValue(tag, out int i) ? i : throw new InvalidDataException($"Элемент ссылается на несуществующий узел {tag}");
+        foreach (var c in cellElems) raw.Cells.Add(c.Select(Idx).ToArray());
+        foreach (var (a, b, z) in lineElems) raw.EdgeZones[DelaunayMesher.Key(Idx(a), Idx(b))] = z;
+        if (raw.Cells.Count == 0) throw new InvalidDataException("В файле нет двумерных элементов (треугольников или четырёхугольников)");
+        return raw;
+    }
+
+    private static void AddElement(int type, long[] nodes, Func<string> zone, List<(long, long, string)> lines, List<long[]> cells)
+    {
+        switch (type)
+        {
+            case 1: case 8: case 26: case 27: case 28: lines.Add((nodes[0], nodes[1], zone())); break;
+            case 2: case 9: case 20: case 21: case 22: case 23: case 24: case 25: cells.Add(nodes.Take(3).ToArray()); break;
+            case 3: case 10: case 16: case 36: case 37: cells.Add(nodes.Take(4).ToArray()); break;
+            case 15: break; // точка
+            default: throw new InvalidDataException($"Тип элемента Gmsh {type} не поддерживается (нужна двумерная сетка)");
+        }
+    }
+
+    /// <summary>Запись сетки в формате Gmsh 2.2 ASCII (физические группы — зоны границы).</summary>
+    public static void WriteGmsh(string path, Mesh2D m)
+    {
+        var sb = new StringBuilder();
+        var ci = CultureInfo.InvariantCulture;
+        sb.Append("$MeshFormat\n2.2 0 8\n$EndMeshFormat\n");
+        sb.Append("$PhysicalNames\n").Append(m.Zones.Count + 1).Append('\n');
+        foreach (var z in m.Zones) sb.Append("1 ").Append(z.Id + 1).Append(" \"").Append(z.Name).Append("\"\n");
+        sb.Append("2 ").Append(m.Zones.Count + 1).Append(" \"fluid\"\n$EndPhysicalNames\n");
+        sb.Append("$Nodes\n").Append(m.NodeCount).Append('\n');
+        for (int i = 0; i < m.NodeCount; i++)
+            sb.Append(i + 1).Append(' ').Append(m.Nodes[i].X.ToString("R", ci)).Append(' ').Append(m.Nodes[i].Y.ToString("R", ci)).Append(" 0\n");
+        sb.Append("$EndNodes\n");
+        int nb = m.FaceCount - m.InternalFaceCount;
+        sb.Append("$Elements\n").Append(nb + m.CellCount).Append('\n');
+        int id = 1;
+        for (int f = m.InternalFaceCount; f < m.FaceCount; f++)
+        {
+            int z = m.FaceZoneId[f] + 1;
+            sb.Append(id++).Append(" 1 2 ").Append(z).Append(' ').Append(z).Append(' ').Append(m.FaceN0[f] + 1).Append(' ').Append(m.FaceN1[f] + 1).Append('\n');
+        }
+        int fluid = m.Zones.Count + 1;
+        foreach (var cell in m.Cells)
+        {
+            if (cell.Length is 3 or 4)
+            {
+                sb.Append(id++).Append(cell.Length == 3 ? " 2 2 " : " 3 2 ").Append(fluid).Append(' ').Append(fluid);
+                foreach (int n in cell) sb.Append(' ').Append(n + 1);
+                sb.Append('\n');
+            }
+            else
+            {
+                // Многоугольник (висячие узлы после адаптации) — веером треугольников из первого узла
+                for (int k = 1; k < cell.Length - 1; k++)
+                    sb.Append(id++).Append(" 2 2 ").Append(fluid).Append(' ').Append(fluid).Append(' ')
+                      .Append(cell[0] + 1).Append(' ').Append(cell[k] + 1).Append(' ').Append(cell[k + 1] + 1).Append('\n');
+            }
+        }
+        // Число элементов могло вырасти из-за разбиения многоугольников — заменить заголовок
+        var text = sb.ToString();
+        int hdr = text.IndexOf("$Elements\n", StringComparison.Ordinal) + "$Elements\n".Length;
+        int eol = text.IndexOf('\n', hdr);
+        text = text[..hdr] + (id - 1).ToString(ci) + text[eol..];
+        File.WriteAllText(path, text + "$EndElements\n");
+    }
+
+    // ===================================== Plot3D =====================================
+
+    /// <summary>
+    /// Plot3D ASCII: [nblocks] ; idim jdim [kdim] для каждого блока ; затем для каждого блока все x, все y, [все z]
+    /// (индекс i меняется быстрее всех). Для 3D-файла используется плоскость k = 1.
+    /// </summary>
+    public static RawMesh ReadPlot3D(string text)
+    {
+        var tok = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var v = new double[tok.Length];
+        for (int i = 0; i < tok.Length; i++)
+        {
+            var t = tok[i].Replace('D', 'E').Replace('d', 'e');
+            if (!double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out v[i]))
+                throw new InvalidDataException($"Plot3D: не число «{tok[i]}». Поддерживается только текстовый (formatted) формат.");
+        }
+        foreach (bool multi in new[] { true, false })
+            foreach (int dims in new[] { 2, 3 })
+                if (TryPlot3D(v, multi, dims, out var raw)) return raw!;
+        throw new InvalidDataException("Plot3D: не удалось распознать структуру файла (ожидается ASCII-сетка: [число блоков], размеры блоков, координаты x, y[, z])");
+    }
+
+    private static bool IsInt(double x) => x >= 1 && x == Math.Floor(x) && x < 1e8;
+
+    private static bool TryPlot3D(double[] v, bool multi, int dims, out RawMesh? raw)
+    {
+        raw = null;
+        int p = 0;
+        int nb = 1;
+        if (multi) { if (v.Length < 1 || !IsInt(v[0])) return false; nb = (int)v[0]; p = 1; if (nb > 10000) return false; }
+        if (p + nb * dims > v.Length) return false;
+        var size = new (int I, int J, int K)[nb];
+        long total = p + (long)nb * dims;
+        for (int b = 0; b < nb; b++)
+        {
+            for (int d = 0; d < dims; d++) if (!IsInt(v[p + b * dims + d])) return false;
+            int ii = (int)v[p + b * dims], jj = (int)v[p + b * dims + 1], kk = dims == 3 ? (int)v[p + b * dims + 2] : 1;
+            if (ii < 2 || jj < 2) return false;
+            size[b] = (ii, jj, kk);
+            total += (long)ii * jj * kk * dims;
+        }
+        if (total != v.Length) return false;
+        raw = new RawMesh();
+        int q = p + nb * dims;
+        for (int b = 0; b < nb; b++)
+        {
+            var (ni, nj, nk) = size[b];
+            int npts = ni * nj * nk;
+            int baseNode = raw.Nodes.Count;
+            // плоскость k = 0
+            for (int j = 0; j < nj; j++)
+                for (int i = 0; i < ni; i++)
+                {
+                    int idx = i + ni * j;
+                    raw.Nodes.Add(new Vec2(v[q + idx], v[q + npts + idx]));
+                }
+            q += npts * dims;
+            int N(int i, int j) => baseNode + i + ni * j;
+            for (int j = 0; j < nj - 1; j++)
+                for (int i = 0; i < ni - 1; i++)
+                    raw.Cells.Add(new[] { N(i, j), N(i + 1, j), N(i + 1, j + 1), N(i, j + 1) });
+            string pre = nb > 1 ? $"b{b + 1}-" : "";
+            for (int i = 0; i < ni - 1; i++)
+            {
+                raw.EdgeZones[DelaunayMesher.Key(N(i, 0), N(i + 1, 0))] = pre + "jmin";
+                raw.EdgeZones[DelaunayMesher.Key(N(i, nj - 1), N(i + 1, nj - 1))] = pre + "jmax";
+            }
+            for (int j = 0; j < nj - 1; j++)
+            {
+                raw.EdgeZones[DelaunayMesher.Key(N(0, j), N(0, j + 1))] = pre + "imin";
+                raw.EdgeZones[DelaunayMesher.Key(N(ni - 1, j), N(ni - 1, j + 1))] = pre + "imax";
+            }
+        }
+        return true;
+    }
+
+    // ===================================== сборка =====================================
+
+    /// <summary>
+    /// Слияние совпадающих узлов (разрезы O/C-сеток, стыки блоков), удаление вырожденных ячеек и неиспользуемых узлов,
+    /// построение сетки и наименование зон.
+    /// </summary>
+    public static Mesh2D Build(RawMesh raw, ZoneNaming naming, double mergeTol = 1e-8)
+    {
+        int n = raw.Nodes.Count;
+        double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
+        foreach (var pt in raw.Nodes) { x0 = Math.Min(x0, pt.X); y0 = Math.Min(y0, pt.Y); x1 = Math.Max(x1, pt.X); y1 = Math.Max(y1, pt.Y); }
+        double ext = Math.Max(Math.Max(x1 - x0, y1 - y0), 1e-300);
+        double tol = mergeTol * ext;
+        // Слияние по хешу ячеек размера tol
+        var rep = new int[n];
+        var grid = new Dictionary<(long, long), List<int>>();
+        double cs = Math.Max(tol * 4, 1e-300);
+        for (int i = 0; i < n; i++)
+        {
+            var pt = raw.Nodes[i];
+            long gx = (long)Math.Floor((pt.X - x0) / cs), gy = (long)Math.Floor((pt.Y - y0) / cs);
+            int found = -1;
+            for (long dx = -1; dx <= 1 && found < 0; dx++)
+                for (long dy = -1; dy <= 1 && found < 0; dy++)
+                    if (grid.TryGetValue((gx + dx, gy + dy), out var lst))
+                        foreach (int k in lst) if (Vec2.Dist(raw.Nodes[k], pt) <= tol) { found = k; break; }
+            if (found >= 0) rep[i] = found;
+            else
+            {
+                rep[i] = i;
+                if (!grid.TryGetValue((gx, gy), out var l2)) grid[(gx, gy)] = l2 = new List<int>();
+                l2.Add(i);
+            }
+        }
+        // Ячейки: замена на представителей, удаление повторов
+        var cells = new List<int[]>();
+        foreach (var c in raw.Cells)
+        {
+            var lst = new List<int>(c.Length);
+            foreach (int k in c) { int r = rep[k]; if (lst.Count == 0 || lst[^1] != r) lst.Add(r); }
+            while (lst.Count > 1 && lst[0] == lst[^1]) lst.RemoveAt(lst.Count - 1);
+            if (lst.Count < 3 || lst.Distinct().Count() != lst.Count) continue;
+            double a = 0;
+            for (int k = 0; k < lst.Count; k++) a += Vec2.Cross(raw.Nodes[lst[k]], raw.Nodes[lst[(k + 1) % lst.Count]]);
+            if (Math.Abs(a) <= 1e-14 * ext * ext) continue;
+            cells.Add(lst.ToArray());
+        }
+        if (cells.Count == 0) throw new InvalidDataException("После слияния узлов не осталось ячеек");
+        // Перенумерация используемых узлов
+        var map = new int[n]; Array.Fill(map, -1);
+        var nodes = new List<Vec2>();
+        foreach (var c in cells) for (int k = 0; k < c.Length; k++) { int o = c[k]; if (map[o] < 0) { map[o] = nodes.Count; nodes.Add(raw.Nodes[o]); } c[k] = map[o]; }
+        var tags = new Dictionary<long, string>();
+        foreach (var (key, z) in raw.EdgeZones)
+        {
+            int a = map[rep[(int)(key >> 32)]], b = map[rep[(int)(key & 0xffffffff)]];
+            if (a < 0 || b < 0 || a == b) continue;
+            tags[DelaunayMesher.Key(a, b)] = z;
+        }
+        var mesh = new Mesh2D(nodes, cells, (a, b) => tags.TryGetValue(DelaunayMesher.Key(a, b), out var z) ? z : null);
+        if (mesh.CellArea.Any(a => a <= 0)) throw new InvalidDataException("Сетка содержит самопересекающиеся ячейки (неположительная площадь)");
+        if (naming == ZoneNaming.ByLoops) mesh = RenameByLoops(mesh);
+        return mesh;
+    }
+
+    /// <summary>Переименование зон по замкнутым контурам границы: внешний — farfield, внутренние — wall, wall-2, …</summary>
+    public static Mesh2D RenameByLoops(Mesh2D m)
+    {
+        var loops = BoundaryLoops(m);
+        if (loops.Count == 0) return m;
+        // внешний контур — с наибольшей площадью охвата
+        var area = loops.Select(l => Math.Abs(LoopArea(m, l))).ToList();
+        int outer = area.IndexOf(area.Max());
+        var name = new Dictionary<long, string>();
+        int wall = 0;
+        var order = Enumerable.Range(0, loops.Count).Where(i => i != outer)
+            .OrderBy(i => loops[i].Min(f => m.FaceCenter[f].X)).ToList();
+        foreach (int f in loops[outer]) name[DelaunayMesher.Key(m.FaceN0[f], m.FaceN1[f])] = "farfield";
+        foreach (int i in order)
+        {
+            wall++;
+            foreach (int f in loops[i]) name[DelaunayMesher.Key(m.FaceN0[f], m.FaceN1[f])] = wall == 1 ? "wall" : $"wall-{wall}";
+        }
+        return new Mesh2D(m.Nodes, m.Cells, (a, b) => name.TryGetValue(DelaunayMesher.Key(a, b), out var z) ? z : null) { CellLevel = m.CellLevel };
+    }
+
+    /// <summary>Граничные грани, сгруппированные в замкнутые контуры.</summary>
+    public static List<List<int>> BoundaryLoops(Mesh2D m)
+    {
+        var byNode = new Dictionary<int, List<int>>();
+        for (int f = m.InternalFaceCount; f < m.FaceCount; f++)
+            foreach (int nd in new[] { m.FaceN0[f], m.FaceN1[f] })
+            {
+                if (!byNode.TryGetValue(nd, out var l)) byNode[nd] = l = new List<int>(2);
+                l.Add(f);
+            }
+        var seen = new HashSet<int>();
+        var loops = new List<List<int>>();
+        for (int f0 = m.InternalFaceCount; f0 < m.FaceCount; f0++)
+        {
+            if (seen.Contains(f0)) continue;
+            var loop = new List<int>();
+            var stack = new Stack<int>(); stack.Push(f0); seen.Add(f0);
+            while (stack.Count > 0)
+            {
+                int f = stack.Pop(); loop.Add(f);
+                foreach (int nd in new[] { m.FaceN0[f], m.FaceN1[f] })
+                    foreach (int g in byNode[nd]) if (seen.Add(g)) stack.Push(g);
+            }
+            loops.Add(loop);
+        }
+        return loops;
+    }
+
+    /// <summary>Площадь охватывающего прямоугольника контура (ориентация граничных граней не согласована).</summary>
+    private static double LoopArea(Mesh2D m, List<int> loop)
+    {
+        double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
+        foreach (int f in loop) { var p = m.FaceCenter[f]; x0 = Math.Min(x0, p.X); y0 = Math.Min(y0, p.Y); x1 = Math.Max(x1, p.X); y1 = Math.Max(y1, p.Y); }
+        return (x1 - x0) * (y1 - y0);
+    }
+
+    private static string[] Split(string l) => l.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+    private static double Num(string s) => double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
+}

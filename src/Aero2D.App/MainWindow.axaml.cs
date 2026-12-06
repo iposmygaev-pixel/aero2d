@@ -335,6 +335,11 @@ public partial class MainWindow : Window
             return;
         }
         if (_p.Mesh == null) { Log("Нет сетки."); return; }
+        if (what == "msh")
+        {
+            if (await AskSavePath("Экспорт сетки Gmsh", _p.Name, "msh") is { } pm) { MeshImport.WriteGmsh(pm, _p.Mesh); Log("Записан " + pm); }
+            return;
+        }
         if (what != "vtk" && _p.Solver == null) { Log("Нет решения."); return; }
         if (_busy) { Log("Дождитесь окончания расчёта."); return; }
         switch (what)
@@ -507,6 +512,7 @@ public partial class MainWindow : Window
     private List<Polyline> SafeBodies()
     {
         var list = new List<Polyline>();
+        if (_p.MeshKind == MeshKind.Imported) return list; // геометрия задана сеткой
         foreach (var b in _p.Bodies)
         {
             try { list.Add(b.Build()); }
@@ -523,7 +529,8 @@ public partial class MainWindow : Window
     {
         _gfx = Gfx.Geometry;
         Graphics.Streamlines = null; Graphics.ProbeLine = null;
-        Graphics.Bodies = _p.MeshKind == MeshKind.Channel && _p.Mesh == null ? Array.Empty<Polyline>() : SafeBodies();
+        if (_p.MeshKind == MeshKind.Imported && _p.Mesh != null) { ShowMesh(); return; }
+        Graphics.Bodies = _p.MeshKind is MeshKind.Channel or MeshKind.Imported && _p.Mesh == null ? Array.Empty<Polyline>() : SafeBodies();
         Graphics.SetMesh(null);
         Graphics.Title = "Геометрия";
         Graphics.Subtitle = _p.Name;
@@ -838,7 +845,7 @@ public partial class MainWindow : Window
                         RefreshResidualPlot(); RefreshForcePlot();
                         SetStatus($"Итерация {offset + it}, невязка {copy.Max().ToString("0.00e+00", Ci)}");
                     }
-                    if (cv != null && nv != null && _gfx == Gfx.Contours && _field == field) ApplyField(cv, nv);
+                    if (cv != null && nv != null && _gfx == Gfx.Contours && _field == field && _p.Mesh == mesh) ApplyField(cv, nv);
                 });
                 return true;
             }, ct), ct);
@@ -1174,6 +1181,32 @@ public partial class MainWindow : Window
             Graphics.FitBox(new Vec2(-1.5, -3), new Vec2(14, 3)); await Shot("19-karman");
             ViewTabs.SelectedIndex = 1; SelectPage("run"); await Shot("20-unsteady");
             SaveControlPng(ForcePlot, Path.Combine(dir, "21-unsteady-forces.png"));
+        }
+        if (Environment.GetEnvironmentVariable("A2D_SHOT_STAGE4") == "1")
+        {
+            // адаптация по скачкам: трансзвуковой профиль на треугольной сетке
+            NewFromTemplate(CaseTemplates.Find("transonic")!);
+            _p.MeshKind = MeshKind.Triangular; _p.Unstructured.SurfacePoints = 140; _p.Unstructured.MaxCellSize = 3; _p.Setup.Methods.VenkatK = 5;
+            await BuildMesh(); Initialize(); await RunSolver(400);
+            _p.Adaptation.Criterion = AdaptCriterion.Shock; _p.Adaptation.RefineFraction = 0.03;
+            for (int k = 0; k < 2; k++) { await AdaptMesh(); await RunSolver(300); }
+            SelectPage("adapt"); ShowMesh(); Graphics.FitBox(new Vec2(-0.1, -0.35), new Vec2(1.2, 0.55)); await Shot("22-adapt-mesh");
+            _field = FieldKind.Mach; _gfx = Gfx.Contours; ShowResults(); Graphics.FitBox(new Vec2(-0.1, -0.35), new Vec2(1.2, 0.55)); await Shot("23-adapt-mach");
+            // импорт Plot3D: O-сетка вокруг круга
+            var path = Path.Combine(dir, "ogrid.x");
+            var sb = new StringBuilder(); int ni = 97, nj = 41; sb.Append(ni).Append(' ').Append(nj).Append('\n');
+            var xs = new List<double>(); var ys = new List<double>();
+            for (int j = 0; j < nj; j++) for (int i = 0; i < ni; i++)
+            { double rr = 0.5 * Math.Pow(30, (double)j / (nj - 1)), t = 2 * Math.PI * i / (ni - 1); xs.Add(0.5 + rr * Math.Cos(t)); ys.Add(rr * Math.Sin(t)); }
+            foreach (var v in xs.Concat(ys)) sb.Append(v.ToString("R", Ci)).Append('\n');
+            await File.WriteAllTextAsync(path, sb.ToString());
+            NewProject(); await ImportMesh(path); File.Delete(path);
+            Graphics.FitBox(new Vec2(-1.5, -1.2), new Vec2(2.5, 1.2)); await Shot("24-import");
+            // гибридная сетка: профиль с закрылком, слои в зазоре ограничены
+            NewFromTemplate(CaseTemplates.Find("multi")!);
+            _p.MeshKind = MeshKind.Hybrid; _p.Unstructured.AutoLayerCount = true; _p.Unstructured.FirstLayerHeight = 5e-4;
+            SyncRibbon(); await BuildMesh(); SelectPage("mesh"); ShowMesh();
+            Graphics.FitBox(new Vec2(0.85, -0.17), new Vec2(1.15, 0.05)); await Shot("25-hybrid-gap");
         }
         if (Environment.GetEnvironmentVariable("A2D_SHOT_UNDO") == "1")
         {

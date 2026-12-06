@@ -34,6 +34,15 @@ public sealed class UnstructuredMeshSettings
     public int LayerCount { get; set; } = 15;
     public double FirstLayerHeight { get; set; } = 1e-3;
     public double LayerGrowth { get; set; } = 1.2;
+    /// <summary>Целевой y+ для первой ячейки (0 — высота задаётся вручную). Высота считается по опорным величинам.</summary>
+    public double TargetYPlus { get; set; } = 0;
+    /// <summary>Число слоёв подбирается так, чтобы верхний слой плавно переходил в треугольники.</summary>
+    public bool AutoLayerCount { get; set; } = false;
+    /// <summary>Отношение высоты последнего слоя к шагу по поверхности при автоматическом числе слоёв.</summary>
+    public double TransitionRatio { get; set; } = 0.6;
+    public int MaxLayers { get; set; } = 40;
+    /// <summary>Ограничение толщины слоёв в узких зазорах (между телами, в вогнутостях) — слои не пересекаются.</summary>
+    public bool ProximityLimit { get; set; } = true;
 
     public string FarfieldZone { get; set; } = "farfield";
     public string InletZone { get; set; } = "inlet";
@@ -74,14 +83,20 @@ public static class UnstructuredGenerator
         var surfaces = new List<Polyline>();
         var layerData = new List<(List<Vec2[]> Layers, string Zone)>();
         double hBodyMin = double.MaxValue;
-        foreach (var b in bodies)
+        var allSurf = bodies.Select(b => StructuredGenerator.ResampleAirfoil(b.Shape, s.SurfacePoints, s.SurfaceClustering)).ToList();
+        for (int bi = 0; bi < bodies.Count; bi++)
         {
-            var surf = StructuredGenerator.ResampleAirfoil(b.Shape, s.SurfacePoints, s.SurfaceClustering);
+            var b = bodies[bi];
+            var surf = allSurf[bi];
             surfaces.Add(surf);
             if (s.PrismLayers && s.LayerCount > 0)
             {
-                var heights = LayerMarching.GrowthHeights(s.FirstLayerHeight, s.LayerGrowth, s.LayerCount);
-                var layers = LayerMarching.March(surf.Points, true, outwardLeft: false, heights, smoothing: 0.15);
+                int nl = s.AutoLayerCount ? AutoLayers(surf, s) : s.LayerCount;
+                var heights = LayerMarching.GrowthHeights(s.FirstLayerHeight, s.LayerGrowth, nl);
+                double[]? scale = s.ProximityLimit
+                    ? ProximityScale(surf.Points, allSurf.Where((_, k) => k != bi).Select(p => p.Points).Append(outer.Points), heights.Sum())
+                    : null;
+                var layers = LayerMarching.March(surf.Points, true, outwardLeft: false, heights, smoothing: 0.15, pointScale: scale);
                 layerData.Add((layers, b.Zone));
                 var top = new Polyline(layers[^1], true, b.Shape.Name + "-layer");
                 // Контур отверстия для треугольной части — по ч.с. не обязателен, Inside работает по чётности
@@ -141,6 +156,75 @@ public static class UnstructuredGenerator
             }
         }
         return new Mesh2D(nodes, cells, (a, b) => tags.TryGetValue(DelaunayMesher.Key(a, b), out var z) ? z : null);
+    }
+
+    /// <summary>Число слоёв: последний слой ≈ TransitionRatio × медианный шаг по поверхности.</summary>
+    public static int AutoLayers(Polyline surf, UnstructuredMeshSettings s)
+    {
+        var ds = new List<double>();
+        for (int i = 0; i < surf.Points.Count; i++) ds.Add(Vec2.Dist(surf.Points[i], surf.Points[(i + 1) % surf.Points.Count]));
+        ds.Sort();
+        double target = s.TransitionRatio * ds[ds.Count / 2];
+        double g = Math.Max(s.LayerGrowth, 1.01), h1 = Math.Max(s.FirstLayerHeight, 1e-12);
+        int n = target > h1 ? (int)Math.Ceiling(Math.Log(target / h1) / Math.Log(g)) + 1 : 1;
+        return Math.Clamp(n, 3, Math.Max(3, s.MaxLayers));
+    }
+
+    /// <summary>
+    /// Множители толщины слоёв по точкам поверхности: расстояние до других тел и внешней границы, луч по нормали до своей поверхности (вогнутости); толщина слоёв не больше 40 % зазора. Множители сглажены вдоль контура.
+    /// </summary>
+    public static double[]? ProximityScale(IReadOnlyList<Vec2> surf, IEnumerable<IReadOnlyList<Vec2>> others, double thickness)
+    {
+        int n = surf.Count;
+        var pts = surf.ToArray();
+        var nrm = LayerMarching.Normals(pts, true, false);
+        var segs = new List<(Vec2 A, Vec2 B)>();
+        foreach (var o in others) for (int i = 0; i < o.Count; i++) segs.Add((o[i], o[(i + 1) % o.Count]));
+        var s0 = new double[n];
+        bool any = false;
+        for (int i = 0; i < n; i++)
+        {
+            double gap = double.MaxValue;
+            var p = pts[i]; var d = nrm[i];
+            // другие тела и внешняя граница — по кратчайшему расстоянию (надёжно и при косом сближении слоёв)
+            foreach (var (a, b) in segs) gap = Math.Min(gap, Vec2.Dist(p, Closest(p, a, b)));
+            // своя поверхность, кроме соседних сегментов
+            for (int k = 0; k < n; k++)
+            {
+                int k1 = (k + 1) % n;
+                if (k == i || k1 == i || k == (i - 1 + n) % n || k1 == (i + 1) % n) continue;
+                gap = Math.Min(gap, Ray(p, d, pts[k], pts[k1]));
+            }
+            s0[i] = gap < double.MaxValue ? Math.Min(1, 0.4 * gap / Math.Max(thickness, 1e-300)) : 1;
+            if (s0[i] < 1) any = true;
+        }
+        if (!any) return null;
+        var sc = (double[])s0.Clone();
+        for (int pass = 0; pass < 30; pass++)
+        {
+            var t = (double[])sc.Clone();
+            for (int i = 0; i < n; i++) t[i] = Math.Min(s0[i], 0.5 * sc[i] + 0.25 * (sc[(i - 1 + n) % n] + sc[(i + 1) % n]));
+            sc = t;
+        }
+        return sc;
+    }
+
+    private static Vec2 Closest(Vec2 p, Vec2 a, Vec2 b)
+    {
+        var d = b - a;
+        double t = d.LengthSq > 0 ? Math.Clamp(Vec2.Dot(p - a, d) / d.LengthSq, 0, 1) : 0;
+        return a + d * t;
+    }
+
+    /// <summary>Расстояние вдоль луча p + t·d (t &gt; 0) до отрезка ab; MaxValue — нет пересечения.</summary>
+    private static double Ray(Vec2 p, Vec2 d, Vec2 a, Vec2 b)
+    {
+        var e = b - a;
+        double den = Vec2.Cross(d, e);
+        if (Math.Abs(den) < 1e-300) return double.MaxValue;
+        var w = a - p;
+        double t = Vec2.Cross(w, e) / den, u = Vec2.Cross(w, d) / den;
+        return t > 1e-12 && u >= 0 && u <= 1 ? t : double.MaxValue;
     }
 
     private static double MeanSpacing(Polyline p) => p.Length / p.SegmentCount;

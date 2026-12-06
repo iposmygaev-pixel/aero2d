@@ -298,11 +298,14 @@ public sealed class KOmegaSstModel : ITurbulenceModel
         }
     }
 
-    /// <summary>k и ω меняются не более чем в 1.5 раза за итерацию.</summary>
+    /// <summary>
+    /// k и ω растут не более чем в 1.5 раза и убывают не более чем вдвое за итерацию. Относительное ограничение спада
+    /// не даёт ω обнулиться в ячейке за один шаг (иначе μt = ρk/ω неограниченно растёт и расчёт расходится).
+    /// </summary>
     public double ClampIncrement(int eq, double cur, double d, double wScale)
     {
         double lim = 0.5 * Math.Max(cur, wScale * 0.01);
-        return Math.Clamp(d, -lim * 1.5, lim);
+        return Math.Clamp(d, -0.5 * Math.Max(cur, 0), lim);
     }
 
     public bool IsPositive(int eq) => true;

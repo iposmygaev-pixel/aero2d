@@ -98,16 +98,33 @@ public partial class MainWindow
                 if (_p.MeshKind == MeshKind.Hybrid)
                 {
                     g2.AddHeader("Призматические слои");
-                    g2.AddObject(_p.Unstructured, "LayerCount", "FirstLayerHeight", "LayerGrowth");
+                    g2.AddObject(_p.Unstructured, "TargetYPlus");
+                    if (_p.Unstructured.TargetYPlus <= 0) g2.AddObject(_p.Unstructured, "FirstLayerHeight");
+                    g2.AddObject(_p.Unstructured, "LayerGrowth", "AutoLayerCount");
+                    g2.AddObject(_p.Unstructured, _p.Unstructured.AutoLayerCount ? new[] { "TransitionRatio", "MaxLayers" } : new[] { "LayerCount" });
+                    g2.AddObject(_p.Unstructured, "ProximityLimit");
                 }
                 Note("Триангуляция Делоне с улучшением Рупперта; размер ячейки растёт от тел к внешней границе.");
+                if (_p.MeshKind == MeshKind.Hybrid)
+                {
+                    Note(YPlusNote());
+                    Note("Автоматическое число слоёв: верхний слой по высоте близок к шагу по поверхности — плавный переход к треугольникам. " +
+                         "В узких зазорах (между телами, у закрылка) толщина слоёв уменьшается до 40 % зазора, чтобы слои не пересекались.");
+                }
+                break;
+            case MeshKind.Imported:
+                g2.AddObject(_p.Import, "Path", "Format", "Scale", "Naming", "MergeTolerance");
+                Button("Выбрать файл…", () => _ = Safe(ImportMeshDialog));
+                Note("Gmsh: ASCII-формат 2.2 или 4.1 (треугольники, четырёхугольники; для элементов высокого порядка берутся угловые узлы). " +
+                     "Зоны границ — физические группы линий. Plot3D: текстовый формат, один или несколько блоков, 2D или 3D (берётся плоскость k = 1); " +
+                     "совпадающие узлы (разрезы O/C-сеток, стыки блоков) сливаются. В Plot3D нет имён границ — удобно называть зоны по контурам.");
                 break;
             case MeshKind.Channel:
                 g2.AddObject(_p.Channel);
                 Note("Прямоугольный канал (вход слева, выход справа) с бугорком на нижней стенке — для внутренних задач и проверки решателя.");
                 break;
         }
-        g2.Changed += name => { if (name == "Farfield") ShowPage(tag); };
+        g2.Changed += name => { if (name is "Farfield" or "TargetYPlus" or "AutoLayerCount") ShowPage(tag); };
         AsyncButton("Построить сетку", BuildMesh, true);
         if (_p.Mesh != null) Button("Показать сетку", ShowMesh);
     }
@@ -138,6 +155,52 @@ public partial class MainWindow
             Log($"Ячеек с ортогональным качеством < {_qualityThreshold.ToString(Ci)}: {hl.Count(x => x)}");
         }));
         Note("Ортогональное качество: 0 — плохо, 1 — идеально (рекомендуется > 0.1). Скошенность: 0 — идеально, > 0.9 — плохо.");
+    }
+
+    private string YPlusNote()
+    {
+        var u = _p.Unstructured;
+        if (_p.Bodies.Count == 0) return "";
+        var rf = _p.Setup.Reference;
+        double mu = _p.Setup.Material.Mu(rf.Pressure / (rf.Density * _p.Setup.Material.R));
+        double L = _p.Bodies[0].Chord;
+        double re = rf.Density * rf.Velocity * L / mu;
+        double h1 = YPlus.FirstLayerHeight(1, rf.Velocity, rf.Density, mu, L);
+        return string.Create(Ci, $"Re по хорде ≈ {re:E2}: для y+ = 1 высота 1-го слоя ≈ {h1:E2} м (оценка по трению пластины). ") +
+               (u.TargetYPlus > 0 ? string.Create(Ci, $"Будет использовано {h1 * u.TargetYPlus:E2} м.") : "");
+    }
+
+    private void PageAdapt(string tag)
+    {
+        TaskTitle.Text = "Адаптация сетки";
+        var a = _p.Adaptation;
+        var g = NewGrid();
+        g.AddObject(a, "Criterion");
+        switch (a.Criterion)
+        {
+            case AdaptCriterion.Gradient: g.AddObject(a, "Field", "RefineFraction", "Threshold"); break;
+            case AdaptCriterion.Shock: g.AddObject(a, "RefineFraction", "Threshold"); break;
+            case AdaptCriterion.Region: g.AddObject(a, "RegionMin", "RegionMax"); break;
+            case AdaptCriterion.Boundary: g.AddObject(a, "Zone", "ZoneLayers"); break;
+        }
+        g.AddHeader("Ограничения");
+        g.AddObject(a, "MaxLevel", "MinCellSize", "MaxCells", "MaxAspectRatio", "ProjectToGeometry");
+        g.Changed += name => { if (name == "Criterion") ShowPage(tag); };
+        if (_p.Mesh is { } m)
+        {
+            int maxLevel = m.CellLevel?.DefaultIfEmpty().Max() ?? 0;
+            Note($"Сетка: {m.CellCount} ячеек, максимальный уровень измельчения {maxLevel}.");
+        }
+        var r = Row();
+        r.Children.Add(MakeButton("Отметить ячейки", () => _ = Safe(MarkAdaptCells)));
+        var b = MakeButton("Адаптировать", () => _ = Safe(AdaptMesh));
+        b.Classes.Add("accent");
+        r.Children.Add(b);
+        Note("Отмеченные ячейки делятся на 4 (треугольники) или на четырёхугольники вокруг центра; у соседей появляются висячие узлы — " +
+             "такие ячейки считаются многоугольниками. Уровни соседних ячеек отличаются не более чем на 1. Решение переносится " +
+             "консервативно (линейная реконструкция с ограничителем), расчёт продолжается с перенесённого поля.");
+        Note("Градиент: измельчаются ячейки с наибольшим перепадом величины между соседями. Скачки: перепад давления в зонах сжатия. " +
+             "Вытянутые пристеночные ячейки по умолчанию не измельчаются. Чтобы вернуться к исходной сетке, постройте её заново (F5).");
     }
 
     private void PageZones(string tag)

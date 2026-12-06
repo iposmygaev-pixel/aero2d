@@ -850,6 +850,19 @@ public sealed class FvSolver
     /// <summary>Первая переменная турбулентности (ν̃ для модели SA), 0 — без турбулентности.</summary>
     public double NuTilde(int c) => _nTurb > 0 ? Q[c * NVar + _nFlow] : 0;
     public bool IsCompressible => Flow.IsCompressible;
+
+    /// <summary>Допустимое состояние ячейки: конечные значения, ρ &gt; 0, p &gt; 0 (сжимаемый), турбулентные переменные ≥ 0.</summary>
+    public bool IsAdmissible(ReadOnlySpan<double> w)
+    {
+        Span<double> q = stackalloc double[NVar];
+        foreach (var v in w) if (!double.IsFinite(v)) return false;
+        ConsToPrim(w, q);
+        foreach (var v in q) if (!double.IsFinite(v)) return false;
+        if (Flow.Density(q) <= 0) return false;
+        if (Flow.IsCompressible && Flow.Pressure(q) <= 0) return false;
+        for (int k = _nFlow; k < NVar; k++) if (q[k] < 0) return false;
+        return true;
+    }
     public bool HasTurbulence => _nTurb > 0;
 
     /// <summary>Переменная модели турбулентности по имени уравнения (0, если её нет).</summary>

@@ -284,6 +284,25 @@ public sealed class IconView : Control
                 Poly(Paper, null, 0, 22, 20.5, 28, 24, 22, 27.5);
                 break;
             case "mesh-check": Grid(Gray, 3, 3, 20, 20, 4, 4, 1); Check(Green, 24, 24); break;
+            case "mesh-import":
+                Grid(Blue, 12, 3, 18, 18, 3, 3, 1);
+                Arrow(Green, 2.6, 2, 26, 17, 26, 4.5);
+                break;
+            case "mesh-export":
+                Grid(Blue, 3, 3, 18, 18, 3, 3, 1);
+                Arrow(Blue, 2.6, 14, 26, 30, 26, 4.5);
+                break;
+            case "adapt":
+                Grid(Gray, 3, 3, 26, 26, 2, 2, 1);
+                Grid(Orange, 3, 3, 13, 13, 2, 2, 1);
+                Grid(Red, 3, 3, 6.5, 6.5, 2, 2, 0.8);
+                break;
+            case "adapt-run":
+                Grid(Gray, 3, 3, 20, 20, 2, 2, 1);
+                Grid(Orange, 3, 3, 10, 10, 2, 2, 1);
+                Circle(Green, null, 24, 24, 6.5);
+                Poly(Paper, null, 0, 22, 20.5, 28, 24, 22, 27.5);
+                break;
             case "mesh-quality":
                 Grid(Gray, 3, 3, 24, 24, 4, 4, 1);
                 Rect(Red, null, 15.2, 9.2, 5.6, 5.6); Rect(Orange, null, 9.2, 15.2, 5.6, 5.6);
