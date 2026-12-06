@@ -207,6 +207,7 @@ public sealed partial class FvSolver
         Array.Clear(_resNorm); _normCount = 0; Cfl = Setup.Controls.Cfl; _prevResSum = double.NaN;
         ForgetLastStep();
         UpdateViscosity();
+        InitializeNearWall();
     }
 
     /// <summary>Инициализация заданным полем скорости (например, потенциальным из панельного метода).</summary>
@@ -223,6 +224,30 @@ public sealed partial class FvSolver
         }
         ForgetLastStep();
         UpdateViscosity();
+        InitializeNearWall();
+    }
+
+    /// <summary>
+    /// Начальное поле турбулентности у стенок по аналитическому пристенному решению модели (для k-ω — ω = 6ν/(β₁d²)):
+    /// иначе ω за первые десятки итераций растёт от значения набегающего потока на 8–10 порядков, а течение
+    /// у стенки всё это время рассчитывается с неверной турбулентной вязкостью.
+    /// </summary>
+    private void InitializeNearWall()
+    {
+        if (Turbulence == null) return;
+        bool changed = false;
+        Span<double> q = stackalloc double[NVar]; Span<double> w = stackalloc double[NVar];
+        for (int c = 0; c < _nc; c++)
+        {
+            var qc = Q.AsSpan(c * NVar, NVar);
+            qc.CopyTo(q);
+            double nu = Mu[c] / Flow.Density(q);
+            if (!Turbulence.InitialValue(q[_nFlow..], nu, WallDistance[c])) continue;
+            PrimToCons(q, w);
+            q.CopyTo(qc); w.CopyTo(W.AsSpan(c * NVar, NVar));
+            changed = true;
+        }
+        if (changed) UpdateViscosity();
     }
 
     /// <summary>Пересчитать μ и μt по текущим примитивным переменным.</summary>
@@ -327,12 +352,33 @@ public sealed partial class FvSolver
             _cflCeiling = Cfl;
             RejectedSteps++;
         }
+        else if (ShouldRollBack(scaled, second))
+        {
+            // Откат к лучшему состоянию: невязка медленно (по шагам меньше чем в RejectGrowth раз), но далеко ушла
+            // вверх от наименьшей — расчёт расходится. Возврат к состоянию с наименьшей невязкой и CFL вчетверо меньше,
+            // чем тогда.
+            Array.Copy(_wBest!, W, W.Length);
+            for (int c = 0; c < _nc; c++) ConsToPrim(W.AsSpan(c * NVar, NVar), Q.AsSpan(c * NVar, NVar));
+            UpdateViscosity();
+            UpdateWallViscosity();
+            ComputeResidual(second);
+            scaled = ScaledResidual();
+            Cfl = Math.Max(Setup.Controls.Cfl * 0.1, _bestCfl * RejectCflFactor);
+            _bestCfl = Cfl;
+            // опорный уровень — фактическая невязка восстановленного состояния: повторный откат возможен,
+            // только если расчёт снова уйдёт от него вверх
+            _bestSum = FlowResidualSum(scaled);
+            _cflCeiling = Cfl;
+            RollBacks++;
+        }
+        RememberBest(scaled, second);
         ComputeTimeSteps();
         if (RejectionActive)
         {
             _wBackup ??= new double[W.Length];
             Array.Copy(W, _wBackup, W.Length);
             _backupSecond = second;
+            _backupDiscretization = _discretization;
         }
 
         Integrator.Step(this, second);
@@ -341,6 +387,7 @@ public sealed partial class FvSolver
         AdaptCfl(scaled);
         ResidualHistory.Add(scaled);
         ForceHistory.Add(Forces());
+        UpdateLimiterFreeze(scaled, second);
         return scaled;
     }
 
@@ -365,6 +412,7 @@ public sealed partial class FvSolver
     public int RejectedSteps { get; private set; }
     private double[]? _wBackup;
     private bool _backupSecond;
+    private int _backupDiscretization;
     /// <summary>Временный потолок CFL после отклонения шага: растёт на 2 % за итерацию до наибольшего.</summary>
     private double _cflCeiling = double.PositiveInfinity;
 
@@ -372,11 +420,133 @@ public sealed partial class FvSolver
     private bool RejectionActive => Integrator is NewtonKrylovIntegrator && _wn == null && _normCount >= 5;
 
     /// <summary>Поле задано извне — предыдущий шаг не с чем сравнивать.</summary>
-    private void ForgetLastStep() { _wBackup = null; _cflCeiling = double.PositiveInfinity; }
+    private void ForgetLastStep() { _wBackup = null; _wBest = null; _cflCeiling = double.PositiveInfinity; UnfreezeLimiter(); }
+
+    // ---------- откат к лучшему состоянию ----------
+    /// <summary>Во сколько раз сумма невязок уравнений течения может превысить наименьшую, прежде чем расчёт откатится к лучшему состоянию.</summary>
+    public const double RollBackGrowth = 10;
+    /// <summary>
+    /// Откат — только если сумма невязок течения к тому же выше начального уровня (невязки нормированы на первые итерации):
+    /// физический переходный процесс (развитие турбулентности в пограничном слое, сход вихря) поднимает невязку
+    /// на порядки над минимумом, но не выше начальной; расходящийся расчёт уходит выше неё.
+    /// </summary>
+    public const double RollBackLevel = 1;
+    /// <summary>Число откатов к лучшему состоянию.</summary>
+    public int RollBacks { get; private set; }
+    private double[]? _wBest;
+    private double _bestSum, _bestCfl;
+    private bool _bestSecond;
+    /// <summary>Номер дискретизации: меняется при заморозке и размораживании ограничителя (невязки до и после несравнимы).</summary>
+    private int _discretization, _bestDiscretization;
+
+    private bool ShouldRollBack(double[] scaled, bool second)
+    {
+        if (!RejectionActive || _wBest == null || second != _bestSecond || _bestDiscretization != _discretization) return false;
+        double sum = FlowResidualSum(scaled);
+        return !double.IsFinite(sum) || (sum > RollBackGrowth * _bestSum && sum > RollBackLevel);
+    }
+
+    /// <summary>Запомнить состояние, если его невязка наименьшая с начала расчёта (или с перехода ко второму порядку).</summary>
+    private void RememberBest(double[] scaled, bool second)
+    {
+        if (!RejectionActive) return;
+        double sum = FlowResidualSum(scaled);
+        if (!double.IsFinite(sum)) return;
+        if (_wBest != null && second == _bestSecond && _bestDiscretization == _discretization && sum >= _bestSum) return;
+        _wBest ??= new double[W.Length];
+        Array.Copy(W, _wBest, W.Length);
+        _bestSum = sum; _bestCfl = Cfl; _bestSecond = second; _bestDiscretization = _discretization;
+    }
+
+    // ---------- заморозка ограничителя ----------
+    /// <summary>Окно (итераций), за которое проверяется застой невязки перед заморозкой ограничителя.</summary>
+    public const int FreezeWindow = 50;
+    /// <summary>Заморозка допускается, когда невязки уравнений течения ниже этого уровня.</summary>
+    public const double FreezeBelow = 1e-2;
+    /// <summary>Застой: наименьшая невязка второй половины окна не ниже этой доли наименьшей невязки первой половины.</summary>
+    public const double FreezeStallRatio = 0.5;
+    /// <summary>Застой: за окно невязка колеблется не больше чем в столько раз (плато, а не сильные колебания).</summary>
+    public const double FreezeSpread = 3;
+
+    private bool _limiterFrozen;
+    private double _freezeLevel, _freezeAllowedBelow = FreezeBelow;
+    private int _guardsAtFreeze;
+    private int _freezeCheckFrom;
+
+    /// <summary>Ограничитель заморожен: его значения в ячейках не пересчитываются (невязка дифференцируема, Ньютон сходится).</summary>
+    public bool LimiterFrozen => _limiterFrozen;
+    /// <summary>Итерация, на которой ограничитель был заморожен последний раз (−1 — не замораживался).</summary>
+    public int LimiterFrozenAt { get; private set; } = -1;
+
+    private void UnfreezeLimiter()
+    {
+        if (_limiterFrozen) _discretization++;
+        _limiterFrozen = false; _freezeCheckFrom = Iteration; _freezeAllowedBelow = FreezeBelow;
+    }
+
+    /// <summary>
+    /// Ограничитель (Венкатакришнан, Барт) — недифференцируемая функция решения: у скачков его значения «переключаются»
+    /// от итерации к итерации, и невязка застывает на уровне 1e-3…1e-2, хотя линейная система решается точно.
+    /// При застое в стационарном расчёте второго порядка значения ограничителя фиксируются: дискретизация становится
+    /// гладкой, и метод Ньютона сходится до машинной точности. Если невязка затем выросла в 100 раз (сменился режим
+    /// течения), ограничитель снова пересчитывается.
+    /// </summary>
+    private void UpdateLimiterFreeze(double[] scaled, bool second)
+    {
+        bool allowed = Setup.Methods.FreezeLimiter && second && _wn == null && Setup.Methods.Limiter != LimiterKind.None;
+        if (!allowed) { if (_limiterFrozen) UnfreezeLimiter(); return; }
+        double r = FlowResidualMax(scaled);
+        if (_limiterFrozen)
+        {
+            // замороженная дискретизация неустойчива (ограничитель зафиксирован далеко от решения): снова пересчитывать,
+            // следующая заморозка — только на порядок ниже
+            if (!double.IsFinite(r) || r > 10 * _freezeLevel || RejectedSteps + RollBacks > _guardsAtFreeze)
+            {
+                double level = _freezeLevel;
+                UnfreezeLimiter();
+                _freezeAllowedBelow = 0.1 * level;
+            }
+            return;
+        }
+        int n = ResidualHistory.Count;
+        if (!(r < _freezeAllowedBelow) || Iteration - Math.Max(_freezeCheckFrom, Setup.Controls.FirstOrderIterations) < FreezeWindow || n < FreezeWindow) return;
+        // застой — плато: за окно невязка колеблется не больше чем в FreezeSpread раз и вторая половина окна
+        // не ниже половины первой (медленная, но идущая сходимость или сильные колебания — не застой)
+        double lo = double.MaxValue, hi = 0, loFirst = double.MaxValue, loSecond = double.MaxValue;
+        for (int i = n - FreezeWindow; i < n; i++)
+        {
+            double x = FlowResidualMax(ResidualHistory[i]);
+            lo = Math.Min(lo, x); hi = Math.Max(hi, x);
+            if (i < n - FreezeWindow / 2) loFirst = Math.Min(loFirst, x); else loSecond = Math.Min(loSecond, x);
+        }
+        if (hi <= FreezeSpread * lo && loSecond >= FreezeStallRatio * loFirst)
+        {
+            _limiterFrozen = true; _discretization++; _freezeLevel = r; LimiterFrozenAt = Iteration; _guardsAtFreeze = RejectedSteps + RollBacks;
+        }
+    }
+
+    /// <summary>
+    /// Сумма невязок уравнений течения. Невязки уравнений турбулентности нормированы по однородному начальному полю
+    /// и при развитии турбулентности законно растут на порядки — для обнаружения расхождения они не годятся.
+    /// </summary>
+    private double FlowResidualSum(double[] scaled)
+    {
+        double r = 0;
+        for (int k = 0; k < Math.Min(_nFlow, scaled.Length); k++) r += scaled[k];
+        return r;
+    }
+
+    private double FlowResidualMax(double[] scaled)
+    {
+        double r = 0;
+        for (int k = 0; k < Math.Min(_nFlow, scaled.Length); k++) r = Math.Max(r, scaled[k]);
+        return r;
+    }
 
     private bool ShouldRejectLastStep(double[] scaled, bool second)
     {
-        if (!RejectionActive || _wBackup == null || second != _backupSecond || double.IsNaN(_prevResSum)) return false;
+        if (!RejectionActive || _wBackup == null || second != _backupSecond || _backupDiscretization != _discretization
+            || double.IsNaN(_prevResSum)) return false;
         double sum = 0;
         foreach (var x in scaled) sum += x;
         return !double.IsFinite(sum) || sum > RejectGrowth * _prevResSum;

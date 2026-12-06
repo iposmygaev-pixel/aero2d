@@ -19,6 +19,11 @@ public interface ITurbulenceModel
     void WallValue(Span<double> qt);
     /// <summary>Значения на стенке с учётом ν и расстояния d от центра пристенной ячейки (ω в моделях k-ω).</summary>
     void WallValue(Span<double> qt, double nu, double d) => WallValue(qt);
+    /// <summary>
+    /// Начальное значение в ячейке на расстоянии d от стенки (ν — кинематическая вязкость) по пристенному решению модели;
+    /// qt на входе — значение набегающего потока. Возвращает true, если значение изменено.
+    /// </summary>
+    bool InitialValue(Span<double> qt, double nu, double d) => false;
     /// <summary>Масштабы примитивных переменных (ограничитель, конечные разности).</summary>
     void Scales(ReadOnlySpan<double> qtFree, Span<double> qs);
     /// <summary>Турбулентная вязкость μt в ячейке c.</summary>
@@ -217,6 +222,16 @@ public sealed class KOmegaSstModel : ITurbulenceModel
     {
         qt[0] = 0;
         qt[1] = 60 * nu / (Beta1 * d * d);
+    }
+
+    /// <summary>ω = max(ω∞, 6ν/(β₁d²)) — пристенное решение уравнения ω (Ментер).</summary>
+    public bool InitialValue(Span<double> qt, double nu, double d)
+    {
+        if (!(d > 0) || !double.IsFinite(d)) return false;
+        double wWall = 6 * nu / (Beta1 * d * d);
+        if (!(wWall > qt[1])) return false;
+        qt[1] = wWall;
+        return true;
     }
 
     public void Scales(ReadOnlySpan<double> qtFree, Span<double> qs)

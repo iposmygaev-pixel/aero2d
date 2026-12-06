@@ -98,7 +98,7 @@ public static class Labels
         ["ReferenceValues.FlowAngleDeg"] = "Угол потока, °",
         // Методы
         ["SolutionMethods.Flux"] = "Схема потока", ["SolutionMethods.Order"] = "Порядок (поток)",
-        ["SolutionMethods.Limiter"] = "Ограничитель градиента", ["SolutionMethods.VenkatK"] = "Параметр K Венкатакришнана", ["SolutionMethods.LowMachCorrection"] = "Поправка Роу для малых M",
+        ["SolutionMethods.Limiter"] = "Ограничитель градиента", ["SolutionMethods.VenkatK"] = "Параметр K Венкатакришнана", ["SolutionMethods.FreezeLimiter"] = "Замораживать ограничитель при застое", ["SolutionMethods.LowMachCorrection"] = "Поправка Роу для малых M",
         ["SolutionMethods.TurbulenceOrder"] = "Порядок (турбулентность)",
         // Управление
         ["SolutionControls.TimeScheme"] = "Схема по псевдовремени", ["SolutionControls.GmresRestart"] = "GMRES: перезапуск",
