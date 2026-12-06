@@ -453,10 +453,11 @@ public sealed partial class FvSolver
     /// <summary>Заморозка допускается, когда невязки уравнений течения ниже этого уровня.</summary>
     public const double FreezeBelow = 1e-2;
     /// <summary>Застой: за окно невязка снизилась меньше чем в столько раз.</summary>
-    public const double FreezeStallRatio = 0.3;
+    public const double FreezeStallRatio = 0.5;
 
     private bool _limiterFrozen;
-    private double _freezeLevel;
+    private double _freezeLevel, _freezeAllowedBelow = FreezeBelow;
+    private int _guardsAtFreeze;
     private int _freezeCheckFrom;
 
     /// <summary>Ограничитель заморожен: его значения в ячейках не пересчитываются (невязка дифференцируема, Ньютон сходится).</summary>
@@ -464,7 +465,7 @@ public sealed partial class FvSolver
     /// <summary>Итерация, на которой ограничитель был заморожен последний раз (−1 — не замораживался).</summary>
     public int LimiterFrozenAt { get; private set; } = -1;
 
-    private void UnfreezeLimiter() { _limiterFrozen = false; _freezeCheckFrom = Iteration; }
+    private void UnfreezeLimiter() { _limiterFrozen = false; _freezeCheckFrom = Iteration; _freezeAllowedBelow = FreezeBelow; }
 
     /// <summary>
     /// Ограничитель (Венкатакришнан, Барт) — недифференцируемая функция решения: у скачков его значения «переключаются»
@@ -480,15 +481,22 @@ public sealed partial class FvSolver
         double r = FlowResidualMax(scaled);
         if (_limiterFrozen)
         {
-            if (!double.IsFinite(r) || r > 100 * _freezeLevel) UnfreezeLimiter();
+            // замороженная дискретизация неустойчива (ограничитель зафиксирован далеко от решения): снова пересчитывать,
+            // следующая заморозка — только на порядок ниже
+            if (!double.IsFinite(r) || r > 10 * _freezeLevel || RejectedSteps + RollBacks > _guardsAtFreeze)
+            {
+                double level = _freezeLevel;
+                UnfreezeLimiter();
+                _freezeAllowedBelow = 0.1 * level;
+            }
             return;
         }
         int n = ResidualHistory.Count;
-        if (!(r < FreezeBelow) || Iteration - Math.Max(_freezeCheckFrom, Setup.Controls.FirstOrderIterations) < FreezeWindow || n <= FreezeWindow) return;
+        if (!(r < _freezeAllowedBelow) || Iteration - Math.Max(_freezeCheckFrom, Setup.Controls.FirstOrderIterations) < FreezeWindow || n <= FreezeWindow) return;
         double rOld = FlowResidualMax(ResidualHistory[n - 1 - FreezeWindow]);
         if (r > FreezeStallRatio * rOld)
         {
-            _limiterFrozen = true; _freezeLevel = r; LimiterFrozenAt = Iteration;
+            _limiterFrozen = true; _freezeLevel = r; LimiterFrozenAt = Iteration; _guardsAtFreeze = RejectedSteps + RollBacks;
         }
     }
 
