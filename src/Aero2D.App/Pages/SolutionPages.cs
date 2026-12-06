@@ -57,6 +57,7 @@ public partial class MainWindow
         if (s.Solver == SolverKind.PressureBasedIncompressible) g.AddObject(s.Controls, "ArtificialCompressibility");
         g.AddObject(s.Controls, "UnderRelaxation");
         g.AddObject(s, "ConvergenceCriterion");
+        g.AddObject(s.Controls, "Threads");
         g.Changed += n => { SetupChanged(); if (n == "TimeScheme") ShowPage(tag); };
         Note(s.Controls.TimeScheme switch
         {
@@ -64,6 +65,8 @@ public partial class MainWindow
             TimeScheme.ImplicitLuSgs => "LU-SGS: дешёвая неявная схема, CFL до ~10–50.",
             _ => "Явная схема Рунге–Кутты: CFL ≤ 2, медленная сходимость; для проверки и отладки.",
         });
+        Note($"Параллельный счёт: невязка, сборка якобиана, ILU(0) (по подобластям сетки) и GMRES выполняются на {Par.Resolve(s.Controls.Threads)} из {Environment.ProcessorCount} логических ядер. " +
+             "Результат не зависит от числа потоков. Сетка крупнее ~5 тыс. ячеек разбивается на подобласти для параллельного ILU(0).");
     }
 
     private void PageUnsteady(string tag)
@@ -151,7 +154,7 @@ public partial class MainWindow
         if (_p.Solver != null)
         {
             var t0 = _p.Solver.Timing;
-            Note(string.Create(Ci, $"Время по этапам (с): невязка {t0[0]:F1}, якобиан {t0[1]:F1}, линейная система {t0[2]:F1}, прочее {t0[3]:F1}"));
+            Note(string.Create(Ci, $"Время по этапам (с): сборка якобиана {t0[0] / 1000:F1}, ILU(0) {t0[1] / 1000:F1}, GMRES {t0[2] / 1000:F1}, невязка {t0[3] / 1000:F1}; потоков {Par.Resolve(_p.Setup.Controls.Threads)}"));
         }
     }
 

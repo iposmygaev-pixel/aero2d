@@ -108,6 +108,7 @@ public static class Labels
         ["SolutionControls.FirstOrderIterations"] = "Итераций 1-го порядка в начале",
         ["SolutionControls.ArtificialCompressibility"] = "Иск. сжимаемость β (× U²)",
         ["SolutionControls.UnderRelaxation"] = "Нижняя релаксация",
+        ["SolutionControls.Threads"] = "Потоков (0 — все ядра)",
         // Панельный метод
         ["PanelSettings.AlphaDeg"] = "Угол атаки, °", ["PanelSettings.Reynolds"] = "Число Рейнольдса",
         ["PanelSettings.Mach"] = "Число Маха (поправка Кармана–Цяня)", ["PanelSettings.Panels"] = "Число панелей",

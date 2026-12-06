@@ -127,7 +127,10 @@ public sealed class LuSgsIntegrator : ITimeIntegrator
 public sealed class NewtonKrylovIntegrator : ITimeIntegrator
 {
     private BlockSparse? _jac;
+    private double[]? _dF;
     private readonly System.Diagnostics.Stopwatch _sw = new();
+    /// <summary>Число граней в пачке параллельного дифференцирования потоков.</summary>
+    private const int Batch = 8192;
 
     public void Step(FvSolver s, bool second)
     {
@@ -138,45 +141,63 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
             var nbrs = new int[nc][];
             for (int c = 0; c < nc; c++)
                 nbrs[c] = mesh.CellFaces[c].Select(f => mesh.Owner[f] == c ? mesh.Neighbour[f] : mesh.Owner[f]).Where(x => x >= 0).Distinct().ToArray();
-            _jac = new BlockSparse(nc, nv, nbrs);
+            _jac = new BlockSparse(nc, nv, nbrs, Aero2D.Core.Mesh.Partition.ForPreconditioner(mesh));
         }
         var J = _jac;
+        J.Threads = s.Threads;
         var W = s.W; var wScale = s.ConservativeScales; var srcJac = s.SourceJacobian;
         _sw.Restart();
         J.Clear();
         for (int c = 0; c < nc; c++) for (int k = 0; k < nv; k++)
             J.AddDiagScalar(c, k, mesh.CellArea[c] / s.TimeStep[c] + (k >= nfl ? srcJac[c * nt + (k - nfl)] * mesh.CellArea[c] : 0));
-        var dFL = new double[nn]; var dFR = new double[nn];
-        Span<double> wL = stackalloc double[nv], wR = stackalloc double[nv], F0 = stackalloc double[nv], F1 = stackalloc double[nv];
-        Span<double> qL = stackalloc double[nv], qR = stackalloc double[nv];
-        for (int f = 0; f < mesh.FaceCount; f++)
+        // Производные потоков считаются параллельно пачками граней, затем прибавляются к блокам
+        // последовательно в порядке номеров граней — матрица не зависит от числа потоков.
+        int nf = mesh.FaceCount, batch = Math.Min(nf, Batch);
+        if (_dF == null || _dF.Length < batch * 2 * nn) _dF = new double[batch * 2 * nn];
+        var dF = _dF;
+        for (int f0 = 0; f0 < nf; f0 += batch)
         {
-            int cL = mesh.Owner[f], cR = mesh.Neighbour[f];
-            double len = mesh.FaceLength[f];
-            for (int k = 0; k < nv; k++) { wL[k] = W[cL * nv + k]; wR[k] = cR >= 0 ? W[cR * nv + k] : 0; }
-            s.FaceFluxFirstOrder(f, wL, wR, F0, qL, qR);
-            for (int m = 0; m < nv; m++)
+            int f1 = Math.Min(nf, f0 + batch), fBase = f0;
+            Par.For(f1 - f0, s.Threads, (a, b) =>
             {
-                double h = 1e-7 * Math.Max(Math.Abs(wL[m]), wScale[m]);
-                double save = wL[m]; wL[m] += h;
-                s.FaceFluxFirstOrder(f, wL, wR, F1, qL, qR);
-                wL[m] = save;
-                for (int k = 0; k < nv; k++) dFL[k * nv + m] = (F1[k] - F0[k]) / h;
+                Span<double> wL = stackalloc double[nv], wR = stackalloc double[nv], F0 = stackalloc double[nv], F1 = stackalloc double[nv];
+                Span<double> qL = stackalloc double[nv], qR = stackalloc double[nv];
+                for (int f = fBase + a; f < fBase + b; f++)
+                {
+                    int cL = mesh.Owner[f], cR = mesh.Neighbour[f];
+                    var dFL = dF.AsSpan((f - fBase) * 2 * nn, nn); var dFR = dF.AsSpan((f - fBase) * 2 * nn + nn, nn);
+                    for (int k = 0; k < nv; k++) { wL[k] = W[cL * nv + k]; wR[k] = cR >= 0 ? W[cR * nv + k] : 0; }
+                    s.FaceFluxFirstOrder(f, wL, wR, F0, qL, qR);
+                    for (int m = 0; m < nv; m++)
+                    {
+                        double h = 1e-7 * Math.Max(Math.Abs(wL[m]), wScale[m]);
+                        double save = wL[m]; wL[m] += h;
+                        s.FaceFluxFirstOrder(f, wL, wR, F1, qL, qR);
+                        wL[m] = save;
+                        for (int k = 0; k < nv; k++) dFL[k * nv + m] = (F1[k] - F0[k]) / h;
+                        if (cR >= 0)
+                        {
+                            h = 1e-7 * Math.Max(Math.Abs(wR[m]), wScale[m]);
+                            save = wR[m]; wR[m] += h;
+                            s.FaceFluxFirstOrder(f, wL, wR, F1, qL, qR);
+                            wR[m] = save;
+                            for (int k = 0; k < nv; k++) dFR[k * nv + m] = (F1[k] - F0[k]) / h;
+                        }
+                    }
+                }
+            }, 64);
+            for (int f = f0; f < f1; f++)
+            {
+                int cL = mesh.Owner[f], cR = mesh.Neighbour[f];
+                double len = mesh.FaceLength[f];
+                var dFL = dF.AsSpan((f - f0) * 2 * nn, nn); var dFR = dF.AsSpan((f - f0) * 2 * nn + nn, nn);
+                J.Add(cL, cL, dFL, len);
                 if (cR >= 0)
                 {
-                    h = 1e-7 * Math.Max(Math.Abs(wR[m]), wScale[m]);
-                    save = wR[m]; wR[m] += h;
-                    s.FaceFluxFirstOrder(f, wL, wR, F1, qL, qR);
-                    wR[m] = save;
-                    for (int k = 0; k < nv; k++) dFR[k * nv + m] = (F1[k] - F0[k]) / h;
+                    J.Add(cL, cR, dFR, len);
+                    J.Add(cR, cL, dFL, -len);
+                    J.Add(cR, cR, dFR, -len);
                 }
-            }
-            J.Add(cL, cL, dFL, len);
-            if (cR >= 0)
-            {
-                J.Add(cL, cR, dFR, len);
-                J.Add(cR, cL, dFL, -len);
-                J.Add(cR, cR, dFR, -len);
             }
         }
         s.Timing[0] += _sw.Elapsed.TotalMilliseconds; _sw.Restart();
@@ -204,22 +225,34 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
         var mesh = s.Mesh;
         int nv = s.NVar, nc = mesh.CellCount;
         var scale = s.ConservativeScales;
-        double vmax = 0;
-        for (int c = 0; c < nc; c++) for (int k = 0; k < nv; k++) vmax = Math.Max(vmax, Math.Abs(v[c * nv + k]) / scale[k]);
+        var part = new double[(nc + 4095) / 4096];
+        Par.For(part.Length, s.Threads, (p0, p1) =>
+        {
+            for (int p = p0; p < p1; p++)
+            {
+                double m = 0;
+                for (int i = p * 4096 * nv, e = Math.Min(nc, (p + 1) * 4096) * nv; i < e; i++) m = Math.Max(m, Math.Abs(v[i]) / scale[i % nv]);
+                part[p] = m;
+            }
+        }, 1);
+        double vmax = part.Length > 0 ? part.Max() : 0;
         if (vmax == 0) { Array.Clear(y); return; }
         double eps = 1e-6 / vmax; // возмущение ~1e-6 от масштаба переменной
         _rp ??= new double[nc * nv];
         if (_rp.Length != nc * nv) _rp = new double[nc * nv];
         s.PerturbedResidual(v, eps, true, _rp);
-        var r0 = s.Residual;
-        for (int c = 0; c < nc; c++)
+        var r0 = s.Residual; var rp = _rp;
+        Par.For(nc, s.Threads, (c0, c1) =>
         {
-            double d = mesh.CellArea[c] / s.TimeStep[c];
-            for (int k = 0; k < nv; k++)
+            for (int c = c0; c < c1; c++)
             {
-                int i = c * nv + k;
-                y[i] = d * v[i] + (_rp[i] - r0[i]) / eps;
+                double d = mesh.CellArea[c] / s.TimeStep[c];
+                for (int k = 0; k < nv; k++)
+                {
+                    int i = c * nv + k;
+                    y[i] = d * v[i] + (rp[i] - r0[i]) / eps;
+                }
             }
-        }
+        }, 2048);
     }
 }

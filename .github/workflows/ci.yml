@@ -1,5 +1,5 @@
-# Сборка и тесты при каждом изменении; готовые приложения для macOS и Windows — в артефактах запуска.
-# При публикации тега v* (например, v0.2.0) создаётся релиз с архивами приложений.
+# Сборка и тесты при каждом изменении; установщики для Windows (.exe), macOS (.dmg) и Linux (.deb, .tar.gz) —
+# в артефактах запуска. При публикации тега v* (например, v0.5.0) создаётся релиз с установщиками.
 name: CI
 
 on:
@@ -38,8 +38,31 @@ jobs:
           name: test-results
           path: TestResults/*.trx
 
+  linux:
+    name: Пакеты Linux (.deb, .tar.gz)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Сборка пакетов
+        run: ./build/package-linux.sh
+      - name: Проверка установки .deb
+        run: |
+          sudo apt-get install -y ./artifacts/installer/aero2d_*_amd64.deb
+          test -x /opt/aero2d/Aero2D && test -f /opt/aero2d/docs/manual.md && test -L /usr/bin/aero2d
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aero2D-linux-x64
+          path: |
+            artifacts/installer/*.deb
+            artifacts/installer/*.tar.gz
+
   mac:
-    name: Приложение macOS (Apple Silicon)
+    name: Установщик macOS (Apple Silicon, .dmg)
     needs: test
     runs-on: macos-latest
     timeout-minutes: 30
@@ -48,17 +71,15 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - name: Сборка Aero2D.app
-        run: ./build/publish-mac.sh osx-arm64
-      - name: Архив
-        run: ditto -c -k --keepParent artifacts/publish/osx-arm64/Aero2D.app Aero2D-macos-arm64.zip
+      - name: Сборка Aero2D.app и образа .dmg
+        run: ./build/package-mac.sh osx-arm64
       - uses: actions/upload-artifact@v4
         with:
           name: Aero2D-macos-arm64
-          path: Aero2D-macos-arm64.zip
+          path: artifacts/installer/*.dmg
 
   windows:
-    name: Приложение Windows (x64)
+    name: Установщик Windows (x64)
     needs: test
     runs-on: windows-latest
     timeout-minutes: 30
@@ -67,21 +88,24 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - name: Сборка Aero2D.exe
+      - name: Inno Setup
         shell: pwsh
-        run: ./build/publish-win.ps1 -Rid win-x64
-      - name: Архив
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Сборка установщика и архива
         shell: pwsh
-        run: Compress-Archive -Path artifacts/publish/win-x64/* -DestinationPath Aero2D-windows-x64.zip
+        run: ./build/package-win.ps1 -Rid win-x64
       - uses: actions/upload-artifact@v4
         with:
           name: Aero2D-windows-x64
-          path: Aero2D-windows-x64.zip
+          path: |
+            artifacts/installer/*.exe
+            artifacts/installer/*.zip
 
   release:
     name: Релиз
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [mac, windows]
+    needs: [linux, mac, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -90,5 +114,5 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.zip
+          files: dist/*
           generate_release_notes: true

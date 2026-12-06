@@ -222,6 +222,12 @@ public sealed class IconView : Control
                 Rect(LightBlue, Dark, 5, 4, 14, 24, 1, 1.4);
                 Arrow(Red, 2.4, 13, 16, 29, 16, 4);
                 break;
+            case "manual":
+                Rect(LightBlue, Dark, 5, 3, 20, 26, 1.5, 1.4);
+                Line(Dark, 1.4, 9, 3, 9, 29);
+                Rect(Paper, Dark, 22, 5, 5, 22, 1, 1.2);
+                Text("?", 17, 16.5, 15, Blue);
+                break;
             case "console":
                 Rect(Dark, null, 3, 5, 26, 22, 2);
                 Line(Paper, 1.8, 8, 12, 12, 16, 8, 20); Line(Paper, 1.8, 14, 21, 21, 21);

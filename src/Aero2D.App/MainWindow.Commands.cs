@@ -71,6 +71,12 @@ public partial class MainWindow
             if (a.Length < 2) { Log("Укажите путь к файлу."); return; }
             MeshImport.WriteGmsh(Rest(a), _p.Mesh); Log("Записан " + Rest(a));
         });
+        RegisterCommand("threads", "threads [N]", "число потоков решателя (0 — все ядра)", a =>
+        {
+            if (a.Length >= 2 && int.TryParse(a[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int t) && t >= 0)
+                _p.Setup.Controls.Threads = t;
+            Log($"Потоков решателя: {Par.Resolve(_p.Setup.Controls.Threads)} (задано {_p.Setup.Controls.Threads}; логических ядер {Environment.ProcessorCount})");
+        }, refreshPage: true);
         RegisterCommand("adapt", "adapt [grad ПОЛЕ|shock|wall ЗОНА|region x0 y0 x1 y1] [доля]",
             "адаптация сетки (по умолчанию — текущие параметры)", a =>
         {

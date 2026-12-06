@@ -68,6 +68,11 @@ public sealed class FvSolver
     public List<double[]> ResidualHistory { get; } = new();
     public List<ForceCoefficients> ForceHistory { get; } = new();
     private readonly double[] _resNorm;
+    private readonly double[] _faceFlux; // F·ℓ на гранях [f * NVar + k]
+    private readonly int[][] _cellFacesSorted; // грани ячейки по возрастанию номера (порядок суммирования как в последовательном цикле)
+
+    /// <summary>Число потоков (0 — все ядра); берётся из параметров управления, результат от него не зависит.</summary>
+    public int Threads => Setup.Controls.Threads;
     private int _normCount;
     public string[] EquationNames { get; }
     public int LastLinearIterations { get; set; }
@@ -110,6 +115,9 @@ public sealed class FvSolver
         _qb = new double[(_nf - mesh.InternalFaceCount) * NVar];
         SourceJacobian = new double[_nc * Math.Max(_nTurb, 1)];
         _resNorm = new double[NVar];
+        _faceFlux = new double[_nf * NVar];
+        _cellFacesSorted = new int[_nc][];
+        for (int c = 0; c < _nc; c++) { var a = mesh.CellFaces[c].ToArray(); Array.Sort(a); _cellFacesSorted[c] = a; }
 
         _bctx = new BoundaryContext(Flow, Turbulence, _viscous);
         _zone = new IBoundaryHandler[mesh.Zones.Count];
@@ -210,13 +218,16 @@ public sealed class FvSolver
     public void UpdateViscosity()
     {
         if (!_perturbing) Turbulence?.Commit();
-        for (int c = 0; c < _nc; c++)
+        Par.For(_nc, Threads, (c0, c1) =>
         {
-            var q = Q.AsSpan(c * NVar, NVar);
-            double mu = Flow.LaminarViscosity(q);
-            Mu[c] = _viscous ? mu : 0;
-            if (Turbulence != null) MuT[c] = Turbulence.EddyViscosity(c, Flow.Density(q), mu, q[_nFlow..]);
-        }
+            for (int c = c0; c < c1; c++)
+            {
+                var q = Q.AsSpan(c * NVar, NVar);
+                double mu = Flow.LaminarViscosity(q);
+                Mu[c] = _viscous ? mu : 0;
+                if (Turbulence != null) MuT[c] = Turbulence.EddyViscosity(c, Flow.Density(q), mu, q[_nFlow..]);
+            }
+        }, 1024);
     }
 
     // ================= геометрические заготовки =================
@@ -257,7 +268,7 @@ public sealed class FvSolver
         var segs = new List<(Vec2, Vec2)>();
         for (int f = Mesh.InternalFaceCount; f < _nf; f++)
             if (_zone[Mesh.FaceZoneId[f]].IsNoSlipWall) segs.Add((Mesh.Nodes[Mesh.FaceN0[f]], Mesh.Nodes[Mesh.FaceN1[f]]));
-        Parallel.For(0, _nc, c =>
+        Parallel.For(0, _nc, Par.Options(Threads), c =>
         {
             var p = Mesh.CellCenter[c];
             double best = double.MaxValue;
@@ -331,7 +342,7 @@ public sealed class FvSolver
         int nv = NVar;
         var limiter = Setup.Methods.Limiter;
         double venK = Setup.Methods.VenkatK;
-        Parallel.For(0, _nc, c =>
+        Parallel.For(0, _nc, Par.Options(Threads), c =>
         {
             Span<double> bx = stackalloc double[nv]; Span<double> by = stackalloc double[nv];
             Span<double> qmin = stackalloc double[nv]; Span<double> qmax = stackalloc double[nv];
@@ -409,41 +420,61 @@ public sealed class FvSolver
         Array.Clear(Residual);
         ComputeBoundaryStates();
         ComputeGradients(second, freezeLimiter);
-        Span<double> qL = stackalloc double[nv]; Span<double> qR = stackalloc double[nv]; Span<double> F = stackalloc double[nv];
-        Span<double> Fv = stackalloc double[nv];
-        for (int f = 0; f < _nf; f++)
+        // 1) потоки по граням — параллельно (каждая грань пишет только своё)
+        Par.For(_nf, Threads, (f0, f1) =>
         {
-            int cL = Mesh.Owner[f], cR = Mesh.Neighbour[f];
-            var nrm = Mesh.FaceNormal[f]; double len = Mesh.FaceLength[f];
-            double nx = nrm.X / len, ny = nrm.Y / len;
-            Reconstruct(cL, Mesh.FaceCenter[f], second, qL);
-            IBoundaryHandler? bh = null;
-            if (cR >= 0) Reconstruct(cR, Mesh.FaceCenter[f], second, qR);
-            else
+            Span<double> qL = stackalloc double[nv]; Span<double> qR = stackalloc double[nv]; Span<double> F = stackalloc double[nv];
+            Span<double> Fv = stackalloc double[nv];
+            for (int f = f0; f < f1; f++) FaceResidualFlux(f, second, qL, qR, F, Fv);
+        }, 256);
+        // 2) сборка по ячейкам — параллельно, грани ячейки в порядке возрастания номера
+        Par.For(_nc, Threads, (c0, c1) =>
+        {
+            for (int c = c0; c < c1; c++)
             {
-                bh = _zone[Mesh.FaceZoneId[f]];
-                BoundaryState(f, qL, qR);
+                int o = c * nv;
+                foreach (int f in _cellFacesSorted[c])
+                {
+                    int fo = f * nv;
+                    if (Mesh.Owner[f] == c) for (int k = 0; k < nv; k++) Residual[o + k] += _faceFlux[fo + k];
+                    else for (int k = 0; k < nv; k++) Residual[o + k] -= _faceFlux[fo + k];
+                }
             }
-            if (bh is { Impermeable: true }) ImpermeableFlux(qL, nx, ny, F);
-            else NumericalFlux(qL, qR, nx, ny, F);
-
-            if (_viscous && (bh == null || bh.HasViscousFlux))
-            {
-                ViscousFlux(f, cL, cR, nx, ny, bh, Fv);
-                for (int k = 0; k < nv; k++) F[k] -= Fv[k];
-            }
-            // λ' для неявной части
-            double lamC = Math.Max(Flow.SpectralRadius(qL, nx, ny), Flow.SpectralRadius(qR, nx, ny));
-            FaceSpectralRadius[f] = 0.5 * lamC + (_viscous ? ViscousLambda(f, cL, cR) : 0);
-            for (int k = 0; k < nv; k++)
-            {
-                double fk = F[k] * len;
-                Residual[cL * nv + k] += fk;
-                if (cR >= 0) Residual[cR * nv + k] -= fk;
-            }
-        }
+        }, 512);
         Turbulence?.AddSources(this, Residual, SourceJacobian);
         if (_wn != null) AddPhysicalTimeTerm();
+    }
+
+    private void FaceResidualFlux(int f, bool second, Span<double> qL, Span<double> qR, Span<double> F, Span<double> Fv)
+    {
+        int nv = NVar;
+        int cL = Mesh.Owner[f], cR = Mesh.Neighbour[f];
+        var nrm = Mesh.FaceNormal[f]; double len = Mesh.FaceLength[f];
+        double nx = nrm.X / len, ny = nrm.Y / len;
+        Reconstruct(cL, Mesh.FaceCenter[f], second, qL);
+        IBoundaryHandler? bh = null;
+        if (cR >= 0) Reconstruct(cR, Mesh.FaceCenter[f], second, qR);
+        else
+        {
+            bh = _zone[Mesh.FaceZoneId[f]];
+            BoundaryState(f, qL, qR);
+        }
+        if (bh is { Impermeable: true }) ImpermeableFlux(qL, nx, ny, F);
+        else NumericalFlux(qL, qR, nx, ny, F);
+
+        if (_viscous && (bh == null || bh.HasViscousFlux))
+        {
+            ViscousFlux(f, cL, cR, nx, ny, bh, Fv);
+            for (int k = 0; k < nv; k++) F[k] -= Fv[k];
+        }
+        // λ' для неявной части
+        double lamC = Math.Max(Flow.SpectralRadius(qL, nx, ny), Flow.SpectralRadius(qR, nx, ny));
+        FaceSpectralRadius[f] = 0.5 * lamC + (_viscous ? ViscousLambda(f, cL, cR) : 0);
+        for (int k = 0; k < nv; k++)
+        {
+            double fk = F[k] * len;
+            _faceFlux[f * nv + k] = fk;
+        }
     }
 
     // ================= нестационарный расчёт (двойной шаг по времени) =================
@@ -547,13 +578,12 @@ public sealed class FvSolver
         _saveW ??= new double[n]; _saveQ ??= new double[n]; _saveRes ??= new double[n];
         _saveMu ??= new double[_nc]; _saveMuT ??= new double[_nc];
         _saveLam ??= new double[_nf]; _saveSrc ??= new double[SourceJacobian.Length];
-        Array.Copy(W, _saveW, n); Array.Copy(Q, _saveQ, n); Array.Copy(Residual, _saveRes, n);
-        Array.Copy(Mu, _saveMu, _nc); Array.Copy(MuT, _saveMuT, _nc);
-        Array.Copy(FaceSpectralRadius, _saveLam, _nf); Array.Copy(SourceJacobian, _saveSrc, _saveSrc.Length);
-        _saveGrad ??= new double[Gradients.Length]; Array.Copy(Gradients, _saveGrad, Gradients.Length);
-        for (int i = 0; i < n; i++) W[i] += eps * v[i];
+        _saveGrad ??= new double[Gradients.Length];
+        Par.Copy(Threads, (W, _saveW), (Q, _saveQ), (Residual, _saveRes), (Mu, _saveMu), (MuT, _saveMuT),
+            (FaceSpectralRadius, _saveLam), (SourceJacobian, _saveSrc), (Gradients, _saveGrad));
+        Par.For(n, Threads, (i0, i1) => { for (int i = i0; i < i1; i++) W[i] += eps * v[i]; }, 8192);
         _perturbing = true;
-        Parallel.For(0, _nc, c =>
+        Parallel.For(0, _nc, Par.Options(Threads), c =>
         {
             Span<double> q = stackalloc double[NVar];
             ConsToPrim(W.AsSpan(c * NVar, NVar), q);
@@ -563,10 +593,8 @@ public sealed class FvSolver
         ComputeResidual(second, freezeLimiter: true);
         _perturbing = false;
         Array.Copy(Residual, result, n);
-        Array.Copy(_saveW, W, n); Array.Copy(_saveQ, Q, n); Array.Copy(_saveRes, Residual, n);
-        Array.Copy(_saveMu, Mu, _nc); Array.Copy(_saveMuT, MuT, _nc);
-        Array.Copy(_saveLam, FaceSpectralRadius, _nf); Array.Copy(_saveSrc, SourceJacobian, _saveSrc.Length);
-        Array.Copy(_saveGrad, Gradients, Gradients.Length);
+        Par.Copy(Threads, (_saveW, W), (_saveQ, Q), (_saveRes, Residual), (_saveMu, Mu), (_saveMuT, MuT),
+            (_saveLam, FaceSpectralRadius), (_saveSrc, SourceJacobian), (_saveGrad, Gradients));
     }
 
     /// <summary>Поток через непроницаемую грань: только давление.</summary>

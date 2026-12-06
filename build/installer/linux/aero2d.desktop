@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Aero2D
+GenericName=2D CFD
+GenericName[ru]=Двумерная газовая динамика
+Comment=2D aerodynamics: meshing, finite-volume solver, post-processing
+Comment[ru]=Двумерная аэродинамика: сетки, конечно-объёмный решатель, обработка результатов
+Exec=aero2d %f
+Icon=aero2d
+Terminal=false
+Categories=Science;Engineering;Physics;Education;
+MimeType=application/x-aero2d-project;

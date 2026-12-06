@@ -167,6 +167,7 @@ public partial class MainWindow
         // ---- Справка ----
         t = r.Tab("Справка");
         g = t.Group("Справка");
+        g.Large("manual", "Руководство", "Руководство пользователя (F1)", A(ShowManual));
         g.Large("console", "Команды консоли", "Список команд консоли", A(() => RunCommand("help")));
         g.Large("info", "О программе", "", A(About));
 

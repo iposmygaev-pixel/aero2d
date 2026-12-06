@@ -10,7 +10,17 @@
     <RuntimeIdentifiers>win-x64;win-arm64;osx-arm64;osx-x64;linux-x64</RuntimeIdentifiers>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <ApplicationIcon>Assets/aero2d.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets/aero2d.ico;Assets/aero2d.png" />
+    <!-- Значок пакета .app (Dotnet.Bundle берёт $(TargetName).icns из каталога публикации) -->
+    <!-- Руководство пользователя: открывается из вкладки «Справка» -->
+    <None Include="../../docs/manual.md" Link="docs/manual.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../docs/manual/*.png" Link="docs/manual/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="Assets/Aero2D.icns" CopyToPublishDirectory="PreserveNewest" Condition="$(RuntimeIdentifier.StartsWith('osx'))" />
+  </ItemGroup>
 
   <!-- Параметры публикации (используются профилями Properties/PublishProfiles) -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
@@ -30,6 +40,7 @@
     <CFBundleExecutable>Aero2D</CFBundleExecutable>
     <NSPrincipalClass>NSApplication</NSPrincipalClass>
     <NSHighResolutionCapable>true</NSHighResolutionCapable>
+    <CFBundleIconFile>Aero2D.icns</CFBundleIconFile>
   </PropertyGroup>
 
   <ItemGroup>

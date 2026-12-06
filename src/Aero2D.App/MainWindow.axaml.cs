@@ -117,6 +117,7 @@ public partial class MainWindow : Window
         if (e.Key == Key.Escape && _pickStep != 0) { _pickStep = 0; SetStatus("Выбор отрезка отменён"); e.Handled = true; return; }
         if (e.Key == Key.F5) { e.Handled = true; await Safe(BuildMesh); }
         else if (e.Key == Key.F6) { e.Handled = true; await Safe(() => RunSolver()); }
+        else if (e.Key == Key.F1) { e.Handled = true; await Safe(ShowManual); }
         else if (ctrl && e.Key == Key.S) { e.Handled = true; await Safe(Save); }
         else if (ctrl && e.Key == Key.O) { e.Handled = true; await Safe(OpenDialog); }
         else if (ctrl && e.Key == Key.N) { e.Handled = true; if (!_busy && await ConfirmDiscard()) NewProject(); }
@@ -382,6 +383,38 @@ public partial class MainWindow : Window
         using var bmp = new Avalonia.Media.Imaging.RenderTargetBitmap(size, new Vector(96 * scale, 96 * scale));
         bmp.Render(view);
         bmp.Save(path);
+    }
+
+    /// <summary>Руководство пользователя: docs/manual.md переводится в HTML и открывается в браузере.</summary>
+    private Task ShowManual()
+    {
+        string? md = null;
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null && md == null; d = d.Parent)
+        {
+            var f = Path.Combine(d.FullName, "docs", "manual.md");
+            if (File.Exists(f)) md = f;
+        }
+        if (md == null)
+        {
+            Log("Руководство не найдено рядом с программой; онлайн-версия: " + ManualUrl);
+            OpenExternal(ManualUrl);
+            return Task.CompletedTask;
+        }
+        var dir = Path.GetDirectoryName(md)!;
+        var html = MarkdownHtml.Convert(File.ReadAllText(md), "Aero2D — руководство пользователя", new Uri(dir + Path.DirectorySeparatorChar).AbsoluteUri);
+        var outPath = Path.Combine(Path.GetTempPath(), "aero2d-manual.html");
+        File.WriteAllText(outPath, html);
+        OpenExternal(outPath);
+        Log("Руководство: " + md);
+        return Task.CompletedTask;
+    }
+
+    private const string ManualUrl = "https://github.com/iposmygaev-pixel/aero2d/blob/main/docs/manual.md";
+
+    private void OpenExternal(string target)
+    {
+        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
+        catch (Exception ex) { Log("Не удалось открыть " + target + ": " + ex.Message); }
     }
 
     private async Task About()
@@ -806,7 +839,7 @@ public partial class MainWindow : Window
         SetBusy(true, "Расчёт…");
         ViewTabs.SelectedIndex = _gfx == Gfx.Contours && _liveUpdateEvery > 0 ? ViewTabs.SelectedIndex : 1;
         if (ViewTabs.SelectedIndex == 0 && _gfx != Gfx.Contours && _gfx != Gfx.Vectors) ViewTabs.SelectedIndex = 1;
-        Log($"Расчёт: до {n} итераций, критерий сходимости {_p.Setup.ConvergenceCriterion.ToString("G3", Ci)}");
+        Log($"Расчёт: до {n} итераций, критерий сходимости {_p.Setup.ConvergenceCriterion.ToString("G3", Ci)}, потоков {Par.Resolve(_p.Setup.Controls.Threads)}");
         Log(" итер  " + string.Join(" ", s.EquationNames.Select(e => e.PadLeft(10))) + "         Cl         Cd    CFL  лин.ит  с/итер");
         int offset = _itOffset;
         var sw = Stopwatch.StartNew();
@@ -1207,6 +1240,14 @@ public partial class MainWindow : Window
             _p.MeshKind = MeshKind.Hybrid; _p.Unstructured.AutoLayerCount = true; _p.Unstructured.FirstLayerHeight = 5e-4;
             SyncRibbon(); await BuildMesh(); SelectPage("mesh"); ShowMesh();
             Graphics.FitBox(new Vec2(0.85, -0.17), new Vec2(1.15, 0.05)); await Shot("25-hybrid-gap");
+        }
+        if (Environment.GetEnvironmentVariable("A2D_SHOT_STAGE5") == "1")
+        {
+            // параллельный счёт: поле «Потоков» и время по этапам
+            NewFromTemplate(CaseTemplates.Find("subsonic")!);
+            await BuildMesh(); Initialize(); await RunSolver(60);
+            ViewTabs.SelectedIndex = 1; SelectPage("controls"); await Shot("26-controls");
+            SelectPage("run"); await Shot("27-run");
         }
         if (Environment.GetEnvironmentVariable("A2D_SHOT_UNDO") == "1")
         {

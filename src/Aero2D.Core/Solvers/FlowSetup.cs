@@ -175,6 +175,11 @@ public sealed class SolutionControls
     public double ArtificialCompressibility { get; set; } = 3;
     /// <summary>Нижняя релаксация (0..1] шага по псевдовремени.</summary>
     public double UnderRelaxation { get; set; } = 1.0;
+    /// <summary>
+    /// Число потоков решателя: 0 — все логические ядра. Сборка якобиана, ILU(0), GMRES и невязка выполняются
+    /// параллельно; результат от числа потоков не зависит (побитово).
+    /// </summary>
+    public int Threads { get; set; }
 }
 
 /// <summary>Полная постановка задачи.</summary>
