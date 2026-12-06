@@ -95,4 +95,104 @@ public class FluxTests(ITestOutputHelper output)
         Assert.InRange(a.Cl / r.Cl, 0.97, 1.03);
         Assert.InRange(a.Cd, -0.004, 0.008);
     }
+
+    private static IFlowModel Model(bool compressible, bool lowMach = false)
+    {
+        if (compressible) return new CompressibleFlowModel(new Material(), lowMach, 0.2);
+        var setup = new FlowSetup { Solver = SolverKind.PressureBasedIncompressible };
+        return new IncompressibleFlowModel(setup, new BoundaryCondition { Velocity = 20 });
+    }
+
+    private static readonly (double[] L, double[] R)[] CompressiblePairs =
+    {
+        (new[] { 1.2, 100.0, 20.0, 1e5 }, new[] { 1.1, 90.0, -15.0, 0.95e5 }),
+        (new[] { 0.8, -300.0, 50.0, 6e4 }, new[] { 1.0, 250.0, 40.0, 9e4 }),
+        (new[] { 1.4, 600.0, 0.0, 1.2e5 }, new[] { 0.6, 450.0, 30.0, 4e4 }), // сверхзвук, скачок
+    };
+
+    private static readonly (double[] L, double[] R)[] IncompressiblePairs =
+    {
+        (new[] { 10.0, 20.0, 1.0 }, new[] { -5.0, 18.0, -2.0 }),
+        (new[] { 0.0, -3.0, 4.0 }, new[] { 30.0, 2.0, 1.0 }),
+    };
+
+    public static IEnumerable<object[]> AllSchemes()
+    {
+        foreach (var k in Enum.GetValues<FluxScheme>())
+        {
+            yield return new object[] { k, true, false };
+            yield return new object[] { k, true, true };
+            yield return new object[] { k, false, false };
+        }
+    }
+
+    /// <summary>Консервативность: поток из ячейки L в R через грань равен минус потоку из R в L через ту же грань.</summary>
+    [Theory]
+    [MemberData(nameof(AllSchemes))]
+    public void Flux_IsConservative(FluxScheme kind, bool compressible, bool lowMach)
+    {
+        var model = Model(compressible, lowMach);
+        var flux = model.CreateFluxScheme(kind);
+        int n = model.NFlow;
+        double nx = Math.Cos(0.7), ny = Math.Sin(0.7);
+        foreach (var (L, R) in compressible ? CompressiblePairs : IncompressiblePairs)
+        {
+            var f1 = new double[n]; var f2 = new double[n];
+            flux.Flux(model, L, R, nx, ny, f1);
+            flux.Flux(model, R, L, -nx, -ny, f2);
+            for (int k = 0; k < n; k++)
+                Assert.True(Math.Abs(f1[k] + f2[k]) <= 1e-10 * (Math.Abs(f1[k]) + 1), $"{kind}: компонент {k}: {f1[k]} и {f2[k]}");
+        }
+    }
+
+    /// <summary>
+    /// Инвариантность к повороту: поворот скоростей обоих состояний и нормали на один угол поворачивает
+    /// поток импульса и не меняет поток массы и энергии.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(AllSchemes))]
+    public void Flux_IsRotationInvariant(FluxScheme kind, bool compressible, bool lowMach)
+    {
+        var model = Model(compressible, lowMach);
+        var flux = model.CreateFluxScheme(kind);
+        int n = model.NFlow;
+        double[] Rot(double[] q, double a)
+        {
+            var r = (double[])q.Clone();
+            r[1] = q[1] * Math.Cos(a) - q[2] * Math.Sin(a); r[2] = q[1] * Math.Sin(a) + q[2] * Math.Cos(a);
+            return r;
+        }
+        double nx = 0.6, ny = 0.8;
+        foreach (var (L, R) in compressible ? CompressiblePairs : IncompressiblePairs)
+            foreach (double a in new[] { 0.3, 2.1, -1.2 })
+            {
+                var f = new double[n]; var fr = new double[n];
+                flux.Flux(model, L, R, nx, ny, f);
+                flux.Flux(model, Rot(L, a), Rot(R, a), nx * Math.Cos(a) - ny * Math.Sin(a), nx * Math.Sin(a) + ny * Math.Cos(a), fr);
+                var fRot = Rot(f, a);
+                for (int k = 0; k < n; k++)
+                    Assert.True(Math.Abs(fr[k] - fRot[k]) <= 1e-9 * (Math.Abs(fRot[k]) + Math.Abs(f[0]) + 1), $"{kind}: компонент {k}: {fr[k]} ≠ {fRot[k]}");
+            }
+    }
+
+    /// <summary>Противопоточность в сверхзвуке: при M &gt; 1 вдоль нормали поток определяется только левым состоянием.</summary>
+    [Theory]
+    [InlineData(FluxScheme.Roe)]
+    [InlineData(FluxScheme.Hllc)]
+    [InlineData(FluxScheme.AusmPlusUp)]
+    public void Flux_SupersonicIsUpwind(FluxScheme kind)
+    {
+        var model = Model(true);
+        var flux = model.CreateFluxScheme(kind);
+        double[] L = { 1.2, 800, 30, 1e5 };
+        var f1 = new double[4]; var f2 = new double[4]; var phys = new double[4];
+        flux.Flux(model, L, new[] { 1.0, 700, -20, 0.9e5 }, 1, 0, f1);
+        flux.Flux(model, L, new[] { 2.0, 900, 50, 1.5e5 }, 1, 0, f2);
+        model.PhysicalFlux(L, 1, 0, phys);
+        for (int k = 0; k < 4; k++)
+        {
+            Assert.Equal(f1[k], f2[k], 1e-8 * Math.Abs(phys[k]) + 1e-8);
+            Assert.Equal(phys[k], f1[k], 1e-8 * Math.Abs(phys[k]) + 1e-8);
+        }
+    }
 }
