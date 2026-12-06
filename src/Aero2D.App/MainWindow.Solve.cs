@@ -87,7 +87,7 @@ public partial class MainWindow
         var lastUi = Stopwatch.StartNew();
         double lastT = 0;
         bool converged = false;
-        int rej0 = s.RejectedSteps;
+        int rej0 = s.RejectedSteps, back0 = s.RollBacks, frozen0 = s.LimiterFrozenAt;
         int live = _liveUpdateEvery;
         var field = _field;
         var mesh = _p.Mesh;
@@ -132,6 +132,10 @@ public partial class MainWindow
         else Log($"Выполнено {s.Iteration} итераций ({total:F1} с), критерий сходимости не достигнут.");
         if (s.RejectedSteps > rej0)
             Log($"Отклонено шагов: {s.RejectedSteps - rej0} (невязка после шага росла более чем в {FvSolver.RejectGrowth:G} раза — шаг повторён с меньшим CFL).");
+        if (s.RollBacks > back0)
+            Log($"Откатов к лучшему состоянию: {s.RollBacks - back0} (невязка превысила наименьшую более чем в {FvSolver.RollBackGrowth:G} раз — расчёт продолжен с него с меньшим CFL).");
+        if (s.LimiterFrozenAt != frozen0 && s.LimiterFrozenAt >= 0)
+            Log($"Ограничитель заморожен на итерации {s.LimiterFrozenAt}: невязка перестала снижаться из-за его переключений у скачков{(s.LimiterFrozen ? "" : "; позже снова пересчитывался")}.");
         var fc = s.Forces();
         Log(string.Create(Ci, $"Cl = {fc.Cl:F5}  Cd = {fc.Cd:F6} (давл. {fc.CdPressure:F6}, трение {fc.CdViscous:F6})  Cm = {fc.Cm:F5}"));
         SetStatus(converged ? "Решение сошлось" : "Расчёт завершён");

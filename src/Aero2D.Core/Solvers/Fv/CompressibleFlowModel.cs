@@ -166,25 +166,13 @@ public sealed class CompressibleFlowModel : IFlowModel
         ws[3] = qf[3] / (_g - 1) + 0.5 * qf[0] * qs[1] * qs[1];
     }
 
-    /// <summary>Относительное изменение плотности и давления за итерацию — не более 50 %.</summary>
+    /// <summary>Относительное изменение плотности за итерацию не более 50%.</summary>
     public double UpdateRelaxation(ReadOnlySpan<double> w, ReadOnlySpan<double> dw, double a)
     {
         double r0 = w[0], dr = dw[0];
         if (Math.Abs(dr) > 0.5 * r0) a = Math.Min(a, 0.5 * r0 / Math.Abs(dr));
-        // давление тоже меняется за шаг не более чем вдвое: иначе в ячейке, из которой поток выносит массу,
-        // плотность за десятки шагов падает до 1e-9 при прежнем давлении (T → ∞) и расчёт останавливается
-        double p0 = Pressure(w[0], w[1], w[2], w[3]);
-        for (int i = 0; i < 8 && p0 > 0; i++)
-        {
-            double p1 = Pressure(w[0] + a * dw[0], w[1] + a * dw[1], w[2] + a * dw[2], w[3] + a * dw[3]);
-            if (Math.Abs(p1 - p0) <= 0.5 * p0) break;
-            a *= 0.5;
-        }
         return a;
     }
-
-    private double Pressure(double r, double mx, double my, double e) =>
-        r > 0 ? (_g - 1) * (e - 0.5 * (mx * mx + my * my) / r) : -1;
 
     /// <summary>Характеристическое условие по инвариантам Римана.</summary>
     public bool FarfieldState(ReadOnlySpan<double> qf, Vec2 n, ReadOnlySpan<double> qi, Span<double> qb)

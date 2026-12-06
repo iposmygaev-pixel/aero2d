@@ -45,7 +45,7 @@ public class SstTests(ITestOutputHelper output)
         var faces = m.ZoneFaces(z.Id).OrderBy(i => Math.Abs(m.FaceCenter[i].X - 1)).First();
         double cf = f.WallShear(faces).TauW / p.Setup.Reference.DynamicPressure;
         var (_, yplus) = f.WallShear(faces);
-        output.WriteLine($"Cf(x=1) = {cf:F5}, y+ = {yplus:F2}, итераций {f.Iteration}, макс. μt/μ = {Enumerable.Range(0, m.CellCount).Max(c => f.MuT[c] / f.Mu[c]):F1}");
+        output.WriteLine($"Cf(x=1) = {cf:F5}, y+ = {yplus:F2}, итераций {f.Iteration}, откатов {f.RollBacks}, отклонено {f.RejectedSteps}, заморозка {f.LimiterFrozenAt}, макс. μt/μ = {Enumerable.Range(0, m.CellCount).Max(c => f.MuT[c] / f.Mu[c]):F1}");
         Assert.InRange(cf, 0.0024, 0.0030);
     }
 
@@ -56,20 +56,15 @@ public class SstTests(ITestOutputHelper output)
     [SlowFact]
     public void Naca0012_NasaTmr()
     {
-        var p = new Project { MeshKind = MeshKind.CGrid };
-        p.Structured.FirstCellHeight = 4e-6;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries();
+        // шаблон: CFL до 1000 (до этапа 10 SST на сетке с y⁺ ≈ 1 выдерживал не больше 50)
+        var p = CaseTemplates.Find("rans-sst")!.Create();
+        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
         var s = p.Setup;
-        s.Viscous = ViscousModel.KOmegaSst;
-        double T = 300, M = 0.15, V = M * Math.Sqrt(s.Material.Gamma * s.Material.R * T);
-        double rho = 6e6 * s.Material.Mu(T) / V;
-        foreach (var b in s.Boundaries) { b.Mach = M; b.FlowAngleDeg = 0; b.Temperature = T; b.Pressure = rho * s.Material.R * T; b.SlipWall = false; b.TurbViscosityRatio = 0.01; b.TurbIntensity = 0.05; }
-        s.Controls.CflMax = 50; // SST на сетке с y+ ≈ 1 при CFL 200 расходится
-        p.UpdateReference();
         var f = new FvSolver(p.Mesh, s);
-        f.Run(900);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        f.Run(p.IterationsToRun);
         var fc = f.Forces();
-        output.WriteLine($"Cd = {fc.Cd:F5} (давление {fc.CdPressure:F5}, трение {fc.CdViscous:F5}), Cl = {fc.Cl:F5}, итераций {f.Iteration}");
+        output.WriteLine($"Cd = {fc.Cd:F5} (давление {fc.CdPressure:F5}, трение {fc.CdViscous:F5}), Cl = {fc.Cl:F5}, итераций {f.Iteration}, {sw.Elapsed.TotalSeconds:F0} с, останов: {f.StopReason}, откатов {f.RollBacks}");
         // на сетке 160×64 трение завышено: Cd ≈ 0.0090 (+11 %); допуск +20 %
         Assert.InRange(fc.Cd, 0.0073, 0.0097);
         Assert.InRange(Math.Abs(fc.Cl), 0, 0.002);

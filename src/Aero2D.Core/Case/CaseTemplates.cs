@@ -68,6 +68,29 @@ public static class CaseTemplates
                 return p;
             }));
 
+        Register(new("rans-sst", "Профиль, турбулентное течение (RANS k-ω SST)",
+            "NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, модель k-ω SST (Ментер, 2003; NASA TMR). Сетка со сгущением к стенке, y⁺ ≈ 1. Расчёт длительный.",
+            () =>
+            {
+                var p = new Project { Name = "NACA 0012, M = 0.15, Re = 6e6 (SST)", MeshKind = MeshKind.CGrid };
+                p.Structured.FirstCellHeight = 4e-6;
+                var s = p.Setup;
+                s.Viscous = ViscousModel.KOmegaSst;
+                double T = 300, M = 0.15, V = M * Math.Sqrt(s.Material.Gamma * s.Material.R * T);
+                double rho = 6e6 * s.Material.Mu(T) / V;
+                foreach (var b in s.Boundaries)
+                {
+                    b.Mach = M; b.FlowAngleDeg = 0; b.Temperature = T; b.Pressure = rho * s.Material.R * T; b.SlipWall = false;
+                    b.TurbViscosityRatio = 0.01; b.TurbIntensity = 0.05;
+                }
+                s.ForceTolerance = 1e-3;
+                // ω у стенки задаётся пристенным решением, расходящийся расчёт откатывается к лучшему состоянию —
+                // SST выдерживает тот же CFL, что и SA
+                s.Controls.CflMax = 1000;
+                p.IterationsToRun = 900;
+                return p;
+            }));
+
         Register(new("cylinder", "Цилиндр, ламинарное несжимаемое течение",
             "Круговой цилиндр, Re = 40, несжимаемый решатель, гибридная сетка. Эталон: Cd ≈ 1.5–1.6, длина зоны возврата L/D ≈ 2.2.",
             () =>

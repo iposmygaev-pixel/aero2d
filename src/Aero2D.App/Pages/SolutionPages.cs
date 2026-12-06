@@ -28,6 +28,7 @@ public partial class MainWindow
         var g = NewGrid();
         g.AddObject(s.Methods, "Flux", "Order", "Limiter");
         if (s.Methods.Limiter == LimiterKind.Venkatakrishnan) g.AddObject(s.Methods, "VenkatK");
+        if (s.Methods.Limiter != LimiterKind.None) g.AddObject(s.Methods, "FreezeLimiter");
         if (s.Solver == SolverKind.DensityBased && s.Methods.Flux == FluxScheme.Roe) g.AddObject(s.Methods, "LowMachCorrection");
         if (s.Viscous is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst) g.AddObject(s.Methods, "TurbulenceOrder");
         g.Changed += n => { SetupChanged(); if (n is "Limiter" or "Flux") ShowPage(tag); };

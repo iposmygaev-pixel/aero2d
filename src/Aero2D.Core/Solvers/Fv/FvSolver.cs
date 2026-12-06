@@ -367,7 +367,7 @@ public sealed partial class FvSolver
             _bestCfl = Cfl;
             // опорный уровень — фактическая невязка восстановленного состояния: повторный откат возможен,
             // только если расчёт снова уйдёт от него вверх
-            _bestSum = 0; foreach (var x in scaled) _bestSum += x;
+            _bestSum = FlowResidualSum(scaled);
             _cflCeiling = Cfl;
             RollBacks++;
         }
@@ -423,8 +423,14 @@ public sealed partial class FvSolver
     private void ForgetLastStep() { _wBackup = null; _wBest = null; _cflCeiling = double.PositiveInfinity; UnfreezeLimiter(); }
 
     // ---------- откат к лучшему состоянию ----------
-    /// <summary>Во сколько раз суммарная невязка может превысить наименьшую, прежде чем расчёт откатится к лучшему состоянию.</summary>
+    /// <summary>Во сколько раз сумма невязок уравнений течения может превысить наименьшую, прежде чем расчёт откатится к лучшему состоянию.</summary>
     public const double RollBackGrowth = 10;
+    /// <summary>
+    /// Откат — только если сумма невязок течения к тому же выше начального уровня (невязки нормированы на первые итерации):
+    /// физический переходный процесс (развитие турбулентности в пограничном слое, сход вихря) поднимает невязку
+    /// на порядки над минимумом, но не выше начальной; расходящийся расчёт уходит выше неё.
+    /// </summary>
+    public const double RollBackLevel = 1;
     /// <summary>Число откатов к лучшему состоянию.</summary>
     public int RollBacks { get; private set; }
     private double[]? _wBest;
@@ -436,17 +442,15 @@ public sealed partial class FvSolver
     private bool ShouldRollBack(double[] scaled, bool second)
     {
         if (!RejectionActive || _wBest == null || second != _bestSecond || _bestDiscretization != _discretization) return false;
-        double sum = 0;
-        foreach (var x in scaled) sum += x;
-        return !double.IsFinite(sum) || sum > RollBackGrowth * _bestSum;
+        double sum = FlowResidualSum(scaled);
+        return !double.IsFinite(sum) || (sum > RollBackGrowth * _bestSum && sum > RollBackLevel);
     }
 
     /// <summary>Запомнить состояние, если его невязка наименьшая с начала расчёта (или с перехода ко второму порядку).</summary>
     private void RememberBest(double[] scaled, bool second)
     {
         if (!RejectionActive) return;
-        double sum = 0;
-        foreach (var x in scaled) sum += x;
+        double sum = FlowResidualSum(scaled);
         if (!double.IsFinite(sum)) return;
         if (_wBest != null && second == _bestSecond && _bestDiscretization == _discretization && sum >= _bestSum) return;
         _wBest ??= new double[W.Length];
@@ -459,8 +463,10 @@ public sealed partial class FvSolver
     public const int FreezeWindow = 50;
     /// <summary>Заморозка допускается, когда невязки уравнений течения ниже этого уровня.</summary>
     public const double FreezeBelow = 1e-2;
-    /// <summary>Застой: за окно невязка снизилась меньше чем в столько раз.</summary>
+    /// <summary>Застой: наименьшая невязка второй половины окна не ниже этой доли наименьшей невязки первой половины.</summary>
     public const double FreezeStallRatio = 0.5;
+    /// <summary>Застой: за окно невязка колеблется не больше чем в столько раз (плато, а не сильные колебания).</summary>
+    public const double FreezeSpread = 3;
 
     private bool _limiterFrozen;
     private double _freezeLevel, _freezeAllowedBelow = FreezeBelow;
@@ -503,12 +509,31 @@ public sealed partial class FvSolver
             return;
         }
         int n = ResidualHistory.Count;
-        if (!(r < _freezeAllowedBelow) || Iteration - Math.Max(_freezeCheckFrom, Setup.Controls.FirstOrderIterations) < FreezeWindow || n <= FreezeWindow) return;
-        double rOld = FlowResidualMax(ResidualHistory[n - 1 - FreezeWindow]);
-        if (r > FreezeStallRatio * rOld)
+        if (!(r < _freezeAllowedBelow) || Iteration - Math.Max(_freezeCheckFrom, Setup.Controls.FirstOrderIterations) < FreezeWindow || n < FreezeWindow) return;
+        // застой — плато: за окно невязка колеблется не больше чем в FreezeSpread раз и вторая половина окна
+        // не ниже половины первой (медленная, но идущая сходимость или сильные колебания — не застой)
+        double lo = double.MaxValue, hi = 0, loFirst = double.MaxValue, loSecond = double.MaxValue;
+        for (int i = n - FreezeWindow; i < n; i++)
+        {
+            double x = FlowResidualMax(ResidualHistory[i]);
+            lo = Math.Min(lo, x); hi = Math.Max(hi, x);
+            if (i < n - FreezeWindow / 2) loFirst = Math.Min(loFirst, x); else loSecond = Math.Min(loSecond, x);
+        }
+        if (hi <= FreezeSpread * lo && loSecond >= FreezeStallRatio * loFirst)
         {
             _limiterFrozen = true; _discretization++; _freezeLevel = r; LimiterFrozenAt = Iteration; _guardsAtFreeze = RejectedSteps + RollBacks;
         }
+    }
+
+    /// <summary>
+    /// Сумма невязок уравнений течения. Невязки уравнений турбулентности нормированы по однородному начальному полю
+    /// и при развитии турбулентности законно растут на порядки — для обнаружения расхождения они не годятся.
+    /// </summary>
+    private double FlowResidualSum(double[] scaled)
+    {
+        double r = 0;
+        for (int k = 0; k < Math.Min(_nFlow, scaled.Length); k++) r += scaled[k];
+        return r;
     }
 
     private double FlowResidualMax(double[] scaled)
