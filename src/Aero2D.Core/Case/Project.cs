@@ -173,7 +173,7 @@ public sealed class Project
     public void UpdateReference()
     {
         var src = Setup.Boundaries.FirstOrDefault(b => b.Type == BcType.PressureFarfield)
-               ?? Setup.Boundaries.FirstOrDefault(b => b.Type is BcType.VelocityInlet or BcType.SupersonicInlet or BcType.PressureInlet);
+               ?? Setup.Boundaries.FirstOrDefault(b => b.Type is BcType.VelocityInlet or BcType.SupersonicInlet or BcType.PressureInlet or BcType.MassFlowInlet);
         if (src != null) Setup.ComputeReferenceFrom(src);
         if (MeshKind == MeshKind.Imported)
         {

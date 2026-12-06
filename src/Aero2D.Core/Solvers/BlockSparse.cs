@@ -135,7 +135,7 @@ public sealed class BlockSparse
         ya.CopyTo(y);
     }
 
-    private void Multiply(double[] x, double[] y) => Par.For(N, Threads, (s, e) => MultiplyRows(x, y, s, e), 256);
+    public void Multiply(double[] x, double[] y) => Par.For(N, Threads, (s, e) => MultiplyRows(x, y, s, e), 256);
 
     private void MultiplyRows(ReadOnlySpan<double> x, Span<double> y, int from, int to)
     {
@@ -364,6 +364,9 @@ public sealed class BlockSparse
     }
 
     /// <summary>GMRES(m) с правым ILU(0)-предобуславливанием. Возвращает число итераций.</summary>
+    /// <summary>Достигнутое относительное снижение невязки в последнем вызове GMRES (‖b − Ax‖/‖b‖).</summary>
+    public double LastRelativeResidual { get; private set; } = double.NaN;
+
     public int Gmres(double[] rhs, double[] x, int restart, int maxIter, double relTol) =>
         Gmres(rhs, x, restart, maxIter, relTol, Multiply);
 
@@ -372,7 +375,38 @@ public sealed class BlockSparse
     /// <paramref name="apply"/> (например, безматричное умножение на точный якобиан).
     /// Векторные операции и предобуславливатель выполняются параллельно.
     /// </summary>
-    public int Gmres(double[] rhs, double[] x, int restart, int maxIter, double relTol, Action<double[], double[]> apply)
+    public int Gmres(double[] rhs, double[] x, int restart, int maxIter, double relTol, Action<double[], double[]> apply) =>
+        Gmres(rhs, x, restart, maxIter, relTol, apply, null);
+
+    /// <summary>
+    /// GMRES для системы с масштабированными строками D·A·x = D·b, D = diag(<paramref name="rowScale"/>) по переменным блока.
+    /// Норма невязки, которую минимизирует GMRES, тогда одинаково учитывает все уравнения (без масштабирования
+    /// её определяют уравнения с наибольшими по величине невязками, например энергия). ILU(0) матрицы D·A равно
+    /// (D·L·D⁻¹)(D·U), поэтому предобуславливатель масштабированной системы — M⁻¹·D⁻¹ без новой факторизации.
+    /// </summary>
+    public int Gmres(double[] rhs, double[] x, int restart, int maxIter, double relTol, Action<double[], double[]> apply, double[]? rowScale)
+    {
+        int n = N * B, th = Threads, bs = B;
+        if (rowScale != null)
+        {
+            if (rowScale.Length != B) throw new ArgumentException("Масштаб строк задаётся по переменным блока");
+            var d = rowScale;
+            var tmp = new double[n];
+            var srhs = new double[n];
+            Par.For(n, th, (s, e) => { for (int i = s; i < e; i++) srhs[i] = d[i % bs] * rhs[i]; }, 8192);
+            var inner = apply;
+            Action<double[], double[]> sApply = (v, y) => { inner(v, y); Par.For(n, th, (s, e) => { for (int i = s; i < e; i++) y[i] *= d[i % bs]; }, 8192); };
+            Action<double[], double[]> sPrec = (v, z) =>
+            {
+                Par.For(n, th, (s, e) => { for (int i = s; i < e; i++) tmp[i] = v[i] / d[i % bs]; }, 8192);
+                SolveIlu(tmp, z);
+            };
+            return GmresCore(srhs, x, restart, maxIter, relTol, sApply, sPrec);
+        }
+        return GmresCore(rhs, x, restart, maxIter, relTol, apply, SolveIlu);
+    }
+
+    private int GmresCore(double[] rhs, double[] x, int restart, int maxIter, double relTol, Action<double[], double[]> apply, Action<double[], double[]> precond)
     {
         int n = N * B, th = Threads;
         var r = new double[n]; var w = new double[n];
@@ -380,7 +414,7 @@ public sealed class BlockSparse
         if (zeroStart) Array.Clear(w); else apply(x, w);
         Par.For(n, th, (s, e) => { for (int i = s; i < e; i++) r[i] = rhs[i] - w[i]; }, 8192);
         double beta = Norm(r), b0 = Norm(rhs);
-        if (b0 == 0) { Array.Clear(x); return 0; }
+        if (b0 == 0) { Array.Clear(x); LastRelativeResidual = 0; return 0; }
         double tol = relTol * b0;
         int total = 0;
         var V = new double[restart + 1][];
@@ -397,7 +431,7 @@ public sealed class BlockSparse
             for (k = 0; k < restart && total < maxIter; k++, total++)
             {
                 Z[k] ??= new double[n];
-                SolveIlu(V[k], Z[k]);
+                precond(V[k], Z[k]);
                 apply(Z[k], w);
                 // классический Грам–Шмидт с повторной ортогонализацией (CGS2): все скалярные произведения
                 // и вычитания за один проход по памяти — мало синхронизаций при параллельном счёте
@@ -440,6 +474,7 @@ public sealed class BlockSparse
             Par.For(n, th, (s, e) => { for (int i = s; i < e; i++) r[i] = rhs[i] - w[i]; }, 8192);
             beta = Norm(r);
         }
+        LastRelativeResidual = beta / b0;
         return total;
     }
 

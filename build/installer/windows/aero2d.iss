@@ -1,9 +1,9 @@
 ; Установщик Aero2D для Windows (Inno Setup 6).
-; Сборка: .\build\package-win.ps1 -Rid win-x64   (или: iscc /DAppVersion=0.5.0 /DRid=win-x64 build\installer\windows\aero2d.iss)
+; Сборка: .\build\package-win.ps1 -Rid win-x64   (или: iscc /DAppVersion=0.6.0 /DRid=win-x64 build\installer\windows\aero2d.iss)
 ; Установка по умолчанию — для текущего пользователя, без прав администратора; в диалоге можно выбрать «для всех».
 
 #ifndef AppVersion
-  #define AppVersion "0.5.0"
+  #define AppVersion "0.6.0"
 #endif
 #ifndef Rid
   #define Rid "win-x64"

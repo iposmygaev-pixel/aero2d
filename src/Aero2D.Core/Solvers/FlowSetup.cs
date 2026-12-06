@@ -32,6 +32,8 @@ public enum BcType
     PressureInlet,
     /// <summary>Сверхзвуковой вход: все параметры потока заданы (сжимаемый решатель).</summary>
     SupersonicInlet,
+    /// <summary>Вход с заданным массовым расходом на единицу площади (плотностью потока массы) и полной температурой.</summary>
+    MassFlowInlet,
     /// <summary>Внутренняя поверхность (не используется на внешних гранях).</summary>
     Interior,
 }
@@ -94,6 +96,8 @@ public sealed class BoundaryCondition
     public double TotalPressure { get; set; } = 101325;
     /// <summary>Полная температура, К (вход по давлению).</summary>
     public double TotalTemperature { get; set; } = 288.15;
+    /// <summary>Плотность потока массы через границу G = ρ·Vn, кг/(с·м²) (вход по расходу).</summary>
+    public double MassFlux { get; set; } = 10;
 
     /// <summary>Вектор скорости стенки.</summary>
     public Vec2 WallVelocity => WallSpeed == 0 ? new Vec2(0, 0)
@@ -194,6 +198,8 @@ public sealed class FlowSetup
     public SolutionControls Controls { get; set; } = new();
     /// <summary>Нестационарный расчёт (двойной шаг по времени).</summary>
     public UnsteadySettings Unsteady { get; set; } = new();
+    /// <summary>Движение тела (качание, вертикальные колебания) в нестационарном расчёте.</summary>
+    public MotionSettings Motion { get; set; } = new();
     /// <summary>Критерий сходимости по нормированным невязкам.</summary>
     public double ConvergenceCriterion { get; set; } = 1e-6;
     /// <summary>
@@ -242,12 +248,19 @@ public sealed class FlowSetup
                 Reference.Density = bc.Pressure / (Material.R * T);
                 Reference.Velocity = Math.Sqrt(m2 * g * Material.R * T);
             }
+            if (bc.Type == BcType.MassFlowInlet)
+            {
+                double V = MassFlowVelocity.Compressible(bc.MassFlux, bc.Pressure, bc.TotalTemperature, Material.R, Material.Gamma);
+                double T = bc.TotalTemperature - V * V * (Material.Gamma - 1) / (2 * Material.Gamma * Material.R);
+                Reference.Density = bc.Pressure / (Material.R * T);
+                Reference.Velocity = V;
+            }
             Reference.Pressure = bc.Pressure;
         }
         else
         {
             Reference.Density = Material.Density;
-            Reference.Velocity = bc.Velocity;
+            Reference.Velocity = bc.Type == BcType.MassFlowInlet ? bc.MassFlux / Material.Density : bc.Velocity;
             Reference.Pressure = bc.Pressure;
         }
         Reference.FlowAngleDeg = bc.FlowAngleDeg;

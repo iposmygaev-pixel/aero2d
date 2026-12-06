@@ -41,7 +41,7 @@ Section: science
 Priority: optional
 Architecture: amd64
 Installed-Size: $SIZE
-Depends: libc6, libicu76 | libicu74 | libicu72 | libicu71 | libicu70 | libicu67 | libicu66, libfontconfig1, libx11-6, libice6, libsm6
+Depends: libc6, libicu78 | libicu77 | libicu76 | libicu75 | libicu74 | libicu73 | libicu72 | libicu71 | libicu70 | libicu67 | libicu66, libfontconfig1, libx11-6, libice6, libsm6
 Maintainer: Aero2D <noreply@aero2d.invalid>
 Description: Aero2D — 2D aerodynamics (CFD)
  Mesh generation (structured C-grid, triangular, hybrid), import of Gmsh/Plot3D meshes,

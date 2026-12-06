@@ -355,6 +355,13 @@ public sealed class IconView : Control
                 Poly(Yellow, Dark, 1.1, 3, 22, 22, 3, 29, 10, 10, 29);
                 for (int i = 0; i < 6; i++) { double t = 6 + i * 3; Line(Dark, 1, t, 22 - (t - 3) + 3, t + 2.5, 22 - (t - 3) + 5.5); }
                 break;
+            case "motion":
+                Airfoil(4, 19, 22, 0.15, 0.22, Body, Dark, 1.2);
+                Curve(Orange, 1.8, 22, 4, 28, 7, 30, 13, 28, 19);
+                Poly(Orange, null, 0, 24.5, 18, 28, 23, 31, 17.5);
+                Line(Gray, 1.2, 8, 19, 8, 27);
+                Poly(Gray, null, 0, 6, 26, 8, 30, 10, 26);
+                break;
 
             // решение
             case "methods": Rect(LightBlue, Blue, 3, 5, 26, 22, 2, 1.2); Text("∇·F", 16, 16, 10, Blue); break;
@@ -411,6 +418,13 @@ public sealed class IconView : Control
                 Curve(Blue, 1.4, 2, 13, 10, 13, 14, 9, 30, 10);
                 Curve(Blue, 1.4, 2, 23, 12, 23, 18, 25, 30, 24);
                 Airfoil(8, 17, 18, 0.15, 0.1, Body, Dark, 1.1);
+                break;
+            case "animation":
+                Rect(LightBlue, Dark, 3, 6, 26, 18, 1.5, 1.1);
+                for (int i = 0; i < 4; i++) { Rect(Dark, null, 5 + i * 6.5, 7.5, 3, 2, 0); Rect(Dark, null, 5 + i * 6.5, 20.5, 3, 2, 0); }
+                Poly(Green, null, 0, 13, 11, 13, 19, 20, 15);
+                Line(Gray, 1.6, 4, 28, 28, 28);
+                Circle(Orange, null, 18, 28, 2.2);
                 break;
             case "wallplot":
                 Axes();

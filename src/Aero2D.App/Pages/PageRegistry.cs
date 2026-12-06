@@ -67,6 +67,7 @@ public partial class MainWindow
         RegisterPage(PageBc, "bc");
         RegisterPagePrefix("bc:", PageBcZone);
         RegisterPage(PageReference, "reference");
+        RegisterPage(PageMotion, "motion");
         // Решение
         RegisterPage(PageMethods, "solution", "methods");
         RegisterPage(PageControls, "controls");
@@ -81,6 +82,7 @@ public partial class MainWindow
         RegisterPage(PageContours, "contours");
         RegisterPage(PageVectors, "vectors");
         RegisterPage(PageStreamlines, "streamlines");
+        RegisterPage(PageAnimation, "animation");
         RegisterPage(PageLinePlot, "line-plot");
         RegisterPage(PageXy, "plots", "xy");
         RegisterPage(PageResiduals, "residuals");
@@ -121,7 +123,8 @@ public partial class MainWindow
                 Dynamic = () => (_p.Mesh?.Zones.Select(z => z.Name) ?? s.Boundaries.Select(b => b.Zone))
                     .Select(z => new OutlineNode(z, "bc:" + z) { Info = BcShort(s.Bc(z)?.Type) }),
             },
-            new OutlineNode("Опорные величины", "reference"));
+            new OutlineNode("Опорные величины", "reference"),
+            new OutlineNode("Движение тела", "motion") { Info = s.Motion.Enabled ? "качание" : null });
         yield return new OutlineNode("Решение", "solution",
             new OutlineNode("Методы", "methods"),
             new OutlineNode("Управление", "controls"),
@@ -136,7 +139,8 @@ public partial class MainWindow
                 new OutlineNode("Сетка", "show-mesh"),
                 new OutlineNode("Контуры", "contours"),
                 new OutlineNode("Векторы", "vectors"),
-                new OutlineNode("Линии тока", "streamlines")),
+                new OutlineNode("Линии тока", "streamlines"),
+                new OutlineNode("Анимация", "animation") { Info = _recorder.Count > 0 ? $"{_recorder.Count} кадр." : null }),
             new OutlineNode("Графики", "plots",
                 new OutlineNode("По стенке", "xy"),
                 new OutlineNode("Вдоль линии", "line-plot"),
@@ -150,7 +154,7 @@ public partial class MainWindow
     {
         BcType.Wall => "стенка", BcType.PressureFarfield => "дальнее поле", BcType.VelocityInlet => "вход",
         BcType.PressureOutlet => "выход", BcType.Symmetry => "симметрия",
-        BcType.PressureInlet => "вход p0", BcType.SupersonicInlet => "сверхзв. вход", null => null, _ => t.ToString(),
+        BcType.PressureInlet => "вход p0", BcType.SupersonicInlet => "сверхзв. вход", BcType.MassFlowInlet => "вход ṁ", null => null, _ => t.ToString(),
     };
 
     private TreeViewItem ToTreeItem(OutlineNode n)
@@ -180,11 +184,11 @@ public partial class MainWindow
         {
             "geometry" => "airfoil", "mesh" => "show-mesh", "mesh-quality" => "mesh-quality", "zones" => "zones", "adapt" => "adapt",
             "setup" => "general", "general" => "general", "models" => "models", "materials" => "material",
-            "bc" => "bc", "reference" => "reference",
+            "bc" => "bc", "reference" => "reference", "motion" => "motion",
             "solution" => "run", "methods" => "methods", "controls" => "controls", "monitors" => "monitors", "unsteady" => "unsteady",
             "init" => "init", "run" => "run", "polar" => "polar", "panel" => "panel",
             "results" => "contours", "graphics" => "view-graphics", "show-mesh" => "show-mesh", "contours" => "contours",
-            "vectors" => "vectors", "streamlines" => "streamlines",
+            "vectors" => "vectors", "streamlines" => "streamlines", "animation" => "animation",
             "plots" => "wallplot", "xy" => "wallplot", "line-plot" => "lineplot", "residuals" => "residuals",
             "reports" => "report", "forces" => "forces", "export" => "export",
             _ => "report",
@@ -239,6 +243,7 @@ public partial class MainWindow
     private void ShowPage(string tag)
     {
         CommitHistory(); // правки кнопками на предыдущей странице
+        if (tag != "animation" && _currentPage == "animation") EndAnimation(true);
         _currentPage = tag;
         TaskPanel.Children.Clear();
         try { BuildPage(tag); }

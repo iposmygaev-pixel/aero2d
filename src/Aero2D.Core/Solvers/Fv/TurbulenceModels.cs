@@ -128,31 +128,38 @@ public sealed class SpalartAllmarasModel : ITurbulenceModel
     {
         var mesh = s.Mesh; var flow = s.Flow; var Q = s.Q; var grad = s.Gradients;
         int nv = s.NVar, k = flow.NFlow;
-        for (int c = 0; c < mesh.CellCount; c++)
+        const double cw36 = Cw3 * Cw3 * Cw3 * Cw3 * Cw3 * Cw3, cv13 = Cv1 * Cv1 * Cv1;
+        // ячейки независимы: параллельно, результат не зависит от числа потоков
+        Par.For(mesh.CellCount, s.Threads, (c0, c1) =>
         {
-            var q = Q.AsSpan(c * nv, nv);
-            double rho = flow.Density(q);
-            double nu = s.Mu[c] / rho;
-            double nut = Math.Max(q[k], 0);
-            double d = Math.Max(s.WallDistance[c], 1e-10);
-            double uy = grad[(c * nv + 1) * 2 + 1], vx = grad[(c * nv + 2) * 2];
-            double omega = Math.Abs(vx - uy);
-            double chi = nut / nu, c3 = chi * chi * chi;
-            double fv1 = c3 / (c3 + Cv1 * Cv1 * Cv1), fv2 = 1 - chi / (1 + chi * fv1);
-            double kd2 = Kappa * Kappa * d * d;
-            double S = Math.Max(omega + nut / kd2 * fv2, 0.3 * omega);
-            double r = S > 0 ? Math.Min(nut / (S * kd2), 10) : 10;
-            double g = r + Cw2 * (Math.Pow(r, 6) - r);
-            double fw = g * Math.Pow((1 + Math.Pow(Cw3, 6)) / (Math.Pow(g, 6) + Math.Pow(Cw3, 6)), 1.0 / 6);
-            double prod = Cb1 * S * nut;
-            double dest = Cw1 * fw * (nut / d) * (nut / d);
-            double gx = grad[(c * nv + k) * 2], gy = grad[(c * nv + k) * 2 + 1];
-            double cross = Cb2 / Sigma * (gx * gx + gy * gy);
-            double src = rho * (prod - dest + cross);
-            res[c * nv + k] -= src * mesh.CellArea[c];
-            // Неявная часть: производная уничтожения
-            srcJac[c] = 2 * Cw1 * fw * nut / (d * d);
-        }
+            for (int c = c0; c < c1; c++)
+            {
+                var q = Q.AsSpan(c * nv, nv);
+                double rho = flow.Density(q);
+                double nu = s.Mu[c] / rho;
+                double nut = Math.Max(q[k], 0);
+                double d = Math.Max(s.WallDistance[c], 1e-10);
+                double uy = grad[(c * nv + 1) * 2 + 1], vx = grad[(c * nv + 2) * 2];
+                double omega = Math.Abs(vx - uy);
+                double chi = nut / nu, c3 = chi * chi * chi;
+                double fv1 = c3 / (c3 + cv13), fv2 = 1 - chi / (1 + chi * fv1);
+                double kd2 = Kappa * Kappa * d * d;
+                double S = Math.Max(omega + nut / kd2 * fv2, 0.3 * omega);
+                double r = S > 0 ? Math.Min(nut / (S * kd2), 10) : 10;
+                double r2 = r * r, r6 = r2 * r2 * r2;
+                double g = r + Cw2 * (r6 - r);
+                double g2 = g * g, g6 = g2 * g2 * g2;
+                double fw = g * Math.Cbrt(Math.Sqrt((1 + cw36) / (g6 + cw36)));
+                double prod = Cb1 * S * nut;
+                double dest = Cw1 * fw * (nut / d) * (nut / d);
+                double gx = grad[(c * nv + k) * 2], gy = grad[(c * nv + k) * 2 + 1];
+                double cross = Cb2 / Sigma * (gx * gx + gy * gy);
+                double src = rho * (prod - dest + cross);
+                res[c * nv + k] -= src * mesh.CellArea[c];
+                // Неявная часть: производная уничтожения
+                srcJac[c] = 2 * Cw1 * fw * nut / (d * d);
+            }
+        }, 1024);
     }
 
     /// <summary>ν̃ меняется не более чем в 1.5 раза за итерацию.</summary>
@@ -254,48 +261,53 @@ public sealed class KOmegaSstModel : ITurbulenceModel
         var mesh = s.Mesh; var flow = s.Flow; var Q = s.Q; var grad = s.Gradients;
         int nv = s.NVar, kk = flow.NFlow, kw = kk + 1, nc = mesh.CellCount;
         if (_f1.Length != nc) { _f1 = new double[nc]; _f2 = new double[nc]; _s = new double[nc]; Array.Fill(_f1, 1); }
-        for (int c = 0; c < nc; c++)
+        var f1a = _f1; var f2a = _f2; var sa = _s;
+        // ячейки независимы: параллельно, результат не зависит от числа потоков
+        Par.For(nc, s.Threads, (c0, c1) =>
         {
-            var q = Q.AsSpan(c * nv, nv);
-            double rho = flow.Density(q), carrier = flow.ScalarCarrier(q);
-            double nu = s.Mu[c] / rho;
-            double k = Math.Max(q[kk], 0), w = Math.Max(q[kw], 1e-20);
-            double d = Math.Max(s.WallDistance[c], 1e-12);
-            double ux = grad[(c * nv + 1) * 2], uy = grad[(c * nv + 1) * 2 + 1];
-            double vx = grad[(c * nv + 2) * 2], vy = grad[(c * nv + 2) * 2 + 1];
-            double kx = grad[(c * nv + kk) * 2], ky = grad[(c * nv + kk) * 2 + 1];
-            double wx = grad[(c * nv + kw) * 2], wy = grad[(c * nv + kw) * 2 + 1];
-            double div = ux + vy;
-            double S2 = 2 * (ux * ux + vy * vy) + (uy + vx) * (uy + vx);
-            double S = Math.Sqrt(S2);
+            for (int c = c0; c < c1; c++)
+            {
+                var q = Q.AsSpan(c * nv, nv);
+                double rho = flow.Density(q), carrier = flow.ScalarCarrier(q);
+                double nu = s.Mu[c] / rho;
+                double k = Math.Max(q[kk], 0), w = Math.Max(q[kw], 1e-20);
+                double d = Math.Max(s.WallDistance[c], 1e-12);
+                double ux = grad[(c * nv + 1) * 2], uy = grad[(c * nv + 1) * 2 + 1];
+                double vx = grad[(c * nv + 2) * 2], vy = grad[(c * nv + 2) * 2 + 1];
+                double kx = grad[(c * nv + kk) * 2], ky = grad[(c * nv + kk) * 2 + 1];
+                double wx = grad[(c * nv + kw) * 2], wy = grad[(c * nv + kw) * 2 + 1];
+                double div = ux + vy;
+                double S2 = 2 * (ux * ux + vy * vy) + (uy + vx) * (uy + vx);
+                double S = Math.Sqrt(S2);
 
-            // функции смешения (в кинематической форме)
-            double gkw = kx * wx + ky * wy;
-            double cdkw = Math.Max(2 * SigmaW2 / w * gkw, 1e-20);
-            double sqk = Math.Sqrt(k);
-            double a1 = Math.Max(sqk / (BetaStar * w * d), 500 * nu / (d * d * w));
-            double arg1 = Math.Min(a1, 4 * SigmaW2 * k / (cdkw * d * d));
-            double f1 = Math.Tanh(Math.Pow(arg1, 4));
-            double arg2 = Math.Max(2 * sqk / (BetaStar * w * d), 500 * nu / (d * d * w));
-            double f2 = Math.Tanh(arg2 * arg2);
-            _f1[c] = f1; _f2[c] = f2; _s[c] = S;
+                // функции смешения (в кинематической форме)
+                double gkw = kx * wx + ky * wy;
+                double cdkw = Math.Max(2 * SigmaW2 / w * gkw, 1e-20);
+                double sqk = Math.Sqrt(k);
+                double a1 = Math.Max(sqk / (BetaStar * w * d), 500 * nu / (d * d * w));
+                double arg1 = Math.Min(a1, 4 * SigmaW2 * k / (cdkw * d * d));
+                double f1 = Math.Tanh(arg1 * arg1 * arg1 * arg1);
+                double arg2 = Math.Max(2 * sqk / (BetaStar * w * d), 500 * nu / (d * d * w));
+                double f2 = Math.Tanh(arg2 * arg2);
+                f1a[c] = f1; f2a[c] = f2; sa[c] = S;
 
-            double nut = A1 * k / Math.Max(A1 * w, S * f2);
-            double beta = f1 * Beta1 + (1 - f1) * Beta2, gamma = f1 * Gamma1 + (1 - f1) * Gamma2;
+                double nut = A1 * k / Math.Max(A1 * w, S * f2);
+                double beta = f1 * Beta1 + (1 - f1) * Beta2, gamma = f1 * Gamma1 + (1 - f1) * Gamma2;
 
-            // порождение (кинематическое), с ограничением 10·β*·k·ω
-            double P = nut * (S2 - 2.0 / 3.0 * div * div) - 2.0 / 3.0 * k * div;
-            P = Math.Clamp(P, 0, 10 * BetaStar * k * w);
-            double Pw = nut > 1e-30 ? gamma / nut * P : gamma * S2;
-            double srcK = P - BetaStar * k * w;
-            double srcW = Pw - beta * w * w + 2 * (1 - f1) * SigmaW2 / w * gkw;
-            double a = mesh.CellArea[c];
-            res[c * nv + kk] -= carrier * srcK * a;
-            res[c * nv + kw] -= carrier * srcW * a;
-            // неявная часть: производные уничтожения по ρk и ρω
-            srcJac[c * 2] = BetaStar * w;
-            srcJac[c * 2 + 1] = 2 * beta * w + Math.Max(-2 * (1 - f1) * SigmaW2 / (w * w) * gkw, 0);
-        }
+                // порождение (кинематическое), с ограничением 10·β*·k·ω
+                double P = nut * (S2 - 2.0 / 3.0 * div * div) - 2.0 / 3.0 * k * div;
+                P = Math.Clamp(P, 0, 10 * BetaStar * k * w);
+                double Pw = nut > 1e-30 ? gamma / nut * P : gamma * S2;
+                double srcK = P - BetaStar * k * w;
+                double srcW = Pw - beta * w * w + 2 * (1 - f1) * SigmaW2 / w * gkw;
+                double a = mesh.CellArea[c];
+                res[c * nv + kk] -= carrier * srcK * a;
+                res[c * nv + kw] -= carrier * srcW * a;
+                // неявная часть: производные уничтожения по ρk и ρω
+                srcJac[c * 2] = BetaStar * w;
+                srcJac[c * 2 + 1] = 2 * beta * w + Math.Max(-2 * (1 - f1) * SigmaW2 / (w * w) * gkw, 0);
+            }
+        }, 1024);
     }
 
     /// <summary>

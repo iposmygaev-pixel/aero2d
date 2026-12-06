@@ -119,6 +119,13 @@ public partial class MainWindow
                 if (sa) g.AddObject(bc, "TurbViscosityRatio");
                 if (sst) g.AddObject(bc, "TurbIntensity");
                 break;
+            case BcType.MassFlowInlet:
+                g.AddObject(bc, "MassFlux");
+                if (comp) g.AddObject(bc, "TotalTemperature");
+                g.AddObject(bc, "FlowAngleDeg", "Pressure");
+                if (sa) g.AddObject(bc, "TurbViscosityRatio");
+                if (sst) g.AddObject(bc, "TurbIntensity");
+                break;
             case BcType.SupersonicInlet:
                 g.AddObject(bc, "Mach", "FlowAngleDeg", "Pressure", "Temperature");
                 if (sa) g.AddObject(bc, "TurbViscosityRatio");
@@ -147,6 +154,16 @@ public partial class MainWindow
         g.Changed += n => { SetupChanged(); if (n is "Type" or "SlipWall") ShowPage(tag); };
         if (bc.Type == BcType.PressureInlet)
             Note("Вход по полному давлению: статическое давление берётся из потока, скорость — из изэнтропы (p0, T0). «Статическое давление» — только для начального поля и опорных величин.");
+        if (bc.Type == BcType.MassFlowInlet)
+        {
+            double len = _p.Mesh?.Zones.Where(z => z.Name == zone).Sum(z => _p.Mesh.ZoneFaces(z.Id).Sum(f => _p.Mesh.FaceLength[f])) ?? 0;
+            Note("Вход по расходу: задана нормальная к границе плотность потока массы G = ρ·Vn" + (comp ? " и полная температура T0" : "") +
+                 "; статическое давление берётся из потока, модуль скорости подбирается так, чтобы расход был равен заданному. " +
+                 "«Статическое давление» — только для начального поля и опорных величин." +
+                 (len > 0 ? string.Create(Ci, $" Длина зоны {len:G4} м, расход на 1 м размаха {bc.MassFlux * len:G4} кг/с.") : ""));
+        }
+        if (_p.Solver != null && bc.Type is not (BcType.Wall or BcType.Symmetry) && _p.Mesh?.Zones.Any(z => z.Name == zone) == true)
+            Note(string.Create(Ci, $"Текущий расход через зону: {_p.Solver.ZoneMassFlow(zone):G5} кг/с на 1 м размаха (положительный — из области)."));
         if (bc.Type == BcType.SupersonicInlet && !comp)
             Note("Сверхзвуковой вход доступен только для сжимаемого решателя.");
         if (bc.Type == BcType.Wall && bc.WallSpeed != 0)
@@ -176,5 +193,43 @@ public partial class MainWindow
         g.IsEnabled = !_autoReference;
         g.Changed += _ => SetupChanged();
         Note("Используются для коэффициентов Cp, Cl, Cd, Cm. Площадь для 2D — хорда × 1 м.");
+    }
+
+    private void PageMotion(string tag)
+    {
+        var s = _p.Setup; var m = s.Motion;
+        TaskTitle.Text = "Движение тела";
+        var g = NewGrid();
+        g.AddObject(m, "Enabled");
+        if (m.Enabled) g.AddObject(m, "PitchAmplitudeDeg", "PitchMeanDeg", "Frequency", "Pivot", "PlungeAmplitude", "PlungePhaseDeg");
+        g.Changed += n => { SetupChanged(); ShowPage(tag); if (n == "Enabled") BuildOutline(); };
+        Note("Гармоническое движение тела как целого: качание θ(t) = θₘ + θ₀·sin ωt вокруг оси и вертикальные колебания " +
+             "h(t) = h₀·sin(ωt + φ). Расчёт ведётся в системе координат, связанной с телом: сетка не деформируется, " +
+             "потоки через грани считаются по скорости относительно сетки, в уравнение импульса добавляется источник −Ω×ρu, " +
+             "направление набегающего потока поворачивается вместе с телом. Положительный угол — нос вверх (рост угла атаки).");
+        if (!m.Enabled) return;
+        var rf = s.Reference;
+        double k = m.ReducedFrequency(rf.Length, rf.Velocity);
+        if (rf.Velocity > 0)
+            Note(string.Create(Ci, $"Приведённая частота k = ωL/(2U) = {k:G3}; период {1 / Math.Max(m.Frequency, 1e-12):G4} с = {rf.Velocity / Math.Max(m.Frequency, 1e-12) / rf.Length:G4} L/U.") +
+                " Квазистационарный режим — k < 0.05, сильная нестационарность — k > 0.2.", false);
+        var problems = new List<string>();
+        if (s.Solver != SolverKind.DensityBased) problems.Add("нужен решатель на основе плотности (сжимаемый)");
+        var bad = s.Boundaries.Where(b => b.Type is not (BcType.Wall or BcType.PressureFarfield or BcType.Symmetry)).Select(b => b.Zone).ToList();
+        if (bad.Count > 0) problems.Add("допустимы только стенка, дальнее поле и симметрия (зоны: " + string.Join(", ", bad) + ")");
+        if (!s.Unsteady.Enabled) problems.Add("включите нестационарный расчёт (страница «Время»)");
+        if (problems.Count > 0) Note("Требуется: " + string.Join("; ", problems) + ".", false).Foreground = Brushes.Firebrick;
+        var r = Row();
+        r.Children.Add(MakeButton("Шаг: 48 на период", () =>
+        {
+            s.Unsteady.Enabled = true; s.Unsteady.TimeStep = 1 / (Math.Max(m.Frequency, 1e-12) * 48);
+            if (s.Unsteady.Steps < 96) s.Unsteady.Steps = 144;
+            SetupChanged(); BuildOutline(); ShowPage(tag);
+            Log(string.Create(Ci, $"Шаг по времени {s.Unsteady.TimeStep:G4} с (48 шагов на период), {s.Unsteady.Steps} шагов за запуск."));
+        }));
+        r.Children.Add(MakeButton("Петля Cl(α)", () => { _forceVsAngle = true; RefreshForcePlot(); ViewTabs.SelectedIndex = 3; }));
+        r.Children.Add(MakeButton("Силы по времени", () => { _forceVsAngle = false; RefreshForcePlot(); ViewTabs.SelectedIndex = 3; }));
+        Note("Начинать удобно со стационарного решения в среднем положении: первый период — переходный, петлю гистерезиса " +
+             "и гармоники Cl оценивают по последующим периодам (отчёт в консоли после расчёта).");
     }
 }

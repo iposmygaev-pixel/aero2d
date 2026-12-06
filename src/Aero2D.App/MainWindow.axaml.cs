@@ -54,6 +54,8 @@ public partial class MainWindow : Window
     // --- история (копия для интерфейса) ---
     private readonly List<(int It, double[] R)> _res = new();
     private readonly List<(int It, double Cl, double Cd, double Cm)> _forces = new();
+    /// <summary>График сил по углу качания (петля гистерезиса) вместо графика по времени.</summary>
+    private bool _forceVsAngle;
     private string[] _eqNames = Array.Empty<string>();
     private int _itOffset;
 
@@ -82,7 +84,7 @@ public partial class MainWindow : Window
             e.Cancel = true;
             if (await ConfirmDiscard()) { _forceClose = true; _cts?.Cancel(); Close(); }
         };
-        Log("Aero2D " + typeof(Project).Assembly.GetName().Version?.ToString(3) + " — двумерная аэродинамика: панельный метод, Эйлер, Навье–Стокс, RANS (SA).");
+        Log("Aero2D " + AppVersion + " — двумерная аэродинамика: панельный метод, Эйлер, Навье–Стокс, RANS (SA).");
         Log("Порядок работы: Геометрия → Сетка → Постановка → Решение → Результаты. Команда help — список команд консоли.");
         RegisterPages();
         _outlineReady = true;
@@ -222,6 +224,7 @@ public partial class MainWindow : Window
     private void ResetHistory()
     {
         _res.Clear(); _forces.Clear(); _itOffset = 0; _eqNames = Array.Empty<string>();
+        EndAnimation(); lock (_recorder) _recorder.Clear(); _animRange = null;
         RefreshResidualPlot(); RefreshForcePlot();
     }
 
@@ -428,7 +431,7 @@ public partial class MainWindow : Window
                 Children =
                 {
                     new TextBlock { Text = "Aero2D", FontSize = 18, FontWeight = FontWeight.SemiBold },
-                    new TextBlock { Text = "Версия " + typeof(Project).Assembly.GetName().Version?.ToString(3) },
+                    new TextBlock { Text = "Версия " + AppVersion },
                     new TextBlock { TextWrapping = TextWrapping.Wrap, Text =
                         "Численное решение двумерных задач аэродинамики: построение геометрии и сеток (O/C, треугольные, гибридные), " +
                         "панельный метод с пограничным слоем, метод конечных объёмов (Эйлер, Навье–Стокс, RANS Спаларта–Аллмараса, " +
@@ -452,8 +455,11 @@ public partial class MainWindow : Window
     // Отмена и несохранённые изменения
     // ======================================================================
 
+    /// <summary>Версия программы (из Directory.Build.props), например «0.6.0».</summary>
+    internal static readonly string AppVersion = typeof(Project).Assembly.GetName().Version?.ToString(3) ?? "?";
+
     private void UpdateTitle() =>
-        Title = (IsDirty() ? "* " : "") + $"Aero2D — {_p.Name}" + (_path != null ? $" [{Path.GetFileName(_path)}]" : "");
+        Title = (IsDirty() ? "* " : "") + $"Aero2D {AppVersion} — {_p.Name}" + (_path != null ? $" [{Path.GetFileName(_path)}]" : "");
 
     /// <summary>Состояние считается сохранённым (reset — новый/открытый проект: история отмены очищается).</summary>
     private void MarkClean(bool reset)
@@ -645,6 +651,24 @@ public partial class MainWindow : Window
 
     private void RefreshForcePlot()
     {
+        if (_forceVsAngle && _p.Setup.Motion.Enabled && _p.Solver is { MotionHistory.Count: > 1 } ms)
+        {
+            ForcePlot.Series.Clear();
+            ForcePlot.Title = "Петля гистерезиса";
+            ForcePlot.XLabel = "Добавка к углу атаки Δα, °"; ForcePlot.YLabel = "Коэффициент";
+            var hl = new PlotSeries { Name = "Cl", Color = PlotView.Palette[0] };
+            var hm = new PlotSeries { Name = "Cm", Color = PlotView.Palette[2] };
+            int n = Math.Min(ms.MotionHistory.Count, ms.TimeHistory.Count);
+            for (int i = 0; i < n; i++)
+            {
+                var f = ms.TimeHistory[ms.TimeHistory.Count - n + i].Forces;
+                double a = ms.MotionHistory[ms.MotionHistory.Count - n + i].AlphaDeg;
+                hl.Points.Add(new Point(a, f.Cl)); hm.Points.Add(new Point(a, f.Cm));
+            }
+            ForcePlot.Series.AddRange(new[] { hl, hm });
+            ForcePlot.Refresh();
+            return;
+        }
         if (_p.Setup.Unsteady.Enabled && _p.Solver is { TimeHistory.Count: > 0 } us)
         {
             ForcePlot.Series.Clear();
@@ -817,6 +841,7 @@ public partial class MainWindow : Window
     {
         if (_busy) return;
         if (_p.Mesh == null) { Log("Сначала постройте сетку."); return; }
+        EndAnimation();
         if (_p.Solver == null && !Initialize()) return;
         var s = _p.Solver!;
         if (_setupChanged)
@@ -913,6 +938,10 @@ public partial class MainWindow : Window
         SetBusy(true, "Нестационарный расчёт…");
         ViewTabs.SelectedIndex = 1;
         Log(string.Create(Ci, $"Нестационарный расчёт: {u.Steps} шагов по {u.TimeStep:G4} с, до {u.InnerIterations} внутренних итераций (снижение невязки в {1 / u.InnerTolerance:G3} раз), {(u.Order == TimeOrder.SecondOrder ? "BDF2" : "BDF1")}"));
+        var mo = _p.Setup.Motion;
+        if (mo.Enabled)
+            Log(string.Create(Ci, $"Движение тела: качание θ₀ = {mo.PitchAmplitudeDeg}° вокруг ({mo.Pivot.X:G4}; {mo.Pivot.Y:G4}), h₀ = {mo.PlungeAmplitude:G4} м, " +
+                $"f = {mo.Frequency:G4} Гц, k = {mo.ReducedFrequency(_p.Setup.Reference.Length, _p.Setup.Reference.Velocity):G3}, {1 / (mo.Frequency * u.TimeStep):F1} шагов на период"));
         Log("  шаг    время, с  внутр.         Cl         Cd");
         int offset = _itOffset;
         var sw = Stopwatch.StartNew();
@@ -921,6 +950,7 @@ public partial class MainWindow : Window
         {
             await Task.Run(() => s.RunUnsteady(u.Steps, (step, time) =>
             {
+                RecordFrame(s);
                 var (t, f, inner) = s.TimeHistory[^1];
                 int it = s.Iteration;
                 var r = s.ResidualHistory.Count > 0 ? (double[])s.ResidualHistory[^1].Clone() : Array.Empty<double>();
@@ -951,6 +981,7 @@ public partial class MainWindow : Window
         RefreshResidualPlot(); RefreshForcePlot();
         Log(string.Create(Ci, $"Выполнено шагов: {s.TimeStepIndex}, t = {s.PhysicalTime:G6} с ({sw.Elapsed.TotalSeconds:F1} с)."));
         ReportUnsteady(s);
+        _animRange = null;
         SetStatus("Нестационарный расчёт завершён");
         if (_gfx is Gfx.Contours or Gfx.Vectors) ShowResults();
         if (_currentPage is "run" or "forces") ShowPage(_currentPage);
@@ -968,6 +999,22 @@ public partial class MainWindow : Window
         var (cdm, cda) = TimeSeries.MeanAmplitude(cd);
         var rf = _p.Setup.Reference;
         string st = double.IsNaN(fr) ? "частота не определена (менее трёх периодов)" : string.Create(Ci, $"f = {fr:G4} Гц, St = f·L/U = {fr * rf.Length / rf.Velocity:F4}");
+        var mo = _p.Setup.Motion;
+        if (s.FrameActive && mo.Enabled && s.MotionHistory.Count == s.TimeHistory.Count)
+        {
+            // гармоники по последним целым периодам (не более двух)
+            var a = s.MotionHistory.Select(h => h.AlphaDeg).ToList();
+            var cm = s.TimeHistory.Select(h => h.Forces.Cm).ToList();
+            var ha = TimeSeries.Harmonic(t, a, mo.Omega, 2);
+            var hl = TimeSeries.Harmonic(t, cl, mo.Omega, 2);
+            var hm = TimeSeries.Harmonic(t, cm, mo.Omega, 2);
+            if (double.IsNaN(ha.Amplitude)) { Log("Движение тела: записано меньше одного периода, гармоники не определены."); return; }
+            double lag(double ph) => Math.IEEERemainder(ha.Phase - ph, 2 * Math.PI) * 180 / Math.PI;
+            Log(string.Create(Ci, $"Движение тела, k = {mo.ReducedFrequency(rf.Length, rf.Velocity):G3}: Cl = {hl.Mean:F4} + {hl.Amplitude:F4}·sin(ωt − {lag(hl.Phase):F1}°), " +
+                $"Cm = {hm.Mean:F4} + {hm.Amplitude:F4}·sin(ωt − {lag(hm.Phase):F1}°) при Δα = {ha.Mean:F2} + {ha.Amplitude:F2}·sin ωt°; " +
+                $"|dCl/dα| = {hl.Amplitude / (ha.Amplitude * Math.PI / 180):F3} 1/рад"));
+            return;
+        }
         Log(string.Create(Ci, $"Вторая половина записи: Cl = {clm:F4} ± {cla:F4}, Cd = {cdm:F4} ± {cda:F4}; {st}"));
     }
 
@@ -1248,6 +1295,42 @@ public partial class MainWindow : Window
             await BuildMesh(); Initialize(); await RunSolver(60);
             ViewTabs.SelectedIndex = 1; SelectPage("controls"); await Shot("26-controls");
             SelectPage("run"); await Shot("27-run");
+        }
+        if (Environment.GetEnvironmentVariable("A2D_SHOT_STAGE6") == "1")
+        {
+            // качающийся профиль: страница движения, петля гистерезиса, анимация; вход по расходу
+            NewFromTemplate(CaseTemplates.Find("pitching")!);
+            await BuildMesh();
+            if (int.TryParse(Environment.GetEnvironmentVariable("A2D_SHOT_STEPS"), out var st6)) _p.Setup.Unsteady.Steps = st6;
+            SelectPage("motion"); await Shot("28-motion");
+            Initialize(); await RunSolver();
+            _forceVsAngle = true; RefreshForcePlot(); ViewTabs.SelectedIndex = 3; SelectPage("motion"); await Shot("29-hysteresis");
+            _field = FieldKind.StaticPressure; _gfx = Gfx.Contours;
+            SelectPage("animation"); Graphics.FitBox(new Vec2(-0.6, -0.6), new Vec2(1.6, 0.6));
+            if (_recorder.Count > 0) ShowFrame(_recorder.Count / 2);
+            await Shot("30-animation");
+            var gifDir = Path.Combine(dir, "anim");
+            Directory.CreateDirectory(gifDir);
+            int nf = _recorder.Count, keepF = _animFrame;
+            var frames = new List<byte[]>(); int gw = 0, gh = 0;
+            for (int i = 0; i < nf; i += Math.Max(1, nf / 24))
+            {
+                ShowFrame(i);
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
+                var (px, pw, ph) = CapturePixels(Graphics);
+                if (frames.Count == 0) { gw = pw; gh = ph; }
+                if (pw == gw && ph == gh) frames.Add(px);
+            }
+            await using (var fs = File.Create(Path.Combine(gifDir, "pitching.gif"))) GifWriter.Write(fs, frames, gw, gh, 80);
+            ShowFrame(keepF);
+            // канал с входом по расходу
+            NewFromTemplate(CaseTemplates.Find("subsonic")!);
+            _p.MeshKind = MeshKind.Channel; _p.Channel.BumpHeight = 0.05;
+            await BuildMesh();
+            var inl = _p.Setup.Bc("inlet");
+            if (inl != null) { inl.Type = BcType.MassFlowInlet; inl.MassFlux = 150; inl.TotalTemperature = 300; SetupChanged(); }
+            Initialize(); await RunSolver(150);
+            SelectPage("bc:inlet"); await Shot("31-massflow");
         }
         if (Environment.GetEnvironmentVariable("A2D_SHOT_UNDO") == "1")
         {

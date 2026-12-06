@@ -108,6 +108,7 @@ public partial class MainWindow
         g = t.Group("Условия");
         g.Large("bc", "Граничные условия", "Условия на зонах границы", () => SelectPage("bc"));
         g.Large("reference", "Опорные величины", "Опорные величины для коэффициентов", () => SelectPage("reference"));
+        g.Large("motion", "Движение тела", "Качание и вертикальные колебания тела (нестационарный расчёт)", () => SelectPage("motion"));
 
         // ---- Решение ----
         t = r.Tab("Решение");
@@ -131,6 +132,7 @@ public partial class MainWindow
         g.Large("contours", "Контуры", "Заливка поля величины", () => SelectPage("contours"));
         g.Large("vectors", "Векторы", "Векторы скорости", () => SelectPage("vectors"));
         g.Large("streamlines", "Линии тока", "Линии тока от гребёнки", () => SelectPage("streamlines"));
+        g.Large("animation", "Анимация", "Кадры нестационарного расчёта: просмотр, GIF, PNG", () => SelectPage("animation"));
         g = t.Group("Графики");
         g.Large("wallplot", "По стенке", "Cp, Cf, y+ по стенке", () => SelectPage("xy"));
         g.Large("lineplot", "Вдоль линии", "Величина вдоль произвольного отрезка", () => SelectPage("line-plot"));

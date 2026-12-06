@@ -36,4 +36,33 @@ public static class TimeSeries
         for (int i = i0; i < n; i++) { mn = Math.Min(mn, y[i]); mx = Math.Max(mx, y[i]); s += y[i]; }
         return (s / (n - i0), 0.5 * (mx - mn));
     }
+
+    /// <summary>
+    /// Первая гармоника на известной частоте по последним целым периодам: y ≈ y₀ + A·sin(ωt + φ).
+    /// Возвращает среднее, амплитуду и фазу (рад); NaN, если записано меньше одного периода.
+    /// </summary>
+    public static (double Mean, double Amplitude, double Phase) Harmonic(IReadOnlyList<double> t, IReadOnlyList<double> y, double omega, int periods = int.MaxValue)
+    {
+        int n = t.Count;
+        if (n < 4 || omega <= 0) return (double.NaN, double.NaN, double.NaN);
+        double T = 2 * Math.PI / omega, end = t[n - 1];
+        int whole = Math.Min(periods, (int)Math.Floor((end - t[0]) / T + 1e-9));
+        if (whole < 1) return (double.NaN, double.NaN, double.NaN);
+        double start = end - whole * T;
+        // трапеции по [start, end] с линейной интерполяцией на левом конце
+        double s0 = 0, ss = 0, sc = 0;
+        for (int i = 1; i < n; i++)
+        {
+            double ta = t[i - 1], tb = t[i];
+            if (tb <= start + 1e-12 * T) continue;
+            double ya = y[i - 1], yb = y[i];
+            if (ta < start) { ya += (yb - ya) * (start - ta) / (tb - ta); ta = start; }
+            double h = tb - ta;
+            s0 += 0.5 * h * (ya + yb);
+            ss += 0.5 * h * (ya * Math.Sin(omega * ta) + yb * Math.Sin(omega * tb));
+            sc += 0.5 * h * (ya * Math.Cos(omega * ta) + yb * Math.Cos(omega * tb));
+        }
+        double L = end - start, a = 2 * ss / L, b = 2 * sc / L;
+        return (s0 / L, Math.Sqrt(a * a + b * b), Math.Atan2(b, a));
+    }
 }

@@ -62,6 +62,32 @@ public interface IFlowModel
     void NoSlipWallState(BoundaryCondition bc, ReadOnlySpan<double> qi, Span<double> qb);
     /// <summary>Вход по полному давлению: статическое давление изнутри, скорость — по разности полного и статического.</summary>
     void PressureInletState(BoundaryCondition bc, Vec2 n, ReadOnlySpan<double> qi, Span<double> qb);
+    /// <summary>Вход по массовому расходу: давление изнутри, скорость — из заданной плотности потока массы.</summary>
+    void MassFlowInletState(BoundaryCondition bc, Vec2 n, ReadOnlySpan<double> qi, Span<double> qb);
+}
+
+/// <summary>Скорость на входе по массовому расходу.</summary>
+public static class MassFlowVelocity
+{
+    /// <summary>
+    /// Сжимаемый газ: G = ρV, ρ = p/(RT), T = T0 − V²/(2cp) ⇒ (G·R/(2cp))·V² + p·V − G·R·T0 = 0 (положительный корень).
+    /// </summary>
+    public static double Compressible(double g, double p, double t0, double r, double gamma)
+    {
+        if (g <= 0) return 0;
+        double cp = gamma * r / (gamma - 1), a = g * r / (2 * cp), c = g * r * t0;
+        // устойчивая к сокращению форма корня: V = 2c / (p + √(p² + 4ac))
+        return 2 * c / (p + Math.Sqrt(p * p + 4 * a * c));
+    }
+
+    /// <summary>Направление скорости (внутрь области) и множитель, переводящий нормальный расход в полный по направлению.</summary>
+    public static (Vec2 Dir, double Scale) Direction(BoundaryCondition bc, Vec2 n)
+    {
+        var dir = bc.Direction;
+        double cos = -Vec2.Dot(dir, n);
+        if (cos < 0.1) return (-n, 1); // направление не внутрь — по нормали
+        return (dir, 1 / cos);
+    }
 }
 
 /// <summary>Данные для вязкого потока на грани: средние значения, градиенты всех переменных, вязкости.</summary>
@@ -215,6 +241,12 @@ public sealed class CompressibleFlowModel : IFlowModel
             double Vi = Math.Sqrt(m2 * _g * _R * T);
             q[0] = bc.Pressure / (_R * T); q[1] = Vi * dir.X; q[2] = Vi * dir.Y;
         }
+        if (bc.Type == BcType.MassFlowInlet)
+        {
+            double Vi = MassFlowVelocity.Compressible(bc.MassFlux, bc.Pressure, bc.TotalTemperature, _R, _g);
+            double T = bc.TotalTemperature - Vi * Vi * (_g - 1) / (2 * _g * _R);
+            q[0] = bc.Pressure / (_R * T); q[1] = Vi * dir.X; q[2] = Vi * dir.Y;
+        }
     }
 
     public double FreestreamKinematicViscosity(BoundaryCondition bc) =>
@@ -291,6 +323,19 @@ public sealed class CompressibleFlowModel : IFlowModel
         double V = Math.Sqrt(m2 * g * _R * T);
         var dir = bc.Direction;
         if (Vec2.Dot(dir, n) > 0) dir = -n; // направление должно быть внутрь области
+        qb[0] = p / (_R * T); qb[1] = V * dir.X; qb[2] = V * dir.Y; qb[3] = p;
+    }
+
+    /// <summary>
+    /// Дозвуковой вход по расходу: p — изнутри, T0 задана; модуль скорости — из G·(1/cos) = ρV при T = T0 − V²/(2cp).
+    /// Заданный расход — нормальная к границе составляющая.
+    /// </summary>
+    public void MassFlowInletState(BoundaryCondition bc, Vec2 n, ReadOnlySpan<double> qi, Span<double> qb)
+    {
+        var (dir, scale) = MassFlowVelocity.Direction(bc, n);
+        double p = qi[3];
+        double V = MassFlowVelocity.Compressible(bc.MassFlux * scale, p, bc.TotalTemperature, _R, _g);
+        double T = bc.TotalTemperature - V * V * (_g - 1) / (2 * _g * _R);
         qb[0] = p / (_R * T); qb[1] = V * dir.X; qb[2] = V * dir.Y; qb[3] = p;
     }
 }
@@ -385,6 +430,7 @@ public sealed class IncompressibleFlowModel : IFlowModel
             V = Math.Sqrt(Math.Max(2 * (P0 - P), 0));
             q[0] = P;
         }
+        if (bc.Type == BcType.MassFlowInlet) { V = bc.MassFlux / _rho; q[0] = bc.Pressure / _rho; }
         q[1] = V * dir.X; q[2] = V * dir.Y;
     }
 
@@ -426,5 +472,13 @@ public sealed class IncompressibleFlowModel : IFlowModel
         var dir = bc.Direction;
         if (Vec2.Dot(dir, n) > 0) dir = -n;
         qb[0] = P; qb[1] = V * dir.X; qb[2] = V * dir.Y;
+    }
+
+    /// <summary>Вход по расходу: P изнутри, |V| = G/ρ (нормальная составляющая равна заданной).</summary>
+    public void MassFlowInletState(BoundaryCondition bc, Vec2 n, ReadOnlySpan<double> qi, Span<double> qb)
+    {
+        var (dir, scale) = MassFlowVelocity.Direction(bc, n);
+        double V = bc.MassFlux * scale / _rho;
+        qb[1] = V * dir.X; qb[2] = V * dir.Y;
     }
 }

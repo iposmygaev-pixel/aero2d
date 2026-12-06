@@ -94,6 +94,60 @@ public class BoundaryTests(ITestOutputHelper output)
         Assert.InRange(f.Velocity(c).X, 0.99, 1.01);
     }
 
+    /// <summary>
+    /// Сжимаемый канал с входом по расходу: расход через выход равен заданному G·H, полная температура сохраняется,
+    /// скорость совпадает с корнем уравнения G = pV/(R(T0 − V²/2cp)).
+    /// </summary>
+    [Fact]
+    public void MassFlowInlet_Compressible_ConservesMassFlow()
+    {
+        var p = Channel(SolverKind.DensityBased);
+        var inlet = p.Setup.Bc("inlet")!;
+        inlet.Type = BcType.MassFlowInlet; inlet.MassFlux = 60; inlet.TotalTemperature = 300; inlet.Pressure = 101325;
+        p.Setup.Bc("outlet")!.Pressure = 101325;
+        p.UpdateReference();
+        p.Setup.ConvergenceCriterion = 1e-7;
+        var f = new FvSolver(p.Mesh!, p.Setup);
+        Assert.True(f.Run(600), "Расчёт не сошёлся");
+        double hIn = p.Mesh!.Zones.Where(z => z.Name == "inlet").Sum(z => p.Mesh.ZoneFaces(z.Id).Sum(fc => p.Mesh.FaceLength[fc]));
+        double mIn = -f.ZoneMassFlow("inlet"), mOut = f.ZoneMassFlow("outlet");
+        double vx = MassFlowVelocity.Compressible(60, 101325, 300, 287.058, 1.4);
+        int c = p.Mesh.CellCount / 2;
+        output.WriteLine($"расход: вход {mIn:F4}, выход {mOut:F4}, задано {60 * hIn:F4} кг/(с·м); u = {f.Velocity(c).X:F3} (оценка {vx:F3}), T = {f.TemperatureAt(c):F2}");
+        Assert.InRange(mIn / (60 * hIn), 0.999, 1.001);
+        Assert.InRange(mOut / mIn, 0.999, 1.001);
+        Assert.InRange(f.Velocity(c).X / vx, 0.98, 1.02);
+    }
+
+    /// <summary>Несжимаемый канал с входом по расходу: u = G/ρ.</summary>
+    [Fact]
+    public void MassFlowInlet_Incompressible_Velocity()
+    {
+        var p = Channel(SolverKind.PressureBasedIncompressible);
+        p.Setup.Material.Density = 2;
+        var inlet = p.Setup.Bc("inlet")!;
+        inlet.Type = BcType.MassFlowInlet; inlet.MassFlux = 3; inlet.Pressure = 0;
+        p.Setup.Bc("outlet")!.Pressure = 0;
+        p.UpdateReference();
+        p.Setup.ConvergenceCriterion = 1e-7;
+        var f = new FvSolver(p.Mesh!, p.Setup);
+        Assert.True(f.Run(600), "Расчёт не сошёлся");
+        int c = p.Mesh!.CellCount / 2;
+        output.WriteLine($"u = {f.Velocity(c).X:F4}, расход выхода {f.ZoneMassFlow("outlet"):F4}, итераций {f.Iteration}");
+        Assert.InRange(f.Velocity(c).X, 1.49, 1.51);
+        Assert.InRange(f.ZoneMassFlow("outlet") / -f.ZoneMassFlow("inlet"), 0.999, 1.001);
+    }
+
+    [Fact]
+    public void MassFlowVelocity_SatisfiesEnergyAndContinuity()
+    {
+        double G = 200, p = 80000, T0 = 320, R = 287.058, g = 1.4;
+        double V = MassFlowVelocity.Compressible(G, p, T0, R, g);
+        double T = T0 - V * V * (g - 1) / (2 * g * R);
+        Assert.Equal(G, p / (R * T) * V, 8);
+        Assert.Equal(0, MassFlowVelocity.Compressible(0, p, T0, R, g));
+    }
+
     /// <summary>Сверхзвуковой вход M = 2 и выход: однородный поток сохраняется.</summary>
     [Fact]
     public void SupersonicInlet_UniformFlowPreserved()

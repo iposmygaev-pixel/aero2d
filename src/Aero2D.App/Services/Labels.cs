@@ -137,6 +137,12 @@ public static class Labels
         ["UnsteadySettings.Enabled"] = "Нестационарный расчёт", ["UnsteadySettings.TimeStep"] = "Шаг по времени, с",
         ["UnsteadySettings.Steps"] = "Число шагов за запуск", ["UnsteadySettings.InnerIterations"] = "Внутренних итераций (макс.)",
         ["UnsteadySettings.InnerTolerance"] = "Допуск внутренних итераций", ["UnsteadySettings.Order"] = "Схема по времени",
+        ["AnimationOptions.Record"] = "Записывать кадры", ["AnimationOptions.MaxFrames"] = "Наибольшее число кадров",
+        ["AnimationOptions.FramesPerSecond"] = "Кадров в секунду", ["AnimationOptions.FixedRange"] = "Единая шкала по всем кадрам",
+        ["MotionSettings.Enabled"] = "Движение тела", ["MotionSettings.PitchAmplitudeDeg"] = "Амплитуда качания θ₀, °",
+        ["MotionSettings.PitchMeanDeg"] = "Средний доворот угла, °", ["MotionSettings.Frequency"] = "Частота, Гц",
+        ["MotionSettings.Pivot"] = "Ось качания (x, y), м", ["MotionSettings.PlungeAmplitude"] = "Амплитуда верт. колебаний h₀, м",
+        ["MotionSettings.PlungePhaseDeg"] = "Сдвиг фазы h относительно θ, °",
         ["TimeOrder.FirstOrder"] = "BDF1 (1-й порядок)", ["TimeOrder.SecondOrder"] = "BDF2 (2-й порядок)",
         ["ViscousModel.SpalartAllmaras"] = "Спаларт–Аллмарас (RANS)", ["ViscousModel.KOmegaSst"] = "k-ω SST (RANS)",
         ["FluxScheme.Roe"] = "Роу", ["FluxScheme.Rusanov"] = "Русанов", ["FluxScheme.AusmPlusUp"] = "AUSM+-up", ["FluxScheme.Hllc"] = "HLLC",
@@ -146,7 +152,8 @@ public static class Labels
         ["LimiterKind.None"] = "Нет", ["LimiterKind.Venkatakrishnan"] = "Венкатакришнан", ["LimiterKind.Barth"] = "Барт–Йесперсен",
         ["BcType.Wall"] = "Стенка", ["BcType.PressureFarfield"] = "Дальнее поле (давление)", ["BcType.VelocityInlet"] = "Вход (скорость)",
         ["BcType.PressureOutlet"] = "Выход (давление)", ["BcType.Symmetry"] = "Симметрия",
-        ["BcType.PressureInlet"] = "Вход (полное давление)", ["BcType.SupersonicInlet"] = "Сверхзвуковой вход", ["BcType.Interior"] = "Внутренняя",
+        ["BcType.PressureInlet"] = "Вход (полное давление)", ["BcType.SupersonicInlet"] = "Сверхзвуковой вход", ["BcType.MassFlowInlet"] = "Вход (массовый расход)",
+        ["BoundaryCondition.MassFlux"] = "Плотность потока массы G, кг/(с·м²)", ["BcType.Interior"] = "Внутренняя",
         ["ViscosityLaw.Constant"] = "Постоянная", ["ViscosityLaw.Sutherland"] = "Сазерленд",
     };
 

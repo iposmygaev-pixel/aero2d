@@ -22,6 +22,13 @@ public interface IBoundaryHandler
     bool IsNoSlipWall { get; }
     /// <summary>Примитивное состояние на грани (n — единичная нормаль наружу из области).</summary>
     void State(Vec2 n, ReadOnlySpan<double> qi, Span<double> qb);
+
+    /// <summary>
+    /// Состояние на грани в подвижной системе тела: <paramref name="qi"/> и результат — со скоростями относительно грани
+    /// (u − v_g). По умолчанию совпадает с <see cref="State"/>; условия с заданным потоком (дальнее поле) переводят
+    /// набегающий поток в систему грани.
+    /// </summary>
+    void StateInFrame(Vec2 n, in MovingFrame frame, Vec2 gridVelocity, ReadOnlySpan<double> qi, Span<double> qb) => State(n, qi, qb);
 }
 
 /// <summary>Общие данные для обработчиков: модели и значения набегающего потока для данного ГУ.</summary>
@@ -60,6 +67,7 @@ public static class BoundaryHandlers
         [BcType.PressureOutlet] = (bc, ctx) => new PressureOutletBoundary(bc, ctx),
         [BcType.PressureInlet] = (bc, ctx) => new PressureInletBoundary(bc, ctx),
         [BcType.SupersonicInlet] = (bc, ctx) => new SupersonicInletBoundary(bc, ctx),
+        [BcType.MassFlowInlet] = (bc, ctx) => new MassFlowInletBoundary(bc, ctx),
     };
 
     /// <summary>Зарегистрировать (или заменить) обработчик для типа ГУ.</summary>
@@ -156,6 +164,19 @@ public sealed class FarfieldBoundary : IBoundaryHandler
         bool inflow = _ctx.Flow.FarfieldState(_qf, n, qi, qb);
         if (inflow) for (int k = nf; k < qb.Length; k++) qb[k] = _qf[k];
     }
+
+    /// <summary>Набегающий поток в базисе тела (повёрнут на угол качания) минус скорость грани.</summary>
+    public void StateInFrame(Vec2 n, in MovingFrame frame, Vec2 vg, ReadOnlySpan<double> qi, Span<double> qb)
+    {
+        Span<double> qf = stackalloc double[_qf.Length];
+        _qf.CopyTo(qf);
+        var u = frame.ToBody(new Vec2(_qf[1], _qf[2]));
+        qf[1] = u.X - vg.X; qf[2] = u.Y - vg.Y;
+        qi.CopyTo(qb);
+        int nf = _ctx.Flow.NFlow;
+        bool inflow = _ctx.Flow.FarfieldState(qf, n, qi, qb);
+        if (inflow) for (int k = nf; k < qb.Length; k++) qb[k] = _qf[k];
+    }
 }
 
 /// <summary>Вход с заданной скоростью (и температурой для сжимаемой модели).</summary>
@@ -224,6 +245,33 @@ public sealed class PressureInletBoundary : IBoundaryHandler
     {
         qi.CopyTo(qb);
         _ctx.Flow.PressureInletState(Condition, n, qi, qb);
+        for (int k = _ctx.Flow.NFlow; k < qb.Length; k++) qb[k] = _qf[k];
+    }
+}
+
+/// <summary>Вход по массовому расходу (плотность потока массы и полная температура); скаляры — из параметров ГУ.</summary>
+public sealed class MassFlowInletBoundary : IBoundaryHandler
+{
+    private readonly BoundaryContext _ctx;
+    private readonly double[] _qf;
+    public BoundaryCondition Condition { get; }
+
+    public MassFlowInletBoundary(BoundaryCondition bc, BoundaryContext ctx)
+    {
+        if (bc.MassFlux <= 0) throw new ArgumentException($"Вход по расходу (зона «{bc.Zone}»): расход должен быть положительным");
+        Condition = bc; _ctx = ctx; _qf = ctx.Freestream(bc);
+    }
+
+    public bool Impermeable => false;
+    public bool HasViscousFlux => true;
+    public bool Adiabatic => false;
+    public bool IsWall => false;
+    public bool IsNoSlipWall => false;
+
+    public void State(Vec2 n, ReadOnlySpan<double> qi, Span<double> qb)
+    {
+        qi.CopyTo(qb);
+        _ctx.Flow.MassFlowInletState(Condition, n, qi, qb);
         for (int k = _ctx.Flow.NFlow; k < qb.Length; k++) qb[k] = _qf[k];
     }
 }

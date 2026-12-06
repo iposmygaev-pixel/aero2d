@@ -106,6 +106,25 @@ public static class CaseTemplates
                 return p;
             }));
 
+        Register(new("pitching", "Качающийся профиль (нестационарный)",
+            "NACA 0012, M = 0.3, качание ±2° вокруг четверти хорды с приведённой частотой k = 0.1, уравнения Эйлера. " +
+            "Петля гистерезиса Cl(α), сравнение с теорией Теодорсена. 48 шагов на период, 3 периода.",
+            () =>
+            {
+                var p = new Project { Name = "NACA 0012, качание ±2°, k = 0.1", MeshKind = MeshKind.CGrid };
+                p.Structured.SurfacePoints = 120; p.Structured.NormalLayers = 40; p.Structured.WakePoints = 24;
+                Flow(p, 0.3, 0);
+                var s = p.Setup;
+                double v = 0.3 * Math.Sqrt(s.Material.Gamma * s.Material.R * 288.15);
+                var m = s.Motion;
+                m.Enabled = true; m.PitchAmplitudeDeg = 2; m.Pivot = new(0.25, 0);
+                m.Frequency = Math.Round(MotionSettings.FrequencyFor(0.1, 1, v), 3);
+                s.Unsteady.Enabled = true; s.Unsteady.TimeStep = 1 / (m.Frequency * 48); s.Unsteady.Steps = 144;
+                s.Unsteady.InnerIterations = 20; s.Unsteady.InnerTolerance = 1e-3;
+                p.IterationsToRun = 200;
+                return p;
+            }));
+
         Register(new("cavity", "Каверна с подвижной крышкой, Re = 100",
             "Квадратная каверна, крышка движется со скоростью 1 м/с, несжимаемый ламинарный решатель. Эталон: профили скорости Ghia et al. (1982).",
             () => Cavity(100)));

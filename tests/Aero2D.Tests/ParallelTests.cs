@@ -90,6 +90,49 @@ public class ParallelTests(ITestOutputHelper output)
         Assert.True(res < 1e-9 * b0);
     }
 
+    /// <summary>
+    /// GMRES с масштабированием строк (D·A·x = D·b, предобуславливатель M⁻¹·D⁻¹ без новой факторизации) решает
+    /// исходную систему с уравнениями очень разного масштаба (как энергия и импульс) — все уравнения с одинаковой точностью.
+    /// </summary>
+    [Fact]
+    public void Gmres_RowScaling_SolvesAllEquations()
+    {
+        var m = Grid(30);
+        int b = 3, n = m.CellCount * b;
+        // матрица с диагональным преобладанием, строки уравнения 2 умножены на 1e5 (как энергия против импульса)
+        var D = new[] { 1.0, 1.0, 1e5 };
+        var nb = Neighbours(m);
+        var A = new BlockSparse(m.CellCount, b, nb);
+        var rnd = new Random(11);
+        var blk = new double[b * b];
+        void Scale() { for (int r = 0; r < b; r++) for (int c = 0; c < b; c++) blk[r * b + c] *= D[r]; }
+        for (int i = 0; i < m.CellCount; i++)
+        {
+            foreach (int j in nb[i]) { for (int k = 0; k < blk.Length; k++) blk[k] = rnd.NextDouble() - 0.7; Scale(); A.Add(i, j, blk, 1); }
+            for (int k = 0; k < blk.Length; k++) blk[k] = 0.3 * (rnd.NextDouble() - 0.5);
+            for (int k = 0; k < b; k++) blk[k * b + k] = 3 + nb[i].Length;
+            Scale(); A.Add(i, i, blk, 1);
+        }
+        var x0 = Enumerable.Range(0, n).Select(_ => rnd.NextDouble() - 0.5).ToArray();
+        var rhs = new double[n];
+        A.Multiply(x0, rhs);
+        A.FactorIlu0();
+        // допуск 1e-2 по общей норме: без масштабирования его обеспечивает уравнение 2
+        var xu = new double[n];
+        A.Gmres(rhs, xu, 40, 40, 1e-2, (v, y) => A.Multiply(v, y));
+        var xs = new double[n];
+        A.Gmres(rhs, xs, 40, 40, 1e-2, (v, y) => A.Multiply(v, y), D.Select(d => 1 / d).ToArray());
+        double Err(double[] x, int k)
+        {
+            double e = 0, r = 0;
+            for (int i = k; i < n; i += b) { e += (x[i] - x0[i]) * (x[i] - x0[i]); r += x0[i] * x0[i]; }
+            return Math.Sqrt(e / r);
+        }
+        output.WriteLine($"ошибка уравнения 0: без масштаба {Err(xu, 0):E2}, с масштабом {Err(xs, 0):E2}; уравнения 2: {Err(xu, 2):E2} / {Err(xs, 2):E2}");
+        Assert.True(Err(xs, 0) < 1e-3 && Err(xs, 2) < 1e-3);
+        Assert.InRange(Err(xs, 0) / Err(xs, 2), 0.1, 10);
+    }
+
     /// <summary>ILU(0) с порядком «внутренние, затем интерфейсные строки» — точное ILU(0) переставленной матрицы.</summary>
     [Fact]
     public void PartitionedIlu_EqualsIluOfPermutedMatrix()

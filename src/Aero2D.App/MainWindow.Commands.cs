@@ -158,6 +158,33 @@ public partial class MainWindow
             SetupChanged();
             Log(u.Enabled ? string.Create(Ci, $"Нестационарный расчёт: Δt = {u.TimeStep:G4} с, {u.Steps} шагов, до {u.InnerIterations} внутр. итераций") : "Стационарный расчёт");
         }, true);
+        RegisterCommand("massflow|flowrate", "massflow [зона]", "массовый расход через граничные зоны, кг/с на 1 м размаха", a =>
+        {
+            if (_p.Solver == null || _p.Mesh == null) { Log("Нет решения."); return; }
+            var zones = a.Length > 1 ? new[] { a[1] }
+                : _p.Mesh.Zones.Where(z => _p.Setup.Bc(z.Name)?.Type is not (BcType.Wall or BcType.Symmetry or null)).Select(z => z.Name).ToArray();
+            double sum = 0;
+            foreach (var z in zones)
+            {
+                double m = _p.Solver.ZoneMassFlow(z); sum += double.IsNaN(m) ? 0 : m;
+                Log(string.Create(Ci, $"  {z,-16} {m,14:G6} кг/с"));
+            }
+            if (zones.Length > 1) Log(string.Create(Ci, $"  {"баланс",-16} {sum,14:G6} кг/с"));
+        });
+        RegisterCommand("motion", "motion off | motion θ₀ f [ось_x] [h₀]", "качание тела: амплитуда (°), частота (Гц), ось, верт. колебания (м)", a =>
+        {
+            var m = _p.Setup.Motion;
+            if (a.Length > 1 && a[1] is "off") m.Enabled = false;
+            else if (a.Length > 2)
+            {
+                m.Enabled = true; m.PitchAmplitudeDeg = double.Parse(a[1], Ci); m.Frequency = double.Parse(a[2], Ci);
+                if (a.Length > 3) m.Pivot = new Vec2(double.Parse(a[3], Ci), m.Pivot.Y);
+                if (a.Length > 4) m.PlungeAmplitude = double.Parse(a[4], Ci);
+            }
+            SetupChanged(); BuildOutline();
+            var rf = _p.Setup.Reference;
+            Log(m.Enabled ? string.Create(Ci, $"Движение тела: θ₀ = {m.PitchAmplitudeDeg}°, f = {m.Frequency:G4} Гц (k = {m.ReducedFrequency(rf.Length, rf.Velocity):G3}), ось x = {m.Pivot.X:G4}, h₀ = {m.PlungeAmplitude:G4} м") : "Движение тела выключено");
+        }, true);
         RegisterCommand("flux", "flux roe|rusanov|ausm|hllc", "схема невязких потоков", a =>
         {
             var m = _p.Setup.Methods;

@@ -150,6 +150,13 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
         J.Clear();
         for (int c = 0; c < nc; c++) for (int k = 0; k < nv; k++)
             J.AddDiagScalar(c, k, mesh.CellArea[c] / s.TimeStep[c] + (k >= nfl ? srcJac[c * nt + (k - nfl)] * mesh.CellArea[c] : 0));
+        if (s.FrameActive && s.Frame.OmegaZ != 0)
+        {
+            // источник подвижной системы −Ω×ρu: ∂R₁/∂W₂ = −AΩ, ∂R₂/∂W₁ = AΩ
+            var blk = new double[nn];
+            blk[1 * nv + 2] = -s.Frame.OmegaZ; blk[2 * nv + 1] = s.Frame.OmegaZ;
+            for (int c = 0; c < nc; c++) J.Add(c, c, blk, mesh.CellArea[c]);
+        }
         // Производные потоков считаются параллельно пачками граней, затем прибавляются к блокам
         // последовательно в порядке номеров граней — матрица не зависит от числа потоков.
         int nf = mesh.FaceCount, batch = Math.Min(nf, Batch);
@@ -213,6 +220,7 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
                 (v, y) => MatrixFreeProduct(s, v, y));
         else
             s.LastLinearIterations = J.Gmres(rhs, dW, ctl.GmresRestart, ctl.GmresMaxIterations, ctl.GmresTolerance);
+        s.LastLinearResidual = J.LastRelativeResidual;
         s.Timing[2] += _sw.Elapsed.TotalMilliseconds; _sw.Restart();
         s.ApplyUpdate(dW, ctl.UnderRelaxation);
     }

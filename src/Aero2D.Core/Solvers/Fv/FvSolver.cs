@@ -71,11 +71,31 @@ public sealed class FvSolver
     private readonly double[] _faceFlux; // F·ℓ на гранях [f * NVar + k]
     private readonly int[][] _cellFacesSorted; // грани ячейки по возрастанию номера (порядок суммирования как в последовательном цикле)
 
+    private MovingFrame _frame;
+    private bool _frameOn;
+    /// <summary>Подвижная система координат тела включена (нестационарный расчёт с движением тела).</summary>
+    public bool FrameActive => _frameOn;
+
+    /// <summary>Движение тела реализовано для сжимаемого решателя и границ «стенка», «дальнее поле», «симметрия».</summary>
+    private void CheckMotionSupported()
+    {
+        if (!Flow.IsCompressible)
+            throw new NotSupportedException("Движение тела доступно только для решателя на основе плотности (сжимаемого)");
+        foreach (var z in Mesh.Zones)
+            if (_zone[z.Id] is not (WallBoundary or FarfieldBoundary or SymmetryBoundary))
+                throw new NotSupportedException($"Движение тела: зона «{z.Name}» должна быть стенкой, симметрией или дальним полем");
+    }
+    public MovingFrame Frame => _frame;
+    /// <summary>История движения: (время, добавка к углу атаки, °; вертикальное смещение, м).</summary>
+    public List<(double Time, double AlphaDeg, double Plunge)> MotionHistory { get; } = new();
+
     /// <summary>Число потоков (0 — все ядра); берётся из параметров управления, результат от него не зависит.</summary>
     public int Threads => Setup.Controls.Threads;
     private int _normCount;
     public string[] EquationNames { get; }
     public int LastLinearIterations { get; set; }
+    /// <summary>Относительная невязка линейной системы после последнего шага (NaN — неявный решатель Крылова не использовался).</summary>
+    public double LastLinearResidual { get; set; } = double.NaN;
     /// <summary>Профиль времени, мс: якобиан, ILU, GMRES, невязка.</summary>
     public double[] Timing { get; } = new double[4];
 
@@ -86,7 +106,7 @@ public sealed class FvSolver
         _viscous = setup.Viscous != ViscousModel.Inviscid;
 
         var free = setup.Boundaries.FirstOrDefault(b => b.Type == BcType.PressureFarfield)
-                ?? setup.Boundaries.FirstOrDefault(b => b.Type is BcType.VelocityInlet or BcType.SupersonicInlet or BcType.PressureInlet)
+                ?? setup.Boundaries.FirstOrDefault(b => b.Type is BcType.VelocityInlet or BcType.SupersonicInlet or BcType.PressureInlet or BcType.MassFlowInlet)
                 ?? setup.Boundaries.FirstOrDefault(b => b.WallSpeed != 0)
                 ?? setup.Boundaries.FirstOrDefault()
                 ?? throw new InvalidOperationException("Не заданы граничные условия");
@@ -127,6 +147,7 @@ public sealed class FvSolver
             _zone[z.Id] = BoundaryHandlers.Create(bc, _bctx);
         }
 
+        if (setup.Motion.Enabled) CheckMotionSupported();
         _qFree = _bctx.Freestream(free);
         _qScale = new double[NVar];
         ConservativeScales = new double[NVar];
@@ -247,7 +268,29 @@ public sealed class FvSolver
             if (Math.Abs(det) < 1e-300) det = 1e-300;
             _lsA[c] = cc / det; _lsB[c] = -b / det; _lsC[c] = a / det;
         }
+        // веса граней: ∇q = Σ (wx, wy)·(q_nb − q_c) — без пересчёта геометрии при каждом вычислении градиентов
+        _lsStart = new int[_nc + 1];
+        for (int c = 0; c < _nc; c++) _lsStart[c + 1] = _lsStart[c] + Mesh.CellFaces[c].Length;
+        int m = _lsStart[_nc];
+        _lsWx = new double[m]; _lsWy = new double[m]; _lsNb = new int[m];
+        for (int c = 0; c < _nc; c++)
+        {
+            var faces = Mesh.CellFaces[c];
+            for (int j = 0; j < faces.Length; j++)
+            {
+                int f = faces[j], i = _lsStart[c] + j;
+                var d = NeighbourPoint(c, f) - Mesh.CellCenter[c];
+                double w = LsWeight(d);
+                _lsWx[i] = w * (_lsA[c] * d.X + _lsB[c] * d.Y);
+                _lsWy[i] = w * (_lsB[c] * d.X + _lsC[c] * d.Y);
+                int nb = Mesh.Owner[f] == c ? Mesh.Neighbour[f] : Mesh.Owner[f];
+                _lsNb[i] = nb >= 0 ? nb : -1 - (f - Mesh.InternalFaceCount);
+            }
+        }
     }
+
+    private int[] _lsStart = Array.Empty<int>(), _lsNb = Array.Empty<int>();
+    private double[] _lsWx = Array.Empty<double>(), _lsWy = Array.Empty<double>();
 
     /// <summary>
     /// Вес МНК-градиента 1/|d|. Вес 1/|d|² на сильно вытянутых ячейках (след C-сетки, удлинение ~10³)
@@ -288,7 +331,16 @@ public sealed class FvSolver
     {
         var h = _zone[Mesh.FaceZoneId[f]];
         var n = Mesh.FaceNormal[f] / Mesh.FaceLength[f];
-        h.State(n, qi, qb);
+        if (_frameOn)
+        {
+            // состояние ищется в системе грани (относительные скорости), затем возвращается к абсолютным
+            var vg = _frame.GridVelocity(Mesh.FaceCenter[f]);
+            Span<double> qr = stackalloc double[qi.Length];
+            qi.CopyTo(qr); qr[1] -= vg.X; qr[2] -= vg.Y;
+            h.StateInFrame(n, _frame, vg, qr, qb);
+            qb[1] += vg.X; qb[2] += vg.Y;
+        }
+        else h.State(n, qi, qb);
         if (Turbulence != null && _viscous && h.IsNoSlipWall)
         {
             int c = Mesh.Owner[f];
@@ -342,29 +394,35 @@ public sealed class FvSolver
         int nv = NVar;
         var limiter = Setup.Methods.Limiter;
         double venK = Setup.Methods.VenkatK;
-        Parallel.For(0, _nc, Par.Options(Threads), c =>
+        bool needMinMax = !freezeLimiter && limit && limiter != LimiterKind.None;
+        Par.For(_nc, Threads, (c0, c1) =>
         {
             Span<double> bx = stackalloc double[nv]; Span<double> by = stackalloc double[nv];
             Span<double> qmin = stackalloc double[nv]; Span<double> qmax = stackalloc double[nv];
-            bx.Clear(); by.Clear();
-            for (int k = 0; k < nv; k++) { qmin[k] = qmax[k] = Q[c * nv + k]; }
-            var xc = Mesh.CellCenter[c];
-            foreach (int f in Mesh.CellFaces[c])
+            for (int c = c0; c < c1; c++)
             {
-                var d = NeighbourPoint(c, f) - xc;
-                double w = LsWeight(d);
+            bx.Clear(); by.Clear();
+            int o = c * nv;
+            for (int k = 0; k < nv; k++) { qmin[k] = qmax[k] = Q[o + k]; }
+            var xc = Mesh.CellCenter[c];
+            for (int i = _lsStart[c], ie = _lsStart[c + 1]; i < ie; i++)
+            {
+                int nb = _lsNb[i];
+                int src = nb >= 0 ? nb * nv : (-1 - nb) * nv;
+                var arr = nb >= 0 ? Q : _qb;
+                double wx = _lsWx[i], wy = _lsWy[i];
                 for (int k = 0; k < nv; k++)
                 {
-                    double qn = NeighbourValue(c, f, k);
-                    double dq = qn - Q[c * nv + k];
-                    bx[k] += w * d.X * dq; by[k] += w * d.Y * dq;
-                    if (qn < qmin[k]) qmin[k] = qn; if (qn > qmax[k]) qmax[k] = qn;
+                    double qn = arr[src + k];
+                    double dq = qn - Q[o + k];
+                    bx[k] += wx * dq; by[k] += wy * dq;
+                    if (needMinMax) { if (qn < qmin[k]) qmin[k] = qn; if (qn > qmax[k]) qmax[k] = qn; }
                 }
             }
             for (int k = 0; k < nv; k++)
             {
-                double gx = _lsA[c] * bx[k] + _lsB[c] * by[k];
-                double gy = _lsB[c] * bx[k] + _lsC[c] * by[k];
+                double gx = bx[k];
+                double gy = by[k];
                 Gradients[(c * nv + k) * 2] = gx; Gradients[(c * nv + k) * 2 + 1] = gy;
                 if (freezeLimiter) continue;
                 if (!limit || limiter == LimiterKind.None) { _lim[c * nv + k] = 1; continue; }
@@ -387,7 +445,8 @@ public sealed class FvSolver
                 }
                 _lim[c * nv + k] = phi;
             }
-        });
+            }
+        }, 256);
     }
 
     private void Reconstruct(int c, Vec2 at, bool second, Span<double> q)
@@ -442,6 +501,7 @@ public sealed class FvSolver
             }
         }, 512);
         Turbulence?.AddSources(this, Residual, SourceJacobian);
+        if (_frameOn) AddFrameSource();
         if (_wn != null) AddPhysicalTimeTerm();
     }
 
@@ -459,22 +519,36 @@ public sealed class FvSolver
             bh = _zone[Mesh.FaceZoneId[f]];
             BoundaryState(f, qL, qR);
         }
-        if (bh is { Impermeable: true }) ImpermeableFlux(qL, nx, ny, F);
-        else NumericalFlux(qL, qR, nx, ny, F);
+        double lamC = ConvectiveFlux(f, bh, qL, qR, nx, ny, F, true);
 
         if (_viscous && (bh == null || bh.HasViscousFlux))
         {
             ViscousFlux(f, cL, cR, nx, ny, bh, Fv);
             for (int k = 0; k < nv; k++) F[k] -= Fv[k];
         }
-        // λ' для неявной части
-        double lamC = Math.Max(Flow.SpectralRadius(qL, nx, ny), Flow.SpectralRadius(qR, nx, ny));
         FaceSpectralRadius[f] = 0.5 * lamC + (_viscous ? ViscousLambda(f, cL, cR) : 0);
         for (int k = 0; k < nv; k++)
         {
             double fk = F[k] * len;
             _faceFlux[f * nv + k] = fk;
         }
+    }
+
+    /// <summary>Источник в уравнении импульса подвижной системы: S = −Ω×(ρu), невязка R −= A·S.</summary>
+    private void AddFrameSource()
+    {
+        int nv = NVar; double om = _frame.OmegaZ;
+        if (om == 0) return;
+        Par.For(_nc, Threads, (c0, c1) =>
+        {
+            for (int c = c0; c < c1; c++)
+            {
+                double a = Mesh.CellArea[c] * om;
+                double ru = W[c * nv + 1], rv = W[c * nv + 2];
+                Residual[c * nv + 1] -= a * rv;
+                Residual[c * nv + 2] += a * ru;
+            }
+        }, 2048);
     }
 
     // ================= нестационарный расчёт (двойной шаг по времени) =================
@@ -526,6 +600,14 @@ public sealed class FvSolver
             Array.Copy(W, _wn, W.Length);
         }
         bool bdf2 = u.Order == TimeOrder.SecondOrder && TimeStepIndex > 0;
+        if (Setup.Motion.Enabled)
+        {
+            CheckMotionSupported();
+            // положение и скорость тела — на новом временном слое
+            _frame = MovingFrame.At(Setup.Motion, PhysicalTime + _dtPhys);
+            _frameOn = true;
+        }
+        else _frameOn = false;
         if (!bdf2) { _c0 = 1; _c1 = -1; _c2 = 0; }
         else { _c0 = 1.5; _c1 = -2; _c2 = 0.5; }
         _prevResSum = double.NaN;
@@ -544,6 +626,7 @@ public sealed class FvSolver
         TimeStepIndex++;
         PhysicalTime += _dtPhys;
         TimeHistory.Add((PhysicalTime, Forces(), it));
+        if (_frameOn) MotionHistory.Add((PhysicalTime, _frame.Angle * 180 / Math.PI, Setup.Motion.Plunge(PhysicalTime)));
         return it;
     }
 
@@ -563,6 +646,7 @@ public sealed class FvSolver
     public void ResetTime()
     {
         _wn = null; _wnm1 = null; PhysicalTime = 0; TimeStepIndex = 0; TimeHistory.Clear();
+        _frameOn = false; _frame = default; MotionHistory.Clear();
     }
 
     private bool _perturbing;
@@ -597,12 +681,42 @@ public sealed class FvSolver
             (_saveLam, FaceSpectralRadius), (_saveSrc, SourceJacobian), (_saveGrad, Gradients));
     }
 
-    /// <summary>Поток через непроницаемую грань: только давление.</summary>
-    private void ImpermeableFlux(ReadOnlySpan<double> q, double nx, double ny, Span<double> F)
+    /// <summary>Поток через непроницаемую грань: только давление (у движущейся стенки — и работа давления p·(v_g·n)).</summary>
+    private void ImpermeableFlux(ReadOnlySpan<double> q, double nx, double ny, Span<double> F, Vec2 vg = default)
     {
         F.Clear();
         double p = Flow.MomentumPressure(q);
         F[1] = p * nx; F[2] = p * ny;
+        if (_frameOn) F[3] = p * (vg.X * nx + vg.Y * ny);
+    }
+
+    /// <summary>
+    /// Невязкий поток через грань. В подвижной системе: состояния переводятся в систему грани (u − v_g),
+    /// поток считается обычной схемой и возвращается к абсолютным переменным (преобразование Галилея):
+    /// импульс + ṁ·v_g, энергия + F_имп·v_g + ½|v_g|²·ṁ. Возвращает спектральный радиус (по относительной скорости),
+    /// если <paramref name="lambda"/>.
+    /// </summary>
+    private double ConvectiveFlux(int f, IBoundaryHandler? bh, Span<double> qL, Span<double> qR, double nx, double ny, Span<double> F, bool lambda)
+    {
+        if (!_frameOn)
+        {
+            if (bh is { Impermeable: true }) ImpermeableFlux(qL, nx, ny, F);
+            else NumericalFlux(qL, qR, nx, ny, F);
+            return lambda ? Math.Max(Flow.SpectralRadius(qL, nx, ny), Flow.SpectralRadius(qR, nx, ny)) : 0;
+        }
+        var vg = _frame.GridVelocity(Mesh.FaceCenter[f]);
+        qL[1] -= vg.X; qL[2] -= vg.Y; qR[1] -= vg.X; qR[2] -= vg.Y;
+        if (bh is { Impermeable: true }) ImpermeableFlux(qL, nx, ny, F, vg);
+        else
+        {
+            NumericalFlux(qL, qR, nx, ny, F);
+            double m = F[0], fu = F[1], fv = F[2];
+            F[1] += m * vg.X; F[2] += m * vg.Y;
+            F[3] += fu * vg.X + fv * vg.Y + 0.5 * (vg.X * vg.X + vg.Y * vg.Y) * m;
+        }
+        double lam = lambda ? Math.Max(Flow.SpectralRadius(qL, nx, ny), Flow.SpectralRadius(qR, nx, ny)) : 0;
+        qL[1] += vg.X; qL[2] += vg.Y; qR[1] += vg.X; qR[2] += vg.Y;
+        return lam;
     }
 
     private double ViscousLambda(int f, int cL, int cR)
@@ -652,13 +766,13 @@ public sealed class FvSolver
         ConsToPrim(wL, qL);
         int cR = Mesh.Neighbour[f];
         IBoundaryHandler? bh = null;
-        if (cR >= 0) { ConsToPrim(wR, qR); NumericalFlux(qL, qR, nx, ny, F); }
+        if (cR >= 0) ConsToPrim(wR, qR);
         else
         {
             bh = _zone[Mesh.FaceZoneId[f]];
-            if (bh.Impermeable) ImpermeableFlux(qL, nx, ny, F);
-            else { BoundaryState(f, qL, qR); NumericalFlux(qL, qR, nx, ny, F); }
+            if (!bh.Impermeable) BoundaryState(f, qL, qR); else qL.CopyTo(qR);
         }
+        ConvectiveFlux(f, bh, qL, qR, nx, ny, F, false);
         if (!_viscous) return;
         if (bh != null)
         {
@@ -736,14 +850,20 @@ public sealed class FvSolver
     /// <summary>
     /// Адаптивный CFL: рост с множителем CflRamp, пока невязка не растёт; при росте суммарной невязки
     /// более чем в 1.5 раза за итерацию CFL уменьшается вдвое (не ниже начального/10).
+    /// Для метода Ньютона–Крылова CFL ограничивается и сходимостью линейного решателя: если GMRES почти не снизил
+    /// невязку системы (меньше чем на 10 %), шаг слишком велик для предобуславливателя (поправка получается почти
+    /// нулевой и расчёт «замерзает») — CFL уменьшается.
     /// </summary>
     private void AdaptCfl(double[] scaled)
     {
         double sum = 0;
         foreach (var x in scaled) sum += x;
         var ctl = Setup.Controls;
+        double lin = LastLinearResidual;
         if (!double.IsNaN(_prevResSum) && sum > 1.5 * _prevResSum)
             Cfl = Math.Max(ctl.Cfl * 0.1, Cfl * 0.5);
+        else if (lin > 0.9)
+            Cfl = Math.Max(ctl.Cfl * 0.1, Cfl * 0.7);
         else
             Cfl = Math.Min(ctl.CflMax, Cfl * ctl.CflRamp);
         _prevResSum = sum;
@@ -803,12 +923,17 @@ public sealed class FvSolver
     /// Размах Cl и Cd за последние ForceWindow итераций мал относительно их величины.
     /// Нижние пороги масштаба (0.1 для Cl, 0.05 для Cd) не дают критерию стать недостижимо жёстким
     /// при малых коэффициентах: при допуске 1e-3 размах Cd до 0.5 каунта считается установившимся.
+    /// Дополнительно невязки уравнений течения должны снизиться хотя бы в 20 раз: иначе неподвижные силы могут
+    /// означать не установление, а остановку решателя (поправки близки к нулю, поле не меняется).
     /// </summary>
     public bool ForcesConverged()
     {
         double tol = Setup.ForceTolerance;
         int w = Math.Max(10, Setup.ForceWindow);
         if (tol <= 0 || ForceHistory.Count < w || Iteration < Setup.Controls.FirstOrderIterations + w) return false;
+        if (ResidualHistory.Count > 0)
+            for (int k = 0; k < Math.Min(_nFlow, ResidualHistory[^1].Length); k++)
+                if (ResidualHistory[^1][k] > 0.05) return false;
         double clMin = double.MaxValue, clMax = double.MinValue, cdMin = double.MaxValue, cdMax = double.MinValue;
         for (int i = ForceHistory.Count - w; i < ForceHistory.Count; i++)
         {
@@ -819,6 +944,33 @@ public sealed class FvSolver
         var last = ForceHistory[^1];
         return clMax - clMin <= tol * Math.Max(Math.Abs(last.Cl), 0.1)
             && cdMax - cdMin <= tol * Math.Max(Math.Abs(last.Cd), 0.05);
+    }
+
+    // ================= расход =================
+
+    /// <summary>
+    /// Массовый расход через граничную зону на 1 м размаха, кг/с (положительный — из области наружу),
+    /// по состоянию на граничных гранях.
+    /// </summary>
+    public double ZoneMassFlow(string zone)
+    {
+        var z = Mesh.Zones.FirstOrDefault(x => x.Name == zone);
+        if (z == null) return double.NaN;
+        int nv = NVar; double m = 0;
+        Span<double> qb = stackalloc double[nv];
+        for (int f = Mesh.InternalFaceCount; f < _nf; f++)
+        {
+            if (Mesh.FaceZoneId[f] != z.Id) continue;
+            var qi = Cell(Mesh.Owner[f]);
+            var h = _zone[z.Id];
+            if (h.Impermeable) continue;
+            BoundaryState(f, qi, qb);
+            var n = Mesh.FaceNormal[f];
+            double ux = qb[1], uy = qb[2];
+            if (_frameOn) { var vg = _frame.GridVelocity(Mesh.FaceCenter[f]); ux -= vg.X; uy -= vg.Y; }
+            m += Flow.Density(qb) * (ux * n.X + uy * n.Y);
+        }
+        return m;
     }
 
     // ================= силы =================
@@ -846,7 +998,7 @@ public sealed class FvSolver
                 double len = Mesh.FaceLength[f];
                 var nn = n / len;
                 double d = Math.Abs(Vec2.Dot(Mesh.CellCenter[c] - Mesh.FaceCenter[f], nn));
-                var uw = _zone[Mesh.FaceZoneId[f]].Condition.WallVelocity;
+                var uw = _frameOn ? _frame.GridVelocity(Mesh.FaceCenter[f]) : _zone[Mesh.FaceZoneId[f]].Condition.WallVelocity;
                 double u = Q[c * nv + 1] - uw.X, v = Q[c * nv + 2] - uw.Y;
                 double vn = u * nn.X + v * nn.Y;
                 double ut = u - vn * nn.X, vt = v - vn * nn.Y;
@@ -858,7 +1010,8 @@ public sealed class FvSolver
             mz += r.X * (fy + ty) - r.Y * (fx + tx);
         }
         double q = rf.DynamicPressure * rf.Area;
-        double a = rf.FlowAngleDeg * Math.PI / 180;
+        // в подвижной системе набегающий поток повёрнут на угол качания
+        double a = rf.FlowAngleDeg * Math.PI / 180 + (_frameOn ? _frame.Angle : 0);
         double ca = Math.Cos(a), sa = Math.Sin(a);
         double Fx = px + vx, Fy = py + vy;
         double drag = Fx * ca + Fy * sa, lift = -Fx * sa + Fy * ca;
