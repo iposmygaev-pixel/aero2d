@@ -207,6 +207,7 @@ public sealed partial class FvSolver
         Array.Clear(_resNorm); _normCount = 0; Cfl = Setup.Controls.Cfl; _prevResSum = double.NaN;
         ForgetLastStep();
         UpdateViscosity();
+        InitializeNearWall();
     }
 
     /// <summary>Инициализация заданным полем скорости (например, потенциальным из панельного метода).</summary>
@@ -223,6 +224,30 @@ public sealed partial class FvSolver
         }
         ForgetLastStep();
         UpdateViscosity();
+        InitializeNearWall();
+    }
+
+    /// <summary>
+    /// Начальное поле турбулентности у стенок по аналитическому пристенному решению модели (для k-ω — ω = 6ν/(β₁d²)):
+    /// иначе ω за первые десятки итераций растёт от значения набегающего потока на 8–10 порядков, а течение
+    /// у стенки всё это время рассчитывается с неверной турбулентной вязкостью.
+    /// </summary>
+    private void InitializeNearWall()
+    {
+        if (Turbulence == null) return;
+        bool changed = false;
+        Span<double> q = stackalloc double[NVar]; Span<double> w = stackalloc double[NVar];
+        for (int c = 0; c < _nc; c++)
+        {
+            var qc = Q.AsSpan(c * NVar, NVar);
+            qc.CopyTo(q);
+            double nu = Mu[c] / Flow.Density(q);
+            if (!Turbulence.InitialValue(q[_nFlow..], nu, WallDistance[c])) continue;
+            PrimToCons(q, w);
+            q.CopyTo(qc); w.CopyTo(W.AsSpan(c * NVar, NVar));
+            changed = true;
+        }
+        if (changed) UpdateViscosity();
     }
 
     /// <summary>Пересчитать μ и μt по текущим примитивным переменным.</summary>
@@ -327,6 +352,23 @@ public sealed partial class FvSolver
             _cflCeiling = Cfl;
             RejectedSteps++;
         }
+        else if (ShouldRollBack(scaled, second))
+        {
+            // Откат к лучшему состоянию: невязка медленно (по шагам меньше чем в RejectGrowth раз), но далеко ушла
+            // вверх от наименьшей — расчёт расходится. Возврат к состоянию с наименьшей невязкой и CFL вчетверо меньше,
+            // чем тогда.
+            Array.Copy(_wBest!, W, W.Length);
+            for (int c = 0; c < _nc; c++) ConsToPrim(W.AsSpan(c * NVar, NVar), Q.AsSpan(c * NVar, NVar));
+            UpdateViscosity();
+            UpdateWallViscosity();
+            ComputeResidual(second);
+            scaled = ScaledResidual();
+            Cfl = Math.Max(Setup.Controls.Cfl * 0.1, _bestCfl * RejectCflFactor);
+            _bestCfl = Cfl;
+            _cflCeiling = Cfl;
+            RollBacks++;
+        }
+        RememberBest(scaled, second);
         ComputeTimeSteps();
         if (RejectionActive)
         {
@@ -373,7 +415,37 @@ public sealed partial class FvSolver
     private bool RejectionActive => Integrator is NewtonKrylovIntegrator && _wn == null && _normCount >= 5;
 
     /// <summary>Поле задано извне — предыдущий шаг не с чем сравнивать.</summary>
-    private void ForgetLastStep() { _wBackup = null; _cflCeiling = double.PositiveInfinity; UnfreezeLimiter(); }
+    private void ForgetLastStep() { _wBackup = null; _wBest = null; _cflCeiling = double.PositiveInfinity; UnfreezeLimiter(); }
+
+    // ---------- откат к лучшему состоянию ----------
+    /// <summary>Во сколько раз суммарная невязка может превысить наименьшую, прежде чем расчёт откатится к лучшему состоянию.</summary>
+    public const double RollBackGrowth = 10;
+    /// <summary>Число откатов к лучшему состоянию.</summary>
+    public int RollBacks { get; private set; }
+    private double[]? _wBest;
+    private double _bestSum, _bestCfl;
+    private bool _bestSecond;
+
+    private bool ShouldRollBack(double[] scaled, bool second)
+    {
+        if (!RejectionActive || _wBest == null || second != _bestSecond) return false;
+        double sum = 0;
+        foreach (var x in scaled) sum += x;
+        return !double.IsFinite(sum) || sum > RollBackGrowth * _bestSum;
+    }
+
+    /// <summary>Запомнить состояние, если его невязка наименьшая с начала расчёта (или с перехода ко второму порядку).</summary>
+    private void RememberBest(double[] scaled, bool second)
+    {
+        if (!RejectionActive) return;
+        double sum = 0;
+        foreach (var x in scaled) sum += x;
+        if (!double.IsFinite(sum)) return;
+        if (_wBest != null && second == _bestSecond && sum >= _bestSum) return;
+        _wBest ??= new double[W.Length];
+        Array.Copy(W, _wBest, W.Length);
+        _bestSum = sum; _bestCfl = Cfl; _bestSecond = second;
+    }
 
     // ---------- заморозка ограничителя ----------
     /// <summary>Окно (итераций), за которое проверяется застой невязки перед заморозкой ограничителя.</summary>
