@@ -19,13 +19,7 @@ public enum SpatialOrder { First, Second }
 
 public enum TimeScheme { ImplicitGmres, ImplicitLuSgs, ExplicitRungeKutta }
 
-/// <summary>
-/// Ограничитель градиентов. <see cref="Smooth"/> — дифференцируемый ограничитель Михалака–Оливье-Гуча (2008):
-/// гладкий многочлен вместо min(1, y) и плавное выключение там, где разброс величины в окрестности ячейки мал
-/// (∝ (K·h)^1.5). В гладких областях ограничитель не работает совсем, у скачков — как у Венкатакришнана;
-/// невязка не застревает из-за «дрожания» ограничителя, точность в гладких областях — полная.
-/// </summary>
-public enum LimiterKind { None, Venkatakrishnan, Barth, Smooth }
+public enum LimiterKind { None, Venkatakrishnan, Barth }
 
 public enum BcType
 {
