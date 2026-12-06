@@ -64,7 +64,7 @@ public static class TurbulenceModels
     private static readonly Dictionary<ViscousModel, Func<FlowSetup, ITurbulenceModel>> Registry = new()
     {
         [ViscousModel.SpalartAllmaras] = s => new SpalartAllmarasModel(),
-        [ViscousModel.KOmegaSst] = s => new KOmegaSstModel(),
+        [ViscousModel.KOmegaSst] = s => new KOmegaSstModel { Sustaining = s.Methods.SstSustainingTerms },
     };
 
     /// <summary>Зарегистрировать (или заменить) модель турбулентности для значения <see cref="ViscousModel"/>.</summary>
@@ -189,6 +189,12 @@ public sealed class KOmegaSstModel : ITurbulenceModel
     public const double SigmaK2 = 1.0, SigmaW2 = 0.856, Beta2 = 0.0828, Gamma2 = 0.44;
     public const double BetaStar = 0.09, A1 = 0.31;
 
+    /// <summary>
+    /// Поддерживающие члены (Спаларт–Рамзи, вариант SST-sust): к источникам добавляются β*·k∞·ω∞ и β·ω∞², и набегающий поток
+    /// становится точным решением. Без них k и ω вырождаются на пути от границы к телу, и результат зависит от размера области.
+    /// </summary>
+    public bool Sustaining { get; init; } = true;
+
     // последние вычисленные (рабочие) и зафиксированные на итерацию значения F1, F2 и модуля тензора скоростей деформации
     private double[] _f1 = Array.Empty<double>(), _f2 = Array.Empty<double>(), _s = Array.Empty<double>();
     private double[] _f1c = Array.Empty<double>(), _f2c = Array.Empty<double>(), _sc = Array.Empty<double>();
@@ -277,6 +283,7 @@ public sealed class KOmegaSstModel : ITurbulenceModel
         int nv = s.NVar, kk = flow.NFlow, kw = kk + 1, nc = mesh.CellCount;
         if (_f1.Length != nc) { _f1 = new double[nc]; _f2 = new double[nc]; _s = new double[nc]; Array.Fill(_f1, 1); }
         var f1a = _f1; var f2a = _f2; var sa = _s;
+        double kAmb = Sustaining ? Math.Max(s.FreestreamValue(kk), 0) : 0, wAmb = Sustaining ? Math.Max(s.FreestreamValue(kw), 0) : 0;
         // ячейки независимы: параллельно, результат не зависит от числа потоков
         Par.For(nc, s.Threads, (c0, c1) =>
         {
@@ -313,8 +320,8 @@ public sealed class KOmegaSstModel : ITurbulenceModel
                 double P = nut * (S2 - 2.0 / 3.0 * div * div) - 2.0 / 3.0 * k * div;
                 P = Math.Clamp(P, 0, 10 * BetaStar * k * w);
                 double Pw = nut > 1e-30 ? gamma / nut * P : gamma * S2;
-                double srcK = P - BetaStar * k * w;
-                double srcW = Pw - beta * w * w + 2 * (1 - f1) * SigmaW2 / w * gkw;
+                double srcK = P - BetaStar * (k * w - kAmb * wAmb);
+                double srcW = Pw - beta * (w * w - wAmb * wAmb) + 2 * (1 - f1) * SigmaW2 / w * gkw;
                 double a = mesh.CellArea[c];
                 res[c * nv + kk] -= carrier * srcK * a;
                 res[c * nv + kw] -= carrier * srcW * a;

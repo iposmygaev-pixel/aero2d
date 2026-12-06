@@ -13,7 +13,7 @@ public sealed partial class FvSolver
         int nv = NVar;
         var limiter = Setup.Methods.Limiter;
         double venK = Setup.Methods.VenkatK;
-        freezeLimiter |= _limiterFrozen;
+        freezeLimiter |= PseudoTime.LimiterFrozen;
         bool needMinMax = !freezeLimiter && limit && limiter != LimiterKind.None;
         Par.For(_nc, Threads, (c0, c1) =>
         {

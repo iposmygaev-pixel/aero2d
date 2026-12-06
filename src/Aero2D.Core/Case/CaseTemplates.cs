@@ -49,47 +49,13 @@ public static class CaseTemplates
 
         Register(new("rans-sa", "Профиль, турбулентное течение (RANS SA)",
             "NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, модель Спаларта–Аллмараса (NASA TMR). Сетка со сгущением к стенке, y⁺ ≈ 1. Расчёт длительный.",
-            () =>
-            {
-                var p = new Project { Name = "NACA 0012, M = 0.15, Re = 6e6 (SA)", MeshKind = MeshKind.CGrid };
-                p.Structured.FirstCellHeight = 4e-6;
-                var s = p.Setup;
-                s.Viscous = ViscousModel.SpalartAllmaras;
-                double T = 300, M = 0.15, V = M * Math.Sqrt(s.Material.Gamma * s.Material.R * T);
-                double rho = 6e6 * s.Material.Mu(T) / V;
-                foreach (var b in s.Boundaries)
-                {
-                    b.Mach = M; b.FlowAngleDeg = 0; b.Temperature = T; b.Pressure = rho * s.Material.R * T; b.SlipWall = false;
-                }
-                s.ForceTolerance = 1e-3;
-                // предобусловливание малых M и отклонение шагов с ростом невязки допускают большой CFL
-                s.Controls.CflMax = 1000;
-                p.IterationsToRun = 900;
-                return p;
-            }));
+            () => Rans("NACA 0012, M = 0.15, Re = 6e6 (SA)", ViscousModel.SpalartAllmaras)));
 
+        // ω у стенки задаётся пристенным решением, расходящийся расчёт откатывается к лучшему состоянию —
+        // SST выдерживает тот же CFL, что и SA; турбулентность набегающего потока — по NASA TMR
         Register(new("rans-sst", "Профиль, турбулентное течение (RANS k-ω SST)",
             "NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, модель k-ω SST (Ментер, 2003; NASA TMR). Сетка со сгущением к стенке, y⁺ ≈ 1. Расчёт длительный.",
-            () =>
-            {
-                var p = new Project { Name = "NACA 0012, M = 0.15, Re = 6e6 (SST)", MeshKind = MeshKind.CGrid };
-                p.Structured.FirstCellHeight = 4e-6;
-                var s = p.Setup;
-                s.Viscous = ViscousModel.KOmegaSst;
-                double T = 300, M = 0.15, V = M * Math.Sqrt(s.Material.Gamma * s.Material.R * T);
-                double rho = 6e6 * s.Material.Mu(T) / V;
-                foreach (var b in s.Boundaries)
-                {
-                    b.Mach = M; b.FlowAngleDeg = 0; b.Temperature = T; b.Pressure = rho * s.Material.R * T; b.SlipWall = false;
-                    b.TurbViscosityRatio = 0.01; b.TurbIntensity = 0.05;
-                }
-                s.ForceTolerance = 1e-3;
-                // ω у стенки задаётся пристенным решением, расходящийся расчёт откатывается к лучшему состоянию —
-                // SST выдерживает тот же CFL, что и SA
-                s.Controls.CflMax = 1000;
-                p.IterationsToRun = 900;
-                return p;
-            }));
+            () => Rans("NACA 0012, M = 0.15, Re = 6e6 (SST)", ViscousModel.KOmegaSst, b => { b.TurbViscosityRatio = 0.01; b.TurbIntensity = 0.05; })));
 
         Register(new("cylinder", "Цилиндр, ламинарное несжимаемое течение",
             "Круговой цилиндр, Re = 40, несжимаемый решатель, гибридная сетка. Эталон: Cd ≈ 1.5–1.6, длина зоны возврата L/D ≈ 2.2.",
@@ -187,6 +153,29 @@ public static class CaseTemplates
         s.ForceZones.Add("lid");
         s.ConvergenceCriterion = 1e-6;
         p.IterationsToRun = 600;
+        return p;
+    }
+
+    /// <summary>
+    /// Турбулентное обтекание NACA 0012 по NASA TMR: M = 0.15, Re = 6·10⁶ (по хорде), α = 0°, T = 300 К,
+    /// пристенный шаг под y⁺ ≈ 1. Большой CFL допускают предобусловливание малых M, отклонение шагов и откат.
+    /// </summary>
+    private static Project Rans(string name, ViscousModel model, Action<BoundaryCondition>? turbulence = null)
+    {
+        var p = new Project { Name = name, MeshKind = MeshKind.CGrid };
+        p.Structured.FirstCellHeight = 4e-6;
+        var s = p.Setup;
+        s.Viscous = model;
+        double T = 300, M = 0.15, V = M * Math.Sqrt(s.Material.Gamma * s.Material.R * T);
+        double rho = 6e6 * s.Material.Mu(T) / V;
+        foreach (var b in s.Boundaries)
+        {
+            b.Mach = M; b.FlowAngleDeg = 0; b.Temperature = T; b.Pressure = rho * s.Material.R * T; b.SlipWall = false;
+            turbulence?.Invoke(b);
+        }
+        s.ForceTolerance = 1e-3;
+        s.Controls.CflMax = 1000;
+        p.IterationsToRun = 900;
         return p;
     }
 

@@ -136,6 +136,8 @@ public sealed class SolutionMethods
     public bool FreezeLimiter { get; set; } = true;
     /// <summary>Поправка схемы Роу для малых чисел Маха (Рипер): без неё при M &lt; 0.3 завышается сопротивление давления.</summary>
     public bool LowMachCorrection { get; set; } = true;
+    /// <summary>Поддерживающие члены модели k-ω SST (вариант SST-sust): турбулентность набегающего потока не вырождается до тела.</summary>
+    public bool SstSustainingTerms { get; set; } = true;
     /// <summary>Порядок для уравнения турбулентности.</summary>
     public SpatialOrder TurbulenceOrder { get; set; } = SpatialOrder.First;
 }
