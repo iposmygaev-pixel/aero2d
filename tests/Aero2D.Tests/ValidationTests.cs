@@ -68,6 +68,7 @@ public class ValidationTests(ITestOutputHelper output)
     /// Эталон: Cl ≈ 0.35–0.36, Cd ≈ 0.022–0.023, скачок на верхней стороне x/c ≈ 0.62.
     /// Внешняя граница в 20 хордах без поправки на циркуляцию занижает Cl на ~5–8 %.
     /// </summary>
+    [Trait("Category", "Heavy")] // длительный: не входит в замер покрытия
     [Fact]
     public void Transonic_Naca0012_M08_ShockAndForces()
     {
@@ -96,6 +97,7 @@ public class ValidationTests(ITestOutputHelper output)
     /// Дозвуковое невязкое обтекание на треугольной сетке: второй порядок сходится до глубокой невязки
     /// (безматричный Ньютон–Крылов), а подъёмная сила согласуется с C-сеткой.
     /// </summary>
+    [Trait("Category", "Heavy")] // длительный: не входит в замер покрытия
     [Fact]
     public void Euler_TriangularMesh_ConvergesAndMatchesCGrid()
     {

@@ -1,0 +1,142 @@
+using Aero2D.Core.Geometry;
+using Aero2D.Core.Mesh;
+
+namespace Aero2D.Core.Solvers;
+
+// Конечно-объёмный решатель: расход, силы, поля для постобработки.
+public sealed partial class FvSolver
+{
+    // ================= расход =================
+
+    /// <summary>
+    /// Массовый расход через граничную зону на 1 м размаха, кг/с (положительный — из области наружу),
+    /// по состоянию на граничных гранях.
+    /// </summary>
+    public double ZoneMassFlow(string zone)
+    {
+        var z = Mesh.Zones.FirstOrDefault(x => x.Name == zone);
+        if (z == null) return double.NaN;
+        int nv = NVar; double m = 0;
+        Span<double> qb = stackalloc double[nv];
+        for (int f = Mesh.InternalFaceCount; f < _nf; f++)
+        {
+            if (Mesh.FaceZoneId[f] != z.Id) continue;
+            var qi = Cell(Mesh.Owner[f]);
+            var h = _zone[z.Id];
+            if (h.Impermeable) continue;
+            BoundaryState(f, qi, qb);
+            var n = Mesh.FaceNormal[f];
+            double ux = qb[1], uy = qb[2];
+            if (_frameOn) { var vg = _frame.GridVelocity(Mesh.FaceCenter[f]); ux -= vg.X; uy -= vg.Y; }
+            m += Flow.Density(qb) * (ux * n.X + uy * n.Y);
+        }
+        return m;
+    }
+
+    // ================= силы =================
+
+    public ForceCoefficients Forces()
+    {
+        var zones = Setup.ForceZones.Count > 0
+            ? Setup.ForceZones.ToHashSet()
+            : Mesh.Zones.Where(z => _zone[z.Id].IsWall).Select(z => z.Name).ToHashSet();
+        var rf = Setup.Reference;
+        double px = 0, py = 0, vx = 0, vy = 0, mz = 0;
+        int nv = NVar;
+        for (int f = Mesh.InternalFaceCount; f < _nf; f++)
+        {
+            if (!zones.Contains(Mesh.Zones[Mesh.FaceZoneId[f]].Name)) continue;
+            int c = Mesh.Owner[f];
+            var n = Mesh.FaceNormal[f]; // наружу из жидкости — в тело
+            double p = Pressure(c);
+            double dp = p - rf.Pressure;
+            double fx = dp * n.X, fy = dp * n.Y;
+            double tx = 0, ty = 0;
+            if (_viscous && !_zone[Mesh.FaceZoneId[f]].Condition.SlipWall)
+            {
+                // τ_w ≈ μ (u_wall − u_c)/d по касательной; сила трения на тело направлена по потоку
+                double len = Mesh.FaceLength[f];
+                var nn = n / len;
+                double d = Math.Abs(Vec2.Dot(Mesh.CellCenter[c] - Mesh.FaceCenter[f], nn));
+                var uw = _frameOn ? _frame.GridVelocity(Mesh.FaceCenter[f]) : _zone[Mesh.FaceZoneId[f]].Condition.WallVelocity;
+                double u = Q[c * nv + 1] - uw.X, v = Q[c * nv + 2] - uw.Y;
+                double vn = u * nn.X + v * nn.Y;
+                double ut = u - vn * nn.X, vt = v - vn * nn.Y;
+                double mu = Mu[c];
+                tx = mu * ut / d * len; ty = mu * vt / d * len;
+            }
+            px += fx; py += fy; vx += tx; vy += ty;
+            var r = Mesh.FaceCenter[f] - rf.MomentCenter;
+            mz += r.X * (fy + ty) - r.Y * (fx + tx);
+        }
+        double q = rf.DynamicPressure * rf.Area;
+        // в подвижной системе набегающий поток повёрнут на угол качания
+        double a = rf.FlowAngleDeg * Math.PI / 180 + (_frameOn ? _frame.Angle : 0);
+        double ca = Math.Cos(a), sa = Math.Sin(a);
+        double Fx = px + vx, Fy = py + vy;
+        double drag = Fx * ca + Fy * sa, lift = -Fx * sa + Fy * ca;
+        double dragP = px * ca + py * sa, dragV = vx * ca + vy * sa;
+        return new ForceCoefficients(lift / q, drag / q, -mz / (q * rf.Length), dragP / q, dragV / q, Fx, Fy);
+    }
+
+    // ================= поля для постобработки =================
+
+    private ReadOnlySpan<double> Cell(int c) => Q.AsSpan(c * NVar, NVar);
+    public double Pressure(int c) => Flow.Pressure(Cell(c));
+    public double Density(int c) => Flow.Density(Cell(c));
+    public Vec2 Velocity(int c) => new(Q[c * NVar + 1], Q[c * NVar + 2]);
+    public double TemperatureAt(int c) => Flow.Temperature(Cell(c));
+    public double Mach(int c) => Flow.Mach(Cell(c));
+    public double Vorticity(int c) => Gradients[(c * NVar + 2) * 2] - Gradients[(c * NVar + 1) * 2 + 1];
+    /// <summary>Первая переменная турбулентности (ν̃ для модели SA), 0 — без турбулентности.</summary>
+    public double NuTilde(int c) => _nTurb > 0 ? Q[c * NVar + _nFlow] : 0;
+    public bool IsCompressible => Flow.IsCompressible;
+
+    /// <summary>Допустимое состояние ячейки: конечные значения, ρ &gt; 0, p &gt; 0 (сжимаемый), турбулентные переменные ≥ 0.</summary>
+    public bool IsAdmissible(ReadOnlySpan<double> w)
+    {
+        Span<double> q = stackalloc double[NVar];
+        foreach (var v in w) if (!double.IsFinite(v)) return false;
+        ConsToPrim(w, q);
+        foreach (var v in q) if (!double.IsFinite(v)) return false;
+        if (Flow.Density(q) <= 0) return false;
+        if (Flow.IsCompressible && Flow.Pressure(q) <= 0) return false;
+        for (int k = _nFlow; k < NVar; k++) if (q[k] < 0) return false;
+        return true;
+    }
+    public bool HasTurbulence => _nTurb > 0;
+
+    /// <summary>Переменная модели турбулентности по имени уравнения (0, если её нет).</summary>
+    public double TurbulenceVariable(int c, string name)
+    {
+        if (Turbulence == null) return 0;
+        int e = Array.IndexOf(Turbulence.EquationNames, name);
+        return e < 0 ? 0 : Q[c * NVar + _nFlow + e];
+    }
+
+    /// <summary>Касательное напряжение на стенке и y+ для граничной грани.</summary>
+    public (double TauW, double YPlus) WallShear(int f)
+    {
+        int c = Mesh.Owner[f]; var nn = Mesh.FaceNormal[f] / Mesh.FaceLength[f];
+        double d = Math.Abs(Vec2.Dot(Mesh.CellCenter[c] - Mesh.FaceCenter[f], nn));
+        var V = Velocity(c) - _zone[Mesh.FaceZoneId[f]].Condition.WallVelocity; double vn = Vec2.Dot(V, nn);
+        double ut = (V - nn * vn).Length;
+        double tau = Mu[c] * ut / Math.Max(d, 1e-300);
+        double rho = Density(c);
+        double utau = Math.Sqrt(tau / rho);
+        double nu = Math.Max(Mu[c], 1e-300) / rho;
+        return (tau, utau * d / nu);
+    }
+
+    /// <summary>Сохранение/восстановление полей (данные решения).</summary>
+    public double[] ExportState() => (double[])W.Clone();
+
+    public void ImportState(double[] w)
+    {
+        if (w.Length != W.Length) throw new ArgumentException("Размер данных не совпадает с сеткой");
+        Array.Copy(w, W, w.Length);
+        Span<double> q = stackalloc double[NVar];
+        for (int c = 0; c < _nc; c++) { ConsToPrim(W.AsSpan(c * NVar, NVar), q); for (int k = 0; k < NVar; k++) Q[c * NVar + k] = q[k]; }
+        UpdateViscosity();
+    }
+}

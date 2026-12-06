@@ -14,6 +14,7 @@ public class UnsteadyTests(ITestOutputHelper output)
     /// Стационарная задача, решаемая по времени, приходит к тому же решению, что и стационарный расчёт:
     /// дозвуковое обтекание NACA 0012 (производная по времени не искажает установившееся решение).
     /// </summary>
+    [Trait("Category", "Heavy")] // длительный: не входит в замер покрытия
     [Fact]
     public void DualTime_ConvergesToSteadyState()
     {

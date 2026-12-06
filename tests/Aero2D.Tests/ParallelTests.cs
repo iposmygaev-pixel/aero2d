@@ -206,6 +206,7 @@ public class ParallelTests(ITestOutputHelper output)
     }
 
     /// <summary>Отчёт о параллельном ускорении на сетке 46 тыс. ячеек (C-сетка, Эйлер, безматричный GMRES).</summary>
+    [Trait("Category", "Heavy")] // длительный: не входит в замер покрытия
     [SlowFact]
     public void Speedup_Report()
     {

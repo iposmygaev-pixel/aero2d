@@ -26,7 +26,7 @@ public class AnimationTests
         var before = f.ExportState();
         rec.Load(f, 0);
         Assert.Equal(before[0], f.W[0], 4); // однородное поле — кадры совпадают с точностью float
-        Assert.Equal(rec.Frames[0].Time, 8e-3, 12);
+        Assert.Equal(8e-3, rec.Frames[0].Time, 12);
     }
 
     [Fact]

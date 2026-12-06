@@ -77,6 +77,34 @@ public sealed class Ribbon : DockPanel
     {
         foreach (var (h, t) in _tabs) if ((string?)h.Content == title) Select(t);
     }
+
+    /// <summary>Все команды ленты: (вкладка, кнопка); у панели быстрого доступа вкладка — пустая строка.</summary>
+    public IEnumerable<(string Tab, Button Button)> Commands()
+    {
+        foreach (var b in _quick.Children.OfType<Button>()) yield return ("", b);
+        foreach (var (h, t) in _tabs)
+            foreach (var b in Descendants(t.Panel).OfType<Button>()) yield return ((string)h.Content!, b);
+    }
+
+    /// <summary>Иконка команды (первый значок в содержимом кнопки).</summary>
+    public static IconView? IconOf(Button b) => b.Content as IconView ?? Descendants(b.Content as Control).OfType<IconView>().FirstOrDefault();
+
+    private static IEnumerable<Control> Descendants(Control? c)
+    {
+        if (c == null) yield break;
+        var children = c switch
+        {
+            Panel p => p.Children.AsEnumerable(),
+            Decorator d when d.Child != null => new[] { d.Child },
+            ContentControl { Content: Control cc } => new[] { cc },
+            _ => Array.Empty<Control>(),
+        };
+        foreach (var ch in children)
+        {
+            yield return ch;
+            foreach (var x in Descendants(ch)) yield return x;
+        }
+    }
 }
 
 public sealed class RibbonTab

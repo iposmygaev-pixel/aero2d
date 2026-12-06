@@ -7,6 +7,7 @@ namespace Aero2D.Tests;
 
 public class PolarTests(ITestOutputHelper output)
 {
+    [Trait("Category", "Heavy")] // длительный: не входит в замер покрытия
     [Fact]
     public void Polar_SymmetricAirfoil_IsAntisymmetricAndLinear()
     {

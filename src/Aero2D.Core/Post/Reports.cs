@@ -1,0 +1,113 @@
+using System.Globalization;
+using System.Text;
+using Aero2D.Core.Case;
+using Aero2D.Core.Mesh;
+using Aero2D.Core.Solvers;
+
+namespace Aero2D.Core.Post;
+
+/// <summary>Текстовые отчёты для консоли и страниц: силы, панельный метод, нестационарный расчёт, проверка сетки.</summary>
+public static class Reports
+{
+    private static readonly CultureInfo Ci = CultureInfo.InvariantCulture;
+
+    /// <summary>Силы и коэффициенты текущего решения; <paramref name="iterations"/> — номер итерации для подписи.</summary>
+    public static string Forces(ForceCoefficients f, ReferenceValues rf, int iterations)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("Силы (на единицу размаха)");
+        sb.AppendLine(string.Create(Ci, $"  Fx = {f.Fx,12:G6} Н/м"));
+        sb.AppendLine(string.Create(Ci, $"  Fy = {f.Fy,12:G6} Н/м"));
+        sb.AppendLine("Коэффициенты (в осях потока)");
+        sb.AppendLine(string.Create(Ci, $"  Cl  = {f.Cl,10:F5}"));
+        sb.AppendLine(string.Create(Ci, $"  Cd  = {f.Cd,10:F6}"));
+        sb.AppendLine(string.Create(Ci, $"    давления = {f.CdPressure,10:F6}"));
+        sb.AppendLine(string.Create(Ci, $"    трения   = {f.CdViscous,10:F6}"));
+        sb.AppendLine(string.Create(Ci, $"  Cm  = {f.Cm,10:F5}  (отн. ({rf.MomentCenter.X:G4}; {rf.MomentCenter.Y:G4}))"));
+        if (Math.Abs(f.Cd) > 1e-9) sb.AppendLine(string.Create(Ci, $"  K = Cl/Cd = {f.Cl / f.Cd:F2}"));
+        sb.AppendLine(string.Create(Ci, $"Опорные: q∞ = {rf.DynamicPressure:G6} Па, S = {rf.Area:G4} м², L = {rf.Length:G4} м"));
+        sb.AppendLine($"Итераций: {iterations}");
+        return sb.ToString();
+    }
+
+    /// <summary>Итоги панельного метода: Cl, Cm, сопротивление, переход и отрыв.</summary>
+    public static string Panel(PanelResult r, PanelSettings ps)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine(string.Create(Ci, $"α = {ps.AlphaDeg:G4}°, Re = {ps.Reynolds:E3}, M = {ps.Mach:G3}"));
+        sb.AppendLine(string.Create(Ci, $"  Cl = {r.Cl,9:F4}"));
+        sb.AppendLine(string.Create(Ci, $"  Cm = {r.Cm,9:F4}  (отн. 1/4 хорды)"));
+        if (ps.Reynolds > 0)
+        {
+            sb.AppendLine(string.Create(Ci, $"  Cd = {r.Cd,9:F5}  (трение {r.CdFriction:F5}, давление {r.CdPressure:F5})"));
+            if (r.Cd > 0) sb.AppendLine(string.Create(Ci, $"  K  = {r.Cl / r.Cd,9:F1}"));
+            static string X(double v) => double.IsNaN(v) ? "нет" : v.ToString("F3", Ci);
+            sb.AppendLine($"  переход: верх x/c = {X(r.XTransitionUpper)}, низ x/c = {X(r.XTransitionLower)}");
+            if (!double.IsNaN(r.XSeparationUpper) || !double.IsNaN(r.XSeparationLower))
+                sb.AppendLine($"  отрыв: верх x/c = {X(r.XSeparationUpper)}, низ x/c = {X(r.XSeparationLower)}");
+        }
+        if (!string.IsNullOrEmpty(r.Notes)) sb.AppendLine("  " + r.Notes);
+        return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// Итоги нестационарного расчёта: при движении тела — первые гармоники Cl и Cm по последним периодам,
+    /// иначе — средние и амплитуды по второй половине записи, частота и число Струхаля. null — записано меньше 10 шагов.
+    /// </summary>
+    public static string? Unsteady(FvSolver s, FlowSetup setup)
+    {
+        if (s.TimeHistory.Count < 10) return null;
+        var t = s.TimeHistory.Select(h => h.Time).ToList();
+        var cl = s.TimeHistory.Select(h => h.Forces.Cl).ToList();
+        var rf = setup.Reference;
+        var mo = setup.Motion;
+        if (s.FrameActive && mo.Enabled && s.MotionHistory.Count == s.TimeHistory.Count)
+        {
+            var a = s.MotionHistory.Select(h => h.AlphaDeg).ToList();
+            var cm = s.TimeHistory.Select(h => h.Forces.Cm).ToList();
+            var ha = TimeSeries.Harmonic(t, a, mo.Omega, 2);
+            var hl = TimeSeries.Harmonic(t, cl, mo.Omega, 2);
+            var hm = TimeSeries.Harmonic(t, cm, mo.Omega, 2);
+            if (double.IsNaN(ha.Amplitude)) return "Движение тела: записано меньше одного периода, гармоники не определены.";
+            double Lag(double ph) => Math.IEEERemainder(ha.Phase - ph, 2 * Math.PI) * 180 / Math.PI;
+            return string.Create(Ci, $"Движение тела, k = {mo.ReducedFrequency(rf.Length, rf.Velocity):G3}: Cl = {hl.Mean:F4} + {hl.Amplitude:F4}·sin(ωt − {Lag(hl.Phase):F1}°), " +
+                $"Cm = {hm.Mean:F4} + {hm.Amplitude:F4}·sin(ωt − {Lag(hm.Phase):F1}°) при Δα = {ha.Mean:F2} + {ha.Amplitude:F2}·sin ωt°; " +
+                $"|dCl/dα| = {hl.Amplitude / (ha.Amplitude * Math.PI / 180):F3} 1/рад");
+        }
+        var cd = s.TimeHistory.Select(h => h.Forces.Cd).ToList();
+        double fr = TimeSeries.Frequency(t, cl);
+        var (clm, cla) = TimeSeries.MeanAmplitude(cl);
+        var (cdm, cda) = TimeSeries.MeanAmplitude(cd);
+        string st = double.IsNaN(fr) ? "частота не определена (менее трёх периодов)" : string.Create(Ci, $"f = {fr:G4} Гц, St = f·L/U = {fr * rf.Length / rf.Velocity:F4}");
+        return string.Create(Ci, $"Вторая половина записи: Cl = {clm:F4} ± {cla:F4}, Cd = {cdm:F4} ± {cda:F4}; {st}");
+    }
+
+    /// <summary>Проверка сетки: область, площадь, ячейки с неположительной площадью, замкнутость ячеек.</summary>
+    public static string MeshCheck(Mesh2D m)
+    {
+        var (mn, mx) = m.Bounds();
+        int neg = m.CellArea.Count(a => a <= 0);
+        double worst = m.MaxClosureError();
+        var sb = new StringBuilder();
+        sb.AppendLine("Проверка сетки:");
+        sb.AppendLine(string.Create(Ci, $"  область: [{mn.X:G4}; {mx.X:G4}] × [{mn.Y:G4}; {mx.Y:G4}] м"));
+        sb.AppendLine(string.Create(Ci, $"  площадь области: {m.TotalArea:G6} м²"));
+        sb.AppendLine($"  ячеек с неположительной площадью: {neg}");
+        sb.AppendLine(string.Create(Ci, $"  макс. незамкнутость ячейки: {worst:E2}"));
+        sb.Append(neg == 0 && worst < 1e-10 ? "  Проверка пройдена." : "  ВНИМАНИЕ: сетка содержит ошибки.");
+        return sb.ToString();
+    }
+
+    /// <summary>Сводка построенной сетки: число ячеек по типам, зоны, качество.</summary>
+    public static string MeshSummary(Mesh2D m, MeshQualityReport q, double seconds)
+    {
+        int tri = m.CountCells(3), quad = m.CountCells(4);
+        var sb = new StringBuilder();
+        sb.AppendLine(string.Create(Ci, $"Сетка построена за {seconds:F1} с: ячеек {m.CellCount} (треуг. {tri}, четырёхуг. {quad}, прочих {m.CellCount - tri - quad}), ") +
+            $"граней {m.FaceCount}, узлов {m.NodeCount}.");
+        sb.AppendLine("Зоны: " + string.Join(", ", m.Zones.Select(z => $"{z.Name} ({z.FaceCount})")));
+        sb.Append(string.Create(Ci, $"Качество: мин. ортогональное {q.MinOrthogonalQuality:F3}, макс. скошенность {q.MaxSkewness:F3}, мин. площадь {q.MinArea:E3} м²"));
+        if (q.MinArea <= 0) sb.Append("\nВНИМАНИЕ: есть ячейки с неположительной площадью!");
+        return sb.ToString();
+    }
+}

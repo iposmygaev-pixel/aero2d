@@ -1,0 +1,141 @@
+using Aero2D.Core.Geometry;
+using Aero2D.Core.Mesh;
+
+namespace Aero2D.Core.Solvers;
+
+// Конечно-объёмный решатель: нестационарный расчёт и подвижная система координат.
+public sealed partial class FvSolver
+{
+    private MovingFrame _frame;
+    private bool _frameOn;
+    /// <summary>Подвижная система координат тела включена (нестационарный расчёт с движением тела).</summary>
+    public bool FrameActive => _frameOn;
+
+    /// <summary>Движение тела реализовано для сжимаемого решателя и границ «стенка», «дальнее поле», «симметрия».</summary>
+    private void CheckMotionSupported()
+    {
+        if (!Flow.IsCompressible)
+            throw new NotSupportedException("Движение тела доступно только для решателя на основе плотности (сжимаемого)");
+        foreach (var z in Mesh.Zones)
+            if (_zone[z.Id] is not (WallBoundary or FarfieldBoundary or SymmetryBoundary))
+                throw new NotSupportedException($"Движение тела: зона «{z.Name}» должна быть стенкой, симметрией или дальним полем");
+    }
+    public MovingFrame Frame => _frame;
+    /// <summary>История движения: (время, добавка к углу атаки, °; вертикальное смещение, м).</summary>
+    public List<(double Time, double AlphaDeg, double Plunge)> MotionHistory { get; } = new();
+
+    /// <summary>Источник в уравнении импульса подвижной системы: S = −Ω×(ρu), невязка R −= A·S.</summary>
+    private void AddFrameSource()
+    {
+        int nv = NVar; double om = _frame.OmegaZ;
+        if (om == 0) return;
+        Par.For(_nc, Threads, (c0, c1) =>
+        {
+            for (int c = c0; c < c1; c++)
+            {
+                double a = Mesh.CellArea[c] * om;
+                double ru = W[c * nv + 1], rv = W[c * nv + 2];
+                Residual[c * nv + 1] -= a * rv;
+                Residual[c * nv + 2] += a * ru;
+            }
+        }, 2048);
+    }
+
+    // ================= нестационарный расчёт (двойной шаг по времени) =================
+
+    private double[]? _wn, _wnm1;
+    private double _dtPhys, _c0, _c1, _c2;
+
+    /// <summary>Физическое время, с.</summary>
+    public double PhysicalTime { get; private set; }
+    /// <summary>Номер выполненного шага по физическому времени.</summary>
+    public int TimeStepIndex { get; private set; }
+    /// <summary>История сил по физическому времени: (t, силы, число внутренних итераций).</summary>
+    public List<(double Time, ForceCoefficients Forces, int Inner)> TimeHistory { get; } = new();
+    /// <summary>Идёт нестационарный расчёт (в невязку входит производная по физическому времени).</summary>
+    public bool IsUnsteady => _wn != null;
+
+    /// <summary>
+    /// Слагаемое A·(c0·W + c1·Wⁿ + c2·Wⁿ⁻¹)/Δt. Для несжимаемой модели (искусственная сжимаемость)
+    /// уравнение неразрывности производной по физическому времени не содержит.
+    /// </summary>
+    private void AddPhysicalTimeTerm()
+    {
+        int nv = NVar, k0 = Flow.IsCompressible ? 0 : 1;
+        for (int c = 0; c < _nc; c++)
+        {
+            double a = Mesh.CellArea[c] / _dtPhys;
+            for (int k = k0; k < nv; k++)
+            {
+                int i = c * nv + k;
+                double t = _c0 * W[i] + _c1 * _wn![i] + (_c2 != 0 ? _c2 * _wnm1![i] : 0);
+                Residual[i] += a * t;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Один шаг по физическому времени: внутренние итерации по псевдовремени до уменьшения невязки
+    /// в 1/InnerTolerance раз или до InnerIterations. Возвращает число внутренних итераций.
+    /// </summary>
+    public int AdvanceTime(CancellationToken ct = default)
+    {
+        var u = Setup.Unsteady;
+        _dtPhys = u.TimeStep;
+        if (_wn == null) { _wn = (double[])W.Clone(); }
+        else
+        {
+            _wnm1 ??= new double[W.Length];
+            Array.Copy(_wn, _wnm1, W.Length);
+            Array.Copy(W, _wn, W.Length);
+        }
+        bool bdf2 = u.Order == TimeOrder.SecondOrder && TimeStepIndex > 0;
+        if (Setup.Motion.Enabled)
+        {
+            CheckMotionSupported();
+            // положение и скорость тела — на новом временном слое
+            _frame = MovingFrame.At(Setup.Motion, PhysicalTime + _dtPhys);
+            _frameOn = true;
+        }
+        else _frameOn = false;
+        if (!bdf2) { _c0 = 1; _c1 = -1; _c2 = 0; }
+        else { _c0 = 1.5; _c1 = -2; _c2 = 0.5; }
+        _prevResSum = double.NaN;
+        double first = double.NaN;
+        int it = 0;
+        for (; it < Math.Max(1, u.InnerIterations); it++)
+        {
+            if (ct.IsCancellationRequested) break;
+            var r = Iterate();
+            if (!r.All(double.IsFinite) || W.Any(x => !double.IsFinite(x)))
+                throw new InvalidOperationException("Решение разошлось. Уменьшите шаг по времени или CFL.");
+            double sum = 0; foreach (var x in r) sum += x;
+            if (double.IsNaN(first)) first = sum;
+            else if (sum <= u.InnerTolerance * first) { it++; break; }
+        }
+        TimeStepIndex++;
+        PhysicalTime += _dtPhys;
+        TimeHistory.Add((PhysicalTime, Forces(), it));
+        if (_frameOn) MotionHistory.Add((PhysicalTime, _frame.Angle * 180 / Math.PI, Setup.Motion.Plunge(PhysicalTime)));
+        return it;
+    }
+
+    /// <summary>Нестационарный расчёт на steps шагов по времени. callback(шаг, время) → false — остановка.</summary>
+    public bool RunUnsteady(int steps, Func<int, double, bool>? callback = null, CancellationToken ct = default)
+    {
+        for (int n = 0; n < steps; n++)
+        {
+            if (ct.IsCancellationRequested) return false;
+            AdvanceTime(ct);
+            if (callback != null && !callback(TimeStepIndex, PhysicalTime)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Сбросить нестационарное состояние (следующий шаг начнётся с BDF1 от текущего поля).</summary>
+    public void ResetTime()
+    {
+        _wn = null; _wnm1 = null; PhysicalTime = 0; TimeStepIndex = 0; TimeHistory.Clear();
+        _frameOn = false; _frame = default; MotionHistory.Clear();
+    }
+}

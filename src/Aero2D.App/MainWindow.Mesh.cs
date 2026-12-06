@@ -1,27 +1,19 @@
 using System.Diagnostics;
 using Aero2D.Core.Case;
 using Aero2D.Core.Mesh;
-using Avalonia.Platform.Storage;
+using Aero2D.Core.Post;
+using Aero2D.Core.Solvers;
 
 namespace Aero2D.App;
 
-// Импорт/экспорт сетки и адаптация.
+// Сетка: построение, проверка, импорт и экспорт, адаптация.
 public partial class MainWindow
 {
     private async Task ImportMeshDialog()
     {
         if (_busy) return;
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            Title = "Импорт сетки",
-            FileTypeFilter = new[]
-            {
-                new FilePickerFileType("Сетки Gmsh и Plot3D") { Patterns = new[] { "*.msh", "*.x", "*.xyz", "*.p3d", "*.grd", "*.g", "*.fmt", "*.p2d" } },
-                FilePickerFileTypes.All,
-            },
-        });
-        var path = files.FirstOrDefault()?.TryGetLocalPath();
-        if (path != null) await ImportMesh(path);
+        if (await Dialogs.OpenAsync("Импорт сетки", "Сетки Gmsh и Plot3D", "*.msh", "*.x", "*.xyz", "*.p3d", "*.grd", "*.g", "*.fmt", "*.p2d") is { } path)
+            await ImportMesh(path);
     }
 
     /// <summary>Переключить проект на импортированную сетку и прочитать файл.</summary>
@@ -40,12 +32,20 @@ public partial class MainWindow
     }
 
     /// <summary>Ячейки, которые будут измельчены при текущих параметрах адаптации.</summary>
+    /// <summary>Есть сетка и (если критерий его требует) решение на ней; иначе — сообщение в консоль.</summary>
+    private bool CanAdapt(out Mesh2D mesh, out FvSolver? solver)
+    {
+        mesh = _p.Mesh!; solver = null;
+        if (_p.Mesh == null) { Log("Сначала постройте сетку."); return false; }
+        solver = _p.Solver != null && _p.Solver.Mesh == mesh ? _p.Solver : null;
+        if (Adaptation.NeedsSolution(_p.Adaptation.Criterion) && solver == null) { Log("Для этого критерия нужно решение: выполните расчёт."); return false; }
+        return true;
+    }
+
     private async Task MarkAdaptCells()
     {
         if (_busy) return;
-        if (_p.Mesh is not { } m) { Log("Сначала постройте сетку."); return; }
-        var s = _p.Solver != null && _p.Solver.Mesh == m ? _p.Solver : null;
-        if (Adaptation.NeedsSolution(_p.Adaptation.Criterion) && s == null) { Log("Для этого критерия нужно решение: выполните расчёт."); return; }
+        if (!CanAdapt(out var m, out var s)) return;
         var mark = await Task.Run(() => Adaptation.Mark(m, Adaptation.Indicator(m, s, _p.Adaptation), _p.Adaptation));
         ShowMesh();
         Graphics.HighlightCells = mark; Graphics.Refresh();
@@ -54,8 +54,7 @@ public partial class MainWindow
 
     private async Task AdaptMesh()
     {
-        if (_busy) return;
-        if (_p.Mesh == null) { Log("Сначала постройте сетку."); return; }
+        if (_busy || !CanAdapt(out _, out _)) return;
         if (_setupChanged && _p.Solver != null) Log("Постановка изменена — решение переносится как есть, новые параметры применятся при запуске.");
         SetBusy(true, "Адаптация сетки…");
         var sw = Stopwatch.StartNew();
@@ -77,5 +76,37 @@ public partial class MainWindow
             if (_currentPage is "adapt" or "mesh" or "mesh-quality") ShowPage(_currentPage);
         }
         finally { SetBusy(false); }
+    }
+
+    private async Task BuildMesh()
+    {
+        if (_busy) return;
+        if (_p.Solver != null) Log("Перестроение сетки сбросит текущее решение.");
+        SetBusy(true, "Построение сетки…");
+        Log($"Построение сетки: {Aero2D.App.Services.Labels.Enum(_p.MeshKind)}…");
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var m = await Task.Run(() => _p.BuildMesh());
+            _p.Mesh = m; _p.Solver = null;
+            _quality = await Task.Run(() => MeshQuality.Analyze(m));
+            _p.SyncBoundaries();
+            if (_autoReference) _p.UpdateReference();
+            ResetHistory();
+            BuildOutline();
+            UpdateMeshStatus();
+            Graphics.SetMesh(null);
+            ShowMesh();
+            Log(Reports.MeshSummary(m, _quality, sw.Elapsed.TotalSeconds));
+            SetStatus("Сетка построена");
+            if (_currentPage is "mesh" or "mesh-quality" or "zones") ShowPage(_currentPage);
+        }
+        finally { SetBusy(false); }
+    }
+
+    private void MeshCheck()
+    {
+        if (_p.Mesh == null) { Log("Сетки нет."); return; }
+        Log(Reports.MeshCheck(_p.Mesh));
     }
 }

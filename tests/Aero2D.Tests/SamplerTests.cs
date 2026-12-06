@@ -33,6 +33,7 @@ public class SamplerTests
         Assert.Equal(-1, s.Locate(new Vec2(0.3, 0)));
     }
 
+    [Trait("Category", "Heavy")] // длительный: не входит в замер покрытия
     [Fact]
     public void Streamlines_FollowFlowAroundAirfoil()
     {

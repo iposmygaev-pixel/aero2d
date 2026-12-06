@@ -181,7 +181,14 @@ public partial class MainWindow
         int n; lock (_recorder) n = _recorder.Count;
         if (n == 0 || _p.Solver == null) { Log("Нет записанных кадров."); return; }
         string? path = await AskSavePath(gif ? "Сохранить анимацию" : "Сохранить кадры (к имени добавится номер)", _p.Name + "_anim", gif ? "gif" : "png");
-        if (path == null) return;
+        if (path != null) await ExportAnimationTo(path, gif);
+    }
+
+    /// <summary>Записать все кадры в анимированный GIF или в PNG с номерами (ИМЯ_0001.png …).</summary>
+    private async Task ExportAnimationTo(string path, bool gif)
+    {
+        int n; lock (_recorder) n = _recorder.Count;
+        if (n == 0 || _p.Solver == null) { Log("Нет записанных кадров."); return; }
         _animTimer?.Stop();
         int keep = Math.Max(_animFrame, 0);
         var frames = new List<byte[]>();

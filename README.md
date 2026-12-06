@@ -180,7 +180,32 @@ git push origin v0.6.0
 ./build/test.sh
 ```
 
-Тесты проверяют:
+Два набора:
+- `tests/Aero2D.Tests` — расчётное ядро (модульные тесты компонентов и сквозные расчёты);
+- `tests/Aero2D.App.Tests` — интерфейс без дисплея (Avalonia.Headless): все шаблоны и все страницы дерева,
+  каждая команда ленты и консоли, мышь и клавиатура в графическом окне, выбор отрезка мышью,
+  модальные окна, диалоги файлов (через подменяемый `IFileDialogs`), сохранение и открытие проекта,
+  экспорт всех видов, нестационарный расчёт с анимацией.
+
+Покрытие строк (coverlet; долгие расчёты с меткой `Category=Heavy` пропускаются):
+
+```bash
+./build/coverage.sh --worst 20
+```
+
+| Сборка | Покрыто строк | Всего | % |
+|---|---:|---:|---:|
+| Aero2D (интерфейс) | 3766 | 3958 | 95.1 |
+| Aero2D.Core (ядро) | 5717 | 5883 | 97.2 |
+| **Всего** | 9483 | 9841 | **96.4** |
+
+Не учитываются: запуск окна на дисплее (`Program.Main`), системные диалоги файлов, служебная съёмка
+рисунков руководства (`MainWindow.Screenshots.cs`). Долгие расчёты (метка `Heavy`) в обычном наборе
+`./build/test.sh` выполняются.
+
+В CI отдельное задание «Покрытие кода тестами» публикует ту же сводку и падает, если покрытие ниже 90 %.
+
+Ядро проверяется на:
 - геометрию и все типы сеток;
 - сохранение однородного потока;
 - течение Пуазейля;
@@ -255,7 +280,7 @@ A2D_SLOW_TESTS=1 dotnet test tests/Aero2D.Tests -c Release --filter "FullyQualif
 
 Быстрый старт — **Файл → Новый из шаблона**: параметры уже заданы, остаётся построить сетку (F5) и запустить расчёт (F6).
 
-Консоль принимает команды: `help`, `template`, `template transonic`, `mesh`, `init`, `it 200`, `aoa 4`, `mach 0.7`, `polar -4 10 2`, `stream 30`, `flux hllc`, `time 0.2 300 20`, `motion 2 25.6`, `massflow`, `import-mesh сетка.msh`, `export-mesh сетка.msh`, `adapt shock 0.03`, `adapt grad mach 0.1`, `adapt wall wall`, `time off`, `line -0.5 0.1 2 0.1`, `threads 4`, `undo`, `redo`, `contour mach`, `cp`, `forces`, `save файл.a2d`, `vtk файл.vtk`.
+Консоль принимает команды: `help`, `template`, `template transonic`, `mesh`, `init`, `it 200`, `aoa 4`, `mach 0.7`, `polar -4 10 2`, `stream 30`, `flux hllc`, `time 0.2 300 20`, `motion 2 25.6`, `massflow`, `import-mesh сетка.msh`, `export-mesh сетка.msh`, `import-dat профиль.dat`, `export wall cp.csv`, `anim gif качание.gif`, `adapt shock 0.03`, `adapt grad mach 0.1`, `adapt wall wall`, `time off`, `line -0.5 0.1 2 0.1`, `threads 4`, `undo`, `redo`, `contour mach`, `cp`, `forces`, `save файл.a2d`, `vtk файл.vtk`.
 
 ## Структура
 
@@ -264,19 +289,28 @@ src/Aero2D.Core            — ядро без зависимостей от UI
   Geometry/                — контуры, NACA, импорт координат
   Mesh/                    — O/C-сетки, Делоне, гибридные, качество, импорт Gmsh/Plot3D, адаптация
   Solvers/PanelMethod.cs   — панельный метод + пограничный слой
-  Solvers/Fv/              — конечно-объёмный решатель (см. ниже)
+  Solvers/Fv/              — конечно-объёмный решатель (см. ниже); FvSolver разбит по файлам:
+                             FvSolver.cs (состояние, итерация), .Geometry, .Boundaries, .Gradients,
+                             .Fluxes (невязка), .Unsteady (подвижная система, двойной шаг), .Post (силы, поля)
   Solvers/BlockSparse.cs   — блочная матрица, ILU(0) по подобластям, GMRES
   Solvers/Par.cs           — параллельные примитивы (воспроизводимые суммы)
   Mesh/Partition.cs        — разбиение сетки (RCB) для параллельного ILU(0)
-  Post/, Case/             — поля, экспорт, файл проекта *.a2d
+  Post/                    — поля, экспорт, Reports (тексты отчётов), PlotData (данные графиков)
+  Case/                    — проект *.a2d, шаблоны, поляра, PanelCase (панельный метод для проекта)
 src/Aero2D.App             — интерфейс Avalonia
-  MainWindow.axaml.cs      — оболочка: проект, сетка, запуск, графика
+  MainWindow.axaml.cs      — оболочка: окно, клавиши, журнал, строка состояния
+  MainWindow.Project.cs    — проект: новый, открыть, сохранить, импорт, экспорт, отмена
+  MainWindow.Mesh.cs, .Solve.cs, .Views.cs — сетка; инициализация и расчёт; графика и графики
+  MainWindow.Testing.cs    — точки входа для тестов интерфейса
+  Services/FileDialogs.cs  — диалоги выбора файлов (IFileDialogs)
   MainWindow.Ribbon.cs     — лента команд (вкладки, группы, кнопки)
   Views/Ribbon.cs, Views/IconView.cs — элемент ленты и векторные иконки
   Pages/PageRegistry.cs    — дерево проекта и реестр страниц панели задачи
   Pages/*Pages.cs          — страницы: геометрия/сетка, постановка, решение, результаты
   MainWindow.Commands.cs   — реестр команд консоли
-tests/                     — xUnit-тесты
+tests/Aero2D.Tests         — xUnit-тесты ядра
+tests/Aero2D.App.Tests     — тесты интерфейса без дисплея
+build/coverage.py          — сводка покрытия по отчётам Cobertura
 docs/manual.md             — руководство пользователя (и docs/manual/ — рисунки)
 build/                     — скрипты публикации и установщиков (build/installer/)
 ```

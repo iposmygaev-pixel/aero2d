@@ -168,10 +168,9 @@ public partial class MainWindow
         var calc = MakeButton("Рассчитать", () => RunPanel()); calc.Classes.Add("accent");
         pr.Children.Add(calc);
         pr.Children.Add(MakeButton("Взять α, M, Re из постановки", () => { PanelFromSetup(); ShowPage(tag); }));
-        if (_p.PanelResult != null) Report(PanelReport(_p.PanelResult));
+        if (_p.PanelResult != null) Report(Reports.Panel(_p.PanelResult, _p.Panel));
     }
 
-    private string[] PolarPlotNames { get; } = { "Cl(α)", "Cd(α)", "Cm(α)", "Поляра Cl(Cd)", "Качество K(α) = Cl/Cd" };
     private int _polarPlot;
 
     private void PagePolar(string tag)
@@ -189,7 +188,7 @@ public partial class MainWindow
         if (_p.Polar.Count > 0)
         {
             var g2 = NewGrid();
-            Combo(g2, "График", PolarPlotNames, _polarPlot, i => { _polarPlot = i; PlotPolar(); });
+            Combo(g2, "График", PlotData.PolarPlotNames, _polarPlot, i => { _polarPlot = i; PlotPolar(); });
             var r2 = Row();
             r2.Children.Add(MakeButton("Показать график", PlotPolar));
             r2.Children.Add(MakeButton("Экспорт CSV…", () => _ = Safe(() => Export("polar"))));

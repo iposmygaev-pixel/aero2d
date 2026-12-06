@@ -10,6 +10,7 @@ public class TemplateTests(ITestOutputHelper output)
     public static IEnumerable<object[]> Ids => CaseTemplates.All.Select(t => new object[] { t.Id });
 
     /// <summary>Каждый шаблон строит сетку и устойчиво считает первые итерации.</summary>
+    [Trait("Category", "Heavy")] // длительный: не входит в замер покрытия
     [Theory, MemberData(nameof(Ids))]
     public void Template_BuildsMeshAndRuns(string id)
     {
@@ -23,6 +24,7 @@ public class TemplateTests(ITestOutputHelper output)
     }
 
     /// <summary>Шаблон с двумя телами сходится, закрылок увеличивает подъёмную силу.</summary>
+    [Trait("Category", "Heavy")] // длительный: не входит в замер покрытия
     [Fact]
     public void Template_Multi_Converges()
     {

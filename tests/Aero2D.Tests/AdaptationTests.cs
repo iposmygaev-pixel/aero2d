@@ -126,6 +126,7 @@ public class AdaptationTests(ITestOutputHelper output)
     /// Дозвуковой профиль: адаптация по градиенту числа Маха после расчёта. Перенесённое решение сразу даёт близкий Cl,
     /// расчёт на адаптированной сетке продолжается и сходится.
     /// </summary>
+    [Trait("Category", "Heavy")] // длительный: не входит в замер покрытия
     [Fact]
     public void GradientAdaptation_ContinuesFromTransferredSolution()
     {
@@ -156,6 +157,7 @@ public class AdaptationTests(ITestOutputHelper output)
     }
 
     /// <summary>Трансзвуковой профиль: адаптация по скачкам сгущает сетку у скачка на верхней поверхности.</summary>
+    [Trait("Category", "Heavy")] // длительный: не входит в замер покрытия
     [SlowFact]
     public void ShockAdaptation_RefinesNearShock()
     {

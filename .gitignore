@@ -10,3 +10,4 @@ artifacts/
 .idea/**/shelf/
 *.DotSettings.user
 .DS_Store
+Coverage/

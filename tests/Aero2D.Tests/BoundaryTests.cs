@@ -13,6 +13,7 @@ public class BoundaryTests(ITestOutputHelper output)
     /// Каверна с подвижной крышкой, Re = 100: профиль u на вертикальной оси и v на горизонтальной
     /// сравниваются с Ghia, Ghia &amp; Shin (1982), J. Comput. Phys. 48, 387–411 (сетка 129×129).
     /// </summary>
+    [Trait("Category", "Heavy")] // длительный: не входит в замер покрытия
     [Fact]
     public void LidDrivenCavity_Re100_MatchesGhia()
     {

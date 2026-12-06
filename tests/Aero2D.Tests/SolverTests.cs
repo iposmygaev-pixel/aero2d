@@ -88,6 +88,7 @@ public class SolverTests
         }
     }
 
+    [Trait("Category", "Heavy")] // длительный: не входит в замер покрытия
     [Fact]
     public void Euler_Naca0012_SubsonicLift()
     {

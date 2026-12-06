@@ -54,6 +54,9 @@ public partial class MainWindow
 
     private static string Rest(string[] a) => string.Join(' ', a.Skip(1));
 
+    /// <summary>Сообщение в консоль как результат команды.</summary>
+    private Task Say(string message) { Log(message); return Task.CompletedTask; }
+
     private void RegisterCommands()
     {
         RegisterCommand("help|?", "help", "список команд", _ =>
@@ -65,12 +68,12 @@ public partial class MainWindow
             if (a.Length < 2) { Log("Укажите путь к файлу сетки."); return Task.CompletedTask; }
             return ImportMesh(Rest(a));
         });
+        RegisterCommand("import-dat", "import-dat ФАЙЛ", "контур первого тела из файла координат (Selig/Lednicer)", a =>
+            a.Length < 2 ? Say("Укажите путь к файлу координат.") : ImportDatFile(Rest(a), 0));
+        RegisterCommand("export", "export vtk|csv|hist|wall|polar|msh ФАЙЛ", "экспорт полей, истории, распределения по стенке, поляры или сетки", a =>
+            a.Length < 3 ? Say("Укажите вид экспорта и файл: export vtk|csv|hist|wall|polar|msh ФАЙЛ") : ExportTo(a[1].ToLowerInvariant(), string.Join(' ', a.Skip(2))));
         RegisterCommand("export-mesh", "export-mesh ФАЙЛ.msh", "записать сетку в формате Gmsh 2.2", a =>
-        {
-            if (_p.Mesh == null) { Log("Нет сетки."); return; }
-            if (a.Length < 2) { Log("Укажите путь к файлу."); return; }
-            MeshImport.WriteGmsh(Rest(a), _p.Mesh); Log("Записан " + Rest(a));
-        });
+            a.Length < 2 ? Say("Укажите путь к файлу.") : ExportTo("msh", Rest(a)));
         RegisterCommand("threads", "threads [N]", "число потоков решателя (0 — все ядра)", a =>
         {
             if (a.Length >= 2 && int.TryParse(a[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int t) && t >= 0)
@@ -239,11 +242,22 @@ public partial class MainWindow
         }, refreshPage: true);
         RegisterCommand("open", "open <файл>", "открыть проект", a => OpenFile(Rest(a)));
         RegisterCommand("save", "save [файл]", "сохранить проект", a => a.Length > 1 ? SaveTo(Rest(a)) : Save());
-        RegisterCommand("vtk", "vtk <файл>", "экспорт полей в VTK", a =>
+        RegisterCommand("vtk", "vtk ФАЙЛ", "экспорт полей в VTK", a =>
+            a.Length < 2 ? Say("Укажите путь к файлу.") : ExportTo("vtk", Rest(a)));
+        RegisterCommand("anim|animation", "anim [кадр N | gif ФАЙЛ | png ФАЙЛ | clear]", "кадры нестационарного расчёта: показ, экспорт, удаление", a =>
         {
-            if (_p.Mesh == null) { Log("Нет сетки."); return; }
-            Fields.ExportVtk(Rest(a), _p.Mesh, _p.Solver); Log("Записан VTK.");
-        });
+            int n; lock (_recorder) n = _recorder.Count;
+            if (a.Length < 2) return Say($"Записано кадров: {n}" + (n > 0 ? $", через {_recorder.Every} шаг(а)" : ""));
+            switch (a[1].ToLowerInvariant())
+            {
+                case "gif" or "png" when a.Length > 2: return ExportAnimationTo(string.Join(' ', a.Skip(2)), a[1].ToLowerInvariant() == "gif");
+                case "clear": EndAnimation(true); lock (_recorder) _recorder.Clear(); _animRange = null; return Say("Кадры удалены.");
+                default:
+                    if (n == 0) return Say("Нет записанных кадров.");
+                    ShowFrame(int.Parse(a[^1], Ci) - 1);
+                    return Task.CompletedTask;
+            }
+        }, refreshPage: true);
         RegisterCommand("fit", "fit", "вписать изображение", _ => Graphics.Fit());
         RegisterCommand("clear", "clear", "очистить консоль", _ => { _log.Clear(); ConsoleText.Text = ""; });
     }

@@ -173,6 +173,19 @@ public sealed class Mesh2D
 
     public double TotalArea => CellArea.Sum();
 
+    /// <summary>Наибольшая незамкнутость ячейки: |Σ n·ℓ| / периметр (для корректной сетки ≈ 0).</summary>
+    public double MaxClosureError()
+    {
+        double worst = 0;
+        for (int c = 0; c < CellCount; c++)
+        {
+            Vec2 sum = Vec2.Zero; double per = 0;
+            foreach (int f in CellFaces[c]) { sum += Owner[f] == c ? FaceNormal[f] : -1 * FaceNormal[f]; per += FaceLength[f]; }
+            worst = Math.Max(worst, sum.Length / Math.Max(per, 1e-300));
+        }
+        return worst;
+    }
+
     /// <summary>Переименование зоны (например, после импорта).</summary>
     public void RenameZone(int id, string name) => Zones[id].Name = name;
 

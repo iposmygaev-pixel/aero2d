@@ -33,6 +33,7 @@ public class SstTests(ITestOutputHelper output)
     /// Турбулентная пластина, Re_x = 5·10⁶ при x = 1 м: Cf ≈ 0.0027 (NASA TMR, CFL3D SST: 0.00271 при x = 0.97;
     /// корреляция Шульца-Грунова 0.37·(lg Re_x)^−2.584 = 0.00297, Уайт 0.0263·Re_x^(−1/7) = 0.00293).
     /// </summary>
+    [Trait("Category", "Heavy")] // длительный: не входит в замер покрытия
     [Fact]
     public void FlatPlate_SkinFriction()
     {

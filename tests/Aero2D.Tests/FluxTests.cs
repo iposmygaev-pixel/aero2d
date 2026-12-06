@@ -35,9 +35,11 @@ public class FluxTests(ITestOutputHelper output)
     /// (при K = 20 расчёт второго порядка неустойчив), невязка при этом останавливается около 1e-2 —
     /// расчёт завершается по установлению сил.
     /// </summary>
+    [Trait("Category", "Heavy")] // длительный: не входит в замер покрытия
     [Fact]
     public void Transonic_Naca0012_Hllc() => Transonic(FluxScheme.Hllc);
 
+    [Trait("Category", "Heavy")] // длительный: не входит в замер покрытия
     [SlowFact]
     public void Transonic_Naca0012_AusmPlusUp() => Transonic(FluxScheme.AusmPlusUp);
 
@@ -69,6 +71,7 @@ public class FluxTests(ITestOutputHelper output)
     }
 
     /// <summary>Дозвуковое обтекание NACA 0012, M = 0.5, α = 2°: Cl согласуется со схемой Роу, Cd близок к нулю.</summary>
+    [Trait("Category", "Heavy")] // длительный: не входит в замер покрытия
     [Theory]
     [InlineData(FluxScheme.AusmPlusUp)]
     [InlineData(FluxScheme.Hllc)]

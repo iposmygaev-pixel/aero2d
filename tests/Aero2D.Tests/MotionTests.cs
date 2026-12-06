@@ -45,6 +45,7 @@ public class MotionTests(ITestOutputHelper output)
     /// Качание NACA 0012 (M = 0.5, θ₀ = 2°, k = 0.1): Cl растёт с углом, отстаёт по фазе (петля гистерезиса),
     /// средний Cl близок к стационарному.
     /// </summary>
+    [Trait("Category", "Heavy")] // длительный: не входит в замер покрытия
     [Fact]
     public void PitchingAirfoil_LiftFollowsAngleWithLag()
     {
