@@ -42,7 +42,60 @@ public partial class MainWindow
         row.Children.Add(MakeButton("Импорт .dat…", () => _ = Safe(() => ImportDat(_p.Bodies.Count))));
         Note("Профили задаются кодом NACA (4 или 5 цифр) или импортом координат в формате Selig/Lednicer. " +
              "Несколько тел (например, профиль с закрылком) поддерживаются треугольными и гибридными сетками.");
+        HighLiftSection(tag);
         Button("Показать геометрию", () => { ShowGeometry(); Graphics.FitBodies(); });
+    }
+
+    /// <summary>Щелевой закрылок: тела строятся по зазору, перекрытию и углам; изменение любого параметра перестраивает тела.</summary>
+    private void HighLiftSection(string tag)
+    {
+        Header("Механизация (щелевой закрылок)");
+        var h = _p.HighLift;
+        var g = NewGrid();
+        g.AddObject(h, "Kind");
+        if (h.Kind != FlapKind.None)
+        {
+            g.AddObject(h, "AngleDeg", "Chord", "MainNaca");
+            if (h.Kind == FlapKind.DoubleSlotted)
+            {
+                g.AddHeader("Дефлектор (передний элемент)");
+                g.AddObject(h, "VaneNaca", "VaneChord", "VaneDeflectionDeg", "VaneGap", "VaneOverlap");
+                g.AddHeader("Закрылок (задний элемент)");
+            }
+            else g.AddHeader("Закрылок");
+            g.AddObject(h, "FlapNaca", "FlapChord", "FlapDeflectionDeg", "Gap", "Overlap");
+            g.AddObject(h, "PointsPerSide");
+        }
+        g.Changed += name =>
+        {
+            // несколько тел структурированная сетка не строит — переход на треугольную
+            if (name is "Kind" && h.Kind != FlapKind.None && _p.MeshKind is MeshKind.OGrid or MeshKind.CGrid)
+            {
+                _p.MeshKind = MeshKind.Triangular;
+                Log("Сетка переключена на треугольную: структурированная O/C-сетка строится только для одного тела.");
+            }
+            ApplyHighLift(name is "Kind" ? tag : null);
+        };
+        Note(h.Kind == FlapKind.None
+            ? "Выберите вид механизации — тела проекта заменятся основным профилем и закрылком, заданными параметрами щели."
+            : "Зазор — наименьшее расстояние от задней кромки переднего элемента до следующего; перекрытие — на сколько " +
+              "носок следующего элемента выдвинут вперёд кромки (отрицательное — щель позади). Углы закрылка и дефлектора " +
+              "отсчитываются от хорды основного профиля (вниз — положительные), угол установки поворачивает всю систему " +
+              "вокруг 1/4 хорды. Размеры — в долях хорды. Тела «main», «vane», «flap» перестраиваются при каждом изменении; " +
+              "ручные правки тел заменяются.");
+    }
+
+    private void ApplyHighLift(string? reshow)
+    {
+        try
+        {
+            _p.HighLift.Apply(_p);
+            SetStatus(_p.HighLift.Kind == FlapKind.None ? "Механизация отключена: тела не изменены" : "Тела механизации перестроены");
+        }
+        catch (InvalidOperationException ex) { Error(ex); }
+        BuildOutline();
+        GeometryChanged();
+        if (reshow != null) ShowPage(reshow);
     }
 
     private void PageBody(string tag)

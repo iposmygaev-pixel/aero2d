@@ -22,8 +22,6 @@ public sealed class PseudoTimeController
     public const double RollBackLevel = 1;
     /// <summary>Окно (итераций), за которое проверяется застой невязки перед заморозкой ограничителя.</summary>
     public const int FreezeWindow = 50;
-    /// <summary>Заморозка допускается, когда невязки уравнений течения ниже этого уровня.</summary>
-    public const double FreezeBelow = 1e-2;
     /// <summary>Застой: наименьшая невязка второй половины окна не ниже этой доли наименьшей невязки первой половины.</summary>
     public const double FreezeStallRatio = 0.5;
     /// <summary>Застой: за окно невязка колеблется не больше чем в столько раз (плато, а не сильные колебания).</summary>
@@ -62,7 +60,8 @@ public sealed class PseudoTimeController
     /// <summary>Номер дискретизации: меняется при заморозке и размораживании ограничителя (невязки до и после несравнимы).</summary>
     private int _discretization, _bestDiscretization;
     // заморозка ограничителя
-    private double _freezeLevel, _freezeAllowedBelow = FreezeBelow;
+    // уровень, ниже которого разрешена заморозка: NaN — из настроек (FreezeLimiterBelow), после неудачной заморозки — на порядок ниже
+    private double _freezeLevel, _freezeAllowedBelow = double.NaN;
     private int _guardsAtFreeze, _freezeCheckFrom;
 
     /// <summary>Отклонение шагов и откат — для стационарного неявного расчёта (Ньютон–Крылов) после первых итераций.</summary>
@@ -72,7 +71,7 @@ public sealed class PseudoTimeController
     public void Reset()
     {
         Cfl = _s.Setup.Controls.Cfl;
-        RejectedSteps = 0; RollBacks = 0; LimiterFrozenAt = -1;
+        RejectedSteps = 0; RollBacks = 0; LimiterFrozenAt = -1; _freezeAllowedBelow = double.NaN;
         _prevResSum = double.NaN;
         Forget();
     }
@@ -182,7 +181,7 @@ public sealed class PseudoTimeController
     private void Unfreeze()
     {
         if (LimiterFrozen) _discretization++;
-        LimiterFrozen = false; _freezeCheckFrom = _s.Iteration; _freezeAllowedBelow = FreezeBelow;
+        LimiterFrozen = false; _freezeCheckFrom = _s.Iteration; _freezeAllowedBelow = double.NaN;
     }
 
     /// <summary>
@@ -212,7 +211,8 @@ public sealed class PseudoTimeController
         }
         var history = _s.ResidualHistory;
         int n = history.Count;
-        if (!(r < _freezeAllowedBelow) || _s.Iteration - Math.Max(_freezeCheckFrom, _s.Setup.Controls.FirstOrderIterations) < FreezeWindow || n < FreezeWindow) return;
+        double below = double.IsNaN(_freezeAllowedBelow) ? _s.Setup.Methods.FreezeLimiterBelow : _freezeAllowedBelow;
+        if (!(r < below) || _s.Iteration - Math.Max(_freezeCheckFrom, _s.Setup.Controls.FirstOrderIterations) < FreezeWindow || n < FreezeWindow) return;
         // застой — плато: за окно невязка колеблется не больше чем в FreezeSpread раз и вторая половина окна
         // не ниже половины первой (медленная, но идущая сходимость или сильные колебания — не застой)
         double lo = double.MaxValue, hi = 0, loFirst = double.MaxValue, loSecond = double.MaxValue;

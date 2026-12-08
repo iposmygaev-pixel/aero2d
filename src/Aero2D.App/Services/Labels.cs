@@ -9,6 +9,14 @@ public static class Labels
         ["BodySpec.Name"] = "Имя", ["BodySpec.Zone"] = "Зона стенки", ["BodySpec.Source"] = "Источник геометрии",
         ["BodySpec.NacaCode"] = "Профиль NACA (4/5 цифр)", ["BodySpec.PointsPerSide"] = "Точек на сторону",
         ["BodySpec.Chord"] = "Хорда / диаметр, м", ["BodySpec.AspectRatio"] = "Отношение осей b/a",
+        ["HighLiftSpec.Kind"] = "Механизация", ["HighLiftSpec.AngleDeg"] = "Угол установки профиля, °",
+        ["HighLiftSpec.Chord"] = "Хорда основного профиля, м", ["HighLiftSpec.MainNaca"] = "Основной профиль NACA",
+        ["HighLiftSpec.FlapNaca"] = "Закрылок NACA", ["HighLiftSpec.FlapChord"] = "Хорда закрылка, доля хорды",
+        ["HighLiftSpec.FlapDeflectionDeg"] = "Угол установки закрылка, °", ["HighLiftSpec.Gap"] = "Зазор щели, доля хорды",
+        ["HighLiftSpec.Overlap"] = "Перекрытие щели, доля хорды",
+        ["HighLiftSpec.VaneNaca"] = "Дефлектор NACA", ["HighLiftSpec.VaneChord"] = "Хорда дефлектора, доля хорды",
+        ["HighLiftSpec.VaneDeflectionDeg"] = "Угол установки дефлектора, °", ["HighLiftSpec.VaneGap"] = "Зазор щели дефлектора, доля хорды",
+        ["HighLiftSpec.VaneOverlap"] = "Перекрытие щели дефлектора, доля хорды", ["HighLiftSpec.PointsPerSide"] = "Точек на сторону",
         ["BodySpec.AngleDeg"] = "Угол установки, °", ["BodySpec.OffsetX"] = "Смещение X, м", ["BodySpec.OffsetY"] = "Смещение Y, м",
         // Структурированная сетка
         ["StructuredMeshSettings.SurfacePoints"] = "Узлов по поверхности",
@@ -98,7 +106,7 @@ public static class Labels
         ["ReferenceValues.FlowAngleDeg"] = "Угол потока, °",
         // Методы
         ["SolutionMethods.Flux"] = "Схема потока", ["SolutionMethods.Order"] = "Порядок (поток)",
-        ["SolutionMethods.Limiter"] = "Ограничитель градиента", ["SolutionMethods.VenkatK"] = "Параметр K Венкатакришнана", ["SolutionMethods.FreezeLimiter"] = "Замораживать ограничитель при застое", ["SolutionMethods.LowMachCorrection"] = "Поправка Роу для малых M",
+        ["SolutionMethods.Limiter"] = "Ограничитель градиента", ["SolutionMethods.VenkatK"] = "Параметр K Венкатакришнана", ["SolutionMethods.FreezeLimiter"] = "Замораживать ограничитель при застое", ["SolutionMethods.FreezeLimiterBelow"] = "Заморозка ниже невязки", ["SolutionMethods.LowMachCorrection"] = "Поправка Роу для малых M",
         ["SolutionMethods.TurbulenceOrder"] = "Порядок (турбулентность)", ["SolutionMethods.SstSustainingTerms"] = "SST: поддержка турбулентности набегающего потока",
         ["SolutionControls.PreconditionerReuse"] = "Шагов на один предобуславливатель (при наибольшем CFL)",
         // Управление
@@ -126,6 +134,7 @@ public static class Labels
         ["FarfieldShape.Circle"] = "Окружность", ["FarfieldShape.Rectangle"] = "Прямоугольник (аэродинамическая труба)",
         ["BodySource.Naca"] = "Профиль NACA", ["BodySource.Points"] = "Точки (импорт)", ["BodySource.Circle"] = "Круг",
         ["BodySource.Ellipse"] = "Эллипс",
+        ["FlapKind.None"] = "Нет (тела задаются вручную)", ["FlapKind.SingleSlotted"] = "Однощелевой закрылок", ["FlapKind.DoubleSlotted"] = "Двухщелевой закрылок",
         ["MeshKind.OGrid"] = "Структурированная O-сетка", ["MeshKind.CGrid"] = "Структурированная C-сетка",
         ["MeshKind.Triangular"] = "Неструктурированная (треугольники)", ["MeshKind.Hybrid"] = "Гибридная (призм. слои + треугольники)",
         ["MeshKind.Channel"] = "Канал (внутреннее течение)", ["MeshKind.Imported"] = "Импорт из файла (Gmsh, Plot3D)",

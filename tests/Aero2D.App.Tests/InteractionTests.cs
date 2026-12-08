@@ -165,6 +165,53 @@ public class InteractionTests
         WindowTests.AssertNoErrors(w);
     }
 
+    /// <summary>
+    /// Щелевой закрылок на странице «Геометрия»: изменение зазора перестраивает тела, смена вида механизации
+    /// добавляет дефлектор и переключает структурированную сетку на треугольную, неверный параметр — сообщение об ошибке.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task HighLift_EditGapAndKind_RebuildsBodies()
+    {
+        var w = WindowTests.Create();
+        var p = w.CurrentProject;
+        Assert.Equal(Core.Case.MeshKind.CGrid, p.MeshKind);
+        w.Open("geometry");
+        var kind = Panel(w).OfType<ComboBox>().Single(c => c.SelectedItem?.ToString()?.StartsWith("Нет (тела") == true);
+        kind.SelectedIndex = 1; await WaitIdle(w);
+        p = w.CurrentProject;
+        Assert.Equal(Core.Case.FlapKind.SingleSlotted, p.HighLift.Kind);
+        Assert.Equal(new[] { "main", "flap" }, p.Bodies.Select(b => b.Name));
+        Assert.Equal(Core.Case.MeshKind.Triangular, p.MeshKind);
+        Assert.Contains("body:1", w.OutlineTags());
+
+        void Enter(string from, string to)
+        {
+            var tb = Panel(w).OfType<TextBox>().First(t => t.Text == from);
+            tb.Text = to; tb.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+        }
+        Enter("0.02", "0.035"); await WaitIdle(w);
+        Assert.Equal(0.035, p.HighLift.Gap);
+        double gap = Core.Case.HighLiftSpec.Distance(p.Bodies[1].Build(), Core.Case.HighLiftSpec.TrailingEdge(p.Bodies[0]));
+        Assert.Equal(0.035, gap, 1e-6);
+        WindowTests.AssertNoErrors(w);
+
+        // перекрытие, при котором закрылок задевает профиль: ошибка, тела прежние
+        var before = p.Bodies[1].OffsetY;
+        p.HighLift.Gap = 0.005; p.HighLift.FlapDeflectionDeg = 0;
+        Enter("0.01", "0.3"); await WaitIdle(w);
+        Assert.Contains("задевает", w.ConsoleLog);
+        Assert.Equal(before, p.Bodies[1].OffsetY);
+        p.HighLift.Overlap = 0.01; p.HighLift.Gap = 0.02; p.HighLift.FlapDeflectionDeg = 20;
+
+        w.Open("geometry");
+        kind = Panel(w).OfType<ComboBox>().Single(c => c.SelectedItem?.ToString() == "Однощелевой закрылок");
+        kind.SelectedIndex = 2; await WaitIdle(w);
+        Assert.Equal(new[] { "main", "vane", "flap" }, w.CurrentProject.Bodies.Select(b => b.Name));
+        Assert.Contains("body:2", w.OutlineTags());
+        await Run(w, "mesh");
+        Assert.Contains("vane", w.CurrentProject.Mesh!.Zones.Select(z => z.Name));
+    }
+
     private static IEnumerable<ILogical> Panel(MainWindow w) =>
         w.GetLogicalDescendants().Where(c => c is ComboBox or CheckBox or TextBox && IsInTaskPanel(c));
 

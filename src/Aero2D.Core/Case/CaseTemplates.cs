@@ -135,6 +135,16 @@ public static class CaseTemplates
                 p.IterationsToRun = 800;
                 return p;
             }));
+
+        Register(new("flap1", "Профиль с однощелевым закрылком",
+            "NACA 4412 с закрылком NACA 4415 (хорда 0.4, как в опытах Адэра и Хорна), отклонение 20°, зазор 2 %, перекрытие 1 %, " +
+            "угол установки 4°. M = 0.2, уравнения Эйлера, треугольная сетка. Зазор, перекрытие и углы меняются в узле «Геометрия».",
+            () => SlottedFlap("Профиль с однощелевым закрылком", FlapKind.SingleSlotted)));
+
+        Register(new("flap2", "Профиль с двухщелевым закрылком",
+            "NACA 4412, дефлектор NACA 4412 (хорда 0.15, 15°) и закрылок NACA 4415 (хорда 0.3, 35°), зазоры 1.5 и 2 %, " +
+            "угол установки 4°. M = 0.2, уравнения Эйлера, треугольная сетка. Зазоры, перекрытия и углы меняются в узле «Геометрия».",
+            () => SlottedFlap("Профиль с двухщелевым закрылком", FlapKind.DoubleSlotted)));
     }
 
     /// <summary>Каверна 1×1 м с подвижной крышкой (U = 1 м/с), ν = 1/Re.</summary>
@@ -176,6 +186,21 @@ public static class CaseTemplates
         s.ForceTolerance = 1e-3;
         s.Controls.CflMax = 1000;
         p.IterationsToRun = 900;
+        return p;
+    }
+
+    /// <summary>Профиль со щелевым закрылком: тела по <see cref="HighLiftSpec"/>, Эйлер при M = 0.2, треугольная сетка.</summary>
+    private static Project SlottedFlap(string name, FlapKind kind)
+    {
+        var p = new Project { Name = name, MeshKind = MeshKind.Triangular };
+        var h = p.HighLift;
+        h.Kind = kind; h.AngleDeg = 4;
+        if (kind == FlapKind.DoubleSlotted) { h.FlapChord = 0.3; h.FlapDeflectionDeg = 35; }
+        h.Apply(p);
+        Flow(p, 0.2, 0);
+        p.Setup.Methods.FreezeLimiterBelow = 0.05; // невязку у острых кромок ограничитель держит около 3·10⁻²
+        p.Setup.ForceTolerance = 1e-3;
+        p.IterationsToRun = 800;
         return p;
     }
 

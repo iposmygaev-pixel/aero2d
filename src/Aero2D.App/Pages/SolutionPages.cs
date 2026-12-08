@@ -29,10 +29,11 @@ public partial class MainWindow
         g.AddObject(s.Methods, "Flux", "Order", "Limiter");
         if (s.Methods.Limiter == LimiterKind.Venkatakrishnan) g.AddObject(s.Methods, "VenkatK");
         if (s.Methods.Limiter != LimiterKind.None) g.AddObject(s.Methods, "FreezeLimiter");
+        if (s.Methods.Limiter != LimiterKind.None && s.Methods.FreezeLimiter) g.AddObject(s.Methods, "FreezeLimiterBelow");
         if (s.Solver == SolverKind.DensityBased && s.Methods.Flux == FluxScheme.Roe) g.AddObject(s.Methods, "LowMachCorrection");
         if (s.Viscous is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst) g.AddObject(s.Methods, "TurbulenceOrder");
         if (s.Viscous == ViscousModel.KOmegaSst) g.AddObject(s.Methods, "SstSustainingTerms");
-        g.Changed += n => { SetupChanged(); if (n is "Limiter" or "Flux") ShowPage(tag); };
+        g.Changed += n => { SetupChanged(); if (n is "Limiter" or "Flux" or "FreezeLimiter") ShowPage(tag); };
         Note("Градиенты — взвешенный МНК. Второй порядок — MUSCL-реконструкция с ограничителем. " +
              "Первые итерации выполняются с первым порядком (см. «Управление»).");
         if (s.Solver == SolverKind.DensityBased)

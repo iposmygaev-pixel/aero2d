@@ -76,6 +76,8 @@ public sealed class Project
 {
     public string Name { get; set; } = "Новый проект";
     public List<BodySpec> Bodies { get; set; } = new() { new BodySpec() };
+    /// <summary>Профиль со щелевым закрылком: при выбранном виде тела строятся по его параметрам.</summary>
+    public HighLiftSpec HighLift { get; set; } = new();
     public MeshKind MeshKind { get; set; } = MeshKind.CGrid;
     public StructuredMeshSettings Structured { get; set; } = new();
     public UnstructuredMeshSettings Unstructured { get; set; } = new();

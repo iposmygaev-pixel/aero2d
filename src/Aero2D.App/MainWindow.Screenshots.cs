@@ -36,6 +36,20 @@ public partial class MainWindow
             bmp.Render(this);
             bmp.Save(Path.Combine(dir, name + ".png"));
         }
+        if (Environment.GetEnvironmentVariable("A2D_SHOT_FLAPS") == "1")
+        {
+            // щелевые закрылки: параметры механизации, поле числа Маха у щелей
+            NewFromTemplate(CaseTemplates.Find("flap2")!);
+            SelectPage("geometry"); ShowGeometry(); Graphics.FitBodies(); await Shot("32-flap2-geometry");
+            NewFromTemplate(CaseTemplates.Find("flap1")!);
+            await BuildMesh(); SelectPage("mesh"); ShowMesh();
+            Graphics.FitBox(new Vec2(0.75, -0.25), new Vec2(1.25, 0.05)); await Shot("33-flap1-mesh");
+            Initialize(); await RunSolver();
+            _field = FieldKind.Mach; _gfx = Gfx.Contours; _banded = false; SelectPage("contours"); ShowResults();
+            Graphics.FitBox(new Vec2(-0.2, -0.6), new Vec2(1.6, 0.5)); await Shot("34-flap1-mach");
+            Close();
+            return;
+        }
         await Shot("1-forces");
         ViewTabs.SelectedIndex = 1; SelectPage("controls"); await Shot("2-residuals");
         ViewTabs.SelectedIndex = 2; SelectPage("xy"); await Shot("3-cp");
