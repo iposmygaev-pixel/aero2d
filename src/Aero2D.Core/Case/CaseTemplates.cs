@@ -198,7 +198,7 @@ public static class CaseTemplates
         if (kind == FlapKind.DoubleSlotted) { h.FlapChord = 0.3; h.FlapDeflectionDeg = 35; }
         h.Apply(p);
         Flow(p, 0.2, 0);
-        p.Setup.Methods.FreezeLimiterBelow = 0.05; // невязку у острых кромок ограничитель держит около 3·10⁻²
+        p.Setup.Methods.FreezeLimiterBelow = 0.05; // у кромки основного профиля течение почти звуковое: «дрожание» ограничителя держит невязку около 5·10⁻²
         p.Setup.ForceTolerance = 1e-3;
         p.IterationsToRun = 800;
         return p;
