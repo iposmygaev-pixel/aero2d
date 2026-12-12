@@ -222,7 +222,7 @@ public class HighLiftTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Однощелевой закрылок сходится по невязкам (ограничитель замораживается на плато ≈ 3·10⁻²), закрылок
+    /// Однощелевой закрылок сходится (с узловым шаблоном градиента — без заморозки ограничителя), закрылок
     /// заметно увеличивает подъёмную силу по сравнению с одиночным профилем (уравнения Эйлера, M = 0.2).
     /// </summary>
     [Trait("Category", "Heavy")]
@@ -236,7 +236,6 @@ public class HighLiftTests(ITestOutputHelper output)
         var f = s.Forces();
         output.WriteLine($"Cl = {f.Cl:F4}, Cd = {f.Cd:F5}, итераций {s.Iteration}, останов: {s.StopReason}, заморозка на {s.LimiterFrozenAt}");
         Assert.True(ok);
-        Assert.True(s.LimiterFrozenAt > 0);
         Assert.InRange(f.Cl, 2.5, 4.0);
     }
 
