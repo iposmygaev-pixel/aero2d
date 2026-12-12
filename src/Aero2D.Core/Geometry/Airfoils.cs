@@ -9,7 +9,8 @@ public static class Airfoils
     /// </summary>
     public static Polyline Naca(string code, int pointsPerSide = 100, bool sharpTrailingEdge = true)
     {
-        code = code.Trim().ToUpperInvariant().Replace("NACA", "").Trim();
+        if (pointsPerSide < 4) throw new ArgumentException($"Точек на сторону профиля — не меньше 4 (задано {pointsPerSide})");
+        code = (code ?? "").Trim().ToUpperInvariant().Replace("NACA", "").Trim();
         Func<double, (double yc, double dyc)> camber;
         double t;
         if (code.Length == 4 && code.All(char.IsDigit))
@@ -24,7 +25,8 @@ public static class Airfoils
             t = int.Parse(code[3..]) / 100.0;
             camber = Camber5(l, pp, q);
         }
-        else throw new ArgumentException($"Неизвестный код NACA: {code}");
+        else throw new ArgumentException($"Неизвестный код NACA: «{code}» (нужны 4 или 5 цифр)");
+        if (t <= 0) throw new ArgumentException($"Профиль NACA {code}: толщина должна быть больше нуля");
 
         double a4 = sharpTrailingEdge ? -0.1036 : -0.1015;
         var upper = new List<Vec2>(); var lower = new List<Vec2>();
@@ -82,6 +84,13 @@ public static class Airfoils
                 : (scale * k1 / 6 * (k2k1 * Math.Pow(x - r, 3) - k2k1 * Math.Pow(1 - r, 3) * x - r * r * r * x + r * r * r),
                    scale * k1 / 6 * (3 * k2k1 * Math.Pow(x - r, 2) - k2k1 * Math.Pow(1 - r, 3) - r * r * r));
         }
+    }
+
+    /// <summary>Сообщение об ошибке кода NACA или null, если код допустим.</summary>
+    public static string? CheckNaca(string code)
+    {
+        try { Naca(code, 4); return null; }
+        catch (ArgumentException e) { return e.Message; }
     }
 
     /// <summary>Распределение «косинус» для плотного шага у концов отрезка.</summary>

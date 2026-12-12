@@ -191,7 +191,7 @@ public class AccelerationTests(ITestOutputHelper output)
     public void LowMachPreconditioning_OnlyAtLowFreestreamMach(string template, bool expected)
     {
         var p = Aero2D.Core.Case.CaseTemplates.Find(template)!.Create();
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        p.PrepareMesh();
         var s = new FvSolver(p.Mesh, p.Setup);
         output.WriteLine($"{template}: M∞ = {s.FreestreamMach:F3}");
         Assert.Equal(expected, s.LowMachActive);
@@ -204,7 +204,7 @@ public class AccelerationTests(ITestOutputHelper output)
     {
         var p = Aero2D.Core.Case.CaseTemplates.Find(template)!.Create();
         p.Structured.SurfacePoints = 60; p.Structured.NormalLayers = 24; p.Structured.WakePoints = 10;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        p.PrepareMesh();
         return p;
     }
 

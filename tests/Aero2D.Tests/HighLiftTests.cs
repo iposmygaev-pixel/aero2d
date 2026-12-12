@@ -209,7 +209,7 @@ public class HighLiftTests(ITestOutputHelper output)
         var p = CaseTemplates.Find(id)!.Create();
         Assert.Equal(bodies, p.Bodies.Count);
         Assert.Equal(4, p.HighLift.AngleDeg);
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        p.PrepareMesh();
         var zones = p.Mesh.Zones.Select(z => z.Name).ToHashSet();
         foreach (var b in p.Bodies)
         {
@@ -230,7 +230,7 @@ public class HighLiftTests(ITestOutputHelper output)
     public void Flap1_ConvergesWithHighLift()
     {
         var p = CaseTemplates.Find("flap1")!.Create();
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        p.PrepareMesh();
         var s = new FvSolver(p.Mesh, p.Setup);
         bool ok = s.Run(p.IterationsToRun);
         var f = s.Forces();

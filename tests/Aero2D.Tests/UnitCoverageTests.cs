@@ -231,9 +231,7 @@ public class ReportsAndPlotDataTests
 {
     private static Project Solved()
     {
-        var p = CaseTemplates.Find("subsonic")!.Create();
-        p.Structured.SurfacePoints = 60; p.Structured.NormalLayers = 16; p.Structured.WakePoints = 10;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        var p = Cases.Structured("subsonic", 60, 16, 10);
         p.Solver = new FvSolver(p.Mesh, p.Setup);
         p.Solver.Initialize(); p.Solver.Run(5);
         return p;
@@ -305,9 +303,7 @@ public class ReportsAndPlotDataTests
     [Fact]
     public void UnsteadyReport_HarmonicsForPitching_AndStrouhalOtherwise()
     {
-        var p = CaseTemplates.Find("pitching")!.Create();
-        p.Structured.SurfacePoints = 60; p.Structured.NormalLayers = 16; p.Structured.WakePoints = 10;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        var p = Cases.Structured("pitching", 60, 16, 10);
         p.Setup.Unsteady.InnerIterations = 3;
         var s = new FvSolver(p.Mesh, p.Setup); s.Initialize();
         s.RunUnsteady(12);
@@ -319,6 +315,22 @@ public class ReportsAndPlotDataTests
         Assert.Equal(s.TimeHistory.Count, cl.Count); Assert.Equal(cl.Count, cm.Count);
         p.Setup.Motion.Enabled = false;
         Assert.StartsWith("Вторая половина записи", Reports.Unsteady(s, p.Setup));
+    }
+
+    /// <summary>Ошибка этапа 13: при одних вертикальных колебаниях (без качания) отчёт делил на нулевую амплитуду угла — |dCl/dα| = ∞.</summary>
+    [Fact]
+    public void UnsteadyReport_PlungeOnly_NoInfinity()
+    {
+        var p = Cases.Structured("pitching", 60, 16, 10);
+        p.Setup.Unsteady.InnerIterations = 3;
+        p.Setup.Motion.PitchAmplitudeDeg = 0; p.Setup.Motion.PlungeAmplitude = 0.02;
+        var s = new FvSolver(p.Mesh, p.Setup); s.Initialize();
+        s.RunUnsteady(60);
+        var r = Reports.Unsteady(s, p.Setup)!;
+        Assert.Contains("вертикальные колебания", r);
+        Assert.DoesNotContain("∞", r);
+        Assert.DoesNotContain("dCl/dα", r);
+        Assert.DoesNotContain("NaN", r);
     }
 }
 
@@ -332,9 +344,7 @@ public class SolverComponentTests
 {
     private static Project Coarse(string template)
     {
-        var p = CaseTemplates.Find(template)!.Create();
-        p.Structured.SurfacePoints = 60; p.Structured.NormalLayers = 24; p.Structured.WakePoints = 10;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        var p = Cases.Structured(template, 60, 24, 10);
         return p;
     }
 

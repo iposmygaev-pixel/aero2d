@@ -15,7 +15,7 @@ public class TemplateTests(ITestOutputHelper output)
     public void Template_BuildsMeshAndRuns(string id)
     {
         var p = CaseTemplates.Find(id)!.Create();
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        p.PrepareMesh();
         var f = new FvSolver(p.Mesh, p.Setup);
         f.Run(60);
         var fc = f.Forces();
@@ -29,7 +29,7 @@ public class TemplateTests(ITestOutputHelper output)
     public void Template_Multi_Converges()
     {
         var p = CaseTemplates.Find("multi")!.Create();
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        p.PrepareMesh();
         var f = new FvSolver(p.Mesh, p.Setup);
         bool ok = f.Run(p.IterationsToRun);
         var fc = f.Forces();

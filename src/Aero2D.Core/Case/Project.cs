@@ -157,6 +157,15 @@ public sealed class Project
         throw new NotSupportedException();
     }
 
+    /// <summary>Построить сетку, дополнить граничные условия для её зон и обновить опорные величины.</summary>
+    public Mesh2D PrepareMesh()
+    {
+        Mesh = BuildMesh();
+        SyncBoundaries();
+        UpdateReference();
+        return Mesh;
+    }
+
     private static T Clone<T>(T o) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(o, CaseIO.Options), CaseIO.Options)!;
 
     /// <summary>Дополнить ГУ для зон новой сетки (существующие сохраняются).</summary>
@@ -168,7 +177,7 @@ public sealed class Project
         var ff = Setup.Boundaries.FirstOrDefault(b => b.Type == BcType.PressureFarfield);
         if (ff == null) return;
         foreach (var b in Setup.Boundaries.Where(b => zones.Contains(b.Zone) && b.Type == BcType.PressureFarfield && b != ff))
-        { b.Mach = ff.Mach; b.Velocity = ff.Velocity; b.FlowAngleDeg = ff.FlowAngleDeg; b.Pressure = ff.Pressure; b.Temperature = ff.Temperature; b.TurbViscosityRatio = ff.TurbViscosityRatio; }
+        { b.Mach = ff.Mach; b.Velocity = ff.Velocity; b.FlowAngleDeg = ff.FlowAngleDeg; b.Pressure = ff.Pressure; b.Temperature = ff.Temperature; b.TurbViscosityRatio = ff.TurbViscosityRatio; b.TurbIntensity = ff.TurbIntensity; }
     }
 
     /// <summary>Опорные величины: по первому дальнему полю/входу, длина — хорда первого тела.</summary>

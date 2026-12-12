@@ -133,7 +133,7 @@ public class AdaptationTests(ITestOutputHelper output)
         var p = CaseTemplates.Find("multi")!.Create();
         p.Bodies.RemoveAt(1);
         p.Unstructured.SurfacePoints = 70; p.Unstructured.MaxCellSize = 3;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        p.PrepareMesh();
         var s = new FvSolver(p.Mesh, p.Setup); s.Initialize();
         Assert.True(s.Run(400), "Расчёт на исходной сетке не сошёлся");
         p.Solver = s;
@@ -165,7 +165,7 @@ public class AdaptationTests(ITestOutputHelper output)
         p.MeshKind = MeshKind.Triangular;
         p.Unstructured.SurfacePoints = 140; p.Unstructured.MaxCellSize = 3;
         p.Setup.Methods.VenkatK = 5; // на треугольной сетке ограничитель должен быть сильнее, чем на C-сетке
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        p.PrepareMesh();
         var s = new FvSolver(p.Mesh, p.Setup); s.Initialize(); s.Run(400);
         double cl0 = s.Forces().Cl;
         p.Solver = s;

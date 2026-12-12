@@ -58,7 +58,7 @@ public class SstTests(ITestOutputHelper output)
     {
         // шаблон: CFL до 1000 (до этапа 10 SST на сетке с y⁺ ≈ 1 выдерживал не больше 50)
         var p = CaseTemplates.Find("rans-sst")!.Create();
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        p.PrepareMesh();
         var s = p.Setup;
         var f = new FvSolver(p.Mesh, s);
         var sw = System.Diagnostics.Stopwatch.StartNew();

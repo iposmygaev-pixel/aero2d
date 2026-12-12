@@ -100,11 +100,16 @@ public sealed class HighLiftSpec
     {
         static void Check(bool ok, string msg) { if (!ok) throw new InvalidOperationException(msg); }
         Check(Chord > 0, "Хорда основного профиля должна быть положительной");
+        Check(PointsPerSide is >= 20 and <= 2000, "Точек на сторону — от 20 до 2000");
+        void Naca(string code, string what) { if (Airfoils.CheckNaca(code) is { } e) throw new InvalidOperationException($"{what}: {e}"); }
+        Naca(MainNaca, "Основной профиль");
+        Naca(FlapNaca, "Закрылок");
         Check(FlapChord is > 0.02 and <= 1, "Хорда закрылка — от 0.02 до 1 хорды основного профиля");
         Check(Gap is > 0 and < 0.2, "Зазор щели — от 0 до 0.2 хорды (0 — элементы касаются, сетку не построить)");
         Check(Math.Abs(FlapDeflectionDeg) <= 70, "Угол отклонения закрылка — не больше 70°");
         if (Kind == FlapKind.DoubleSlotted)
         {
+            Naca(VaneNaca, "Дефлектор");
             Check(VaneChord is > 0.02 and <= 1, "Хорда дефлектора — от 0.02 до 1 хорды основного профиля");
             Check(VaneGap is > 0 and < 0.2, "Зазор щели дефлектора — от 0 до 0.2 хорды");
             Check(Math.Abs(VaneDeflectionDeg) <= 70, "Угол отклонения дефлектора — не больше 70°");

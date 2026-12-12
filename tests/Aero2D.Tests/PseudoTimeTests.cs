@@ -8,13 +8,7 @@ namespace Aero2D.Tests;
 /// <summary>Контроллер псевдовремени (этап 11) и повторное использование предобуславливателя.</summary>
 public class PseudoTimeTests(ITestOutputHelper output)
 {
-    private static Project Coarse(string template)
-    {
-        var p = CaseTemplates.Find(template)!.Create();
-        p.Structured.SurfacePoints = 48; p.Structured.NormalLayers = 20; p.Structured.WakePoints = 8;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
-        return p;
-    }
+    private static Project Coarse(string template) => Cases.Structured(template, 48, 20, 8);
 
     /// <summary>CFL растёт геометрически с множителем CflRamp до наибольшего и не выше него.</summary>
     [Fact]
@@ -55,6 +49,22 @@ public class PseudoTimeTests(ITestOutputHelper output)
     }
 
     /// <summary>Защита (отклонение и откат) — только для стационарного Ньютона–Крылова: LU-SGS и Рунге–Кутта шаги не отклоняют.</summary>
+    /// <summary>
+    /// Наибольший CFL меньше начального — ограничение действует уже на первом шаге (раньше первый шаг шёл
+    /// с начальным CFL, и явная схема могла разойтись сразу).
+    /// </summary>
+    [Fact]
+    public void CflMaxBelowStart_CapsFirstStep()
+    {
+        var p = Coarse("subsonic");
+        p.Setup.Controls.Cfl = 5; p.Setup.Controls.CflMax = 1.5;
+        Assert.Empty(p.Setup.Validate());
+        var s = new FvSolver(p.Mesh!, p.Setup);
+        Assert.Equal(1.5, s.PseudoTime.Cfl);
+        s.Initialize();
+        Assert.Equal(1.5, s.PseudoTime.Cfl);
+    }
+
     [Theory]
     [InlineData(TimeScheme.ImplicitLuSgs)]
     [InlineData(TimeScheme.ExplicitRungeKutta)]

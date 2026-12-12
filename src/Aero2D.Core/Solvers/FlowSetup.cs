@@ -252,6 +252,101 @@ public sealed class FlowSetup
 
     public BoundaryCondition? Bc(string zone) => Boundaries.FirstOrDefault(b => b.Zone == zone);
 
+    /// <summary>
+    /// Проверка постановки до расчёта: недопустимые свойства газа, граничные условия зон <paramref name="zones"/>
+    /// (null — всех заданных), параметры решателя. Пустой список — всё допустимо. Без проверки такие ошибки
+    /// проявлялись как «Решение разошлось…» с советом уменьшить CFL или как молча неверный результат.
+    /// </summary>
+    public List<string> Validate(IEnumerable<string>? zones = null)
+    {
+        var e = new List<string>();
+        void Need(bool ok, string msg) { if (!ok) e.Add(msg); }
+        static bool Pos(double x) => x > 0 && double.IsFinite(x);
+        bool compressible = Solver == SolverKind.DensityBased;
+        bool turbulent = Viscous is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst;
+        var m = Material;
+        if (compressible)
+        {
+            Need(m.Gamma > 1 && double.IsFinite(m.Gamma), "Показатель адиабаты γ должен быть больше 1");
+            Need(Pos(m.R), "Газовая постоянная R должна быть положительной");
+        }
+        else Need(Pos(m.Density), "Плотность жидкости должна быть положительной");
+        if (Viscous != ViscousModel.Inviscid)
+        {
+            if (m.ViscosityLaw == ViscosityLaw.Constant) Need(Pos(m.Viscosity), "Вязкость должна быть положительной");
+            else
+            {
+                Need(Pos(m.SutherlandMu0) && Pos(m.SutherlandT0), "Закон Сазерленда: μ₀ и T₀ должны быть положительными");
+                Need(m.SutherlandS >= 0, "Закон Сазерленда: постоянная S не может быть отрицательной");
+            }
+            Need(Pos(m.Prandtl), "Число Прандтля должно быть положительным");
+            if (turbulent) Need(Pos(m.TurbulentPrandtl), "Турбулентное число Прандтля должно быть положительным");
+        }
+
+        var set = zones?.ToHashSet();
+        foreach (var b in Boundaries.Where(b => set == null || set.Contains(b.Zone)))
+        {
+            string z = $"Зона «{b.Zone}»: ";
+            bool inflow = b.Type is BcType.PressureFarfield or BcType.VelocityInlet or BcType.PressureInlet or BcType.SupersonicInlet or BcType.MassFlowInlet;
+            if (compressible)
+            {
+                if (b.Type is BcType.PressureFarfield or BcType.PressureOutlet or BcType.PressureInlet or BcType.SupersonicInlet or BcType.MassFlowInlet)
+                    Need(Pos(b.Pressure), z + "статическое давление должно быть положительным");
+                if (b.Type is BcType.PressureFarfield or BcType.VelocityInlet or BcType.SupersonicInlet)
+                    Need(Pos(b.Temperature), z + "температура должна быть положительной");
+                if (b.Type is BcType.PressureFarfield or BcType.SupersonicInlet)
+                    Need(b.Mach >= 0 && double.IsFinite(b.Mach), z + "число Маха не может быть отрицательным");
+                if (b.Type == BcType.SupersonicInlet) Need(b.Mach > 1, z + "на сверхзвуковом входе число Маха должно быть больше 1");
+                if (b.Type is BcType.PressureInlet or BcType.MassFlowInlet)
+                    Need(Pos(b.TotalTemperature), z + "полная температура должна быть положительной");
+                if (b.Type == BcType.PressureInlet)
+                    Need(b.TotalPressure >= b.Pressure && Pos(b.TotalPressure), z + "полное давление должно быть не меньше статического");
+                if (b.Type == BcType.Wall && !double.IsNaN(b.WallTemperature))
+                    Need(Pos(b.WallTemperature), z + "температура стенки должна быть положительной (или не задана — адиабатическая стенка)");
+            }
+            if (b.Type == BcType.MassFlowInlet) Need(Pos(b.MassFlux), z + "плотность потока массы должна быть положительной");
+            if (inflow && turbulent)
+            {
+                Need(Pos(b.TurbViscosityRatio), z + "отношение турбулентной вязкости должно быть положительным");
+                if (Viscous == ViscousModel.KOmegaSst) Need(Pos(b.TurbIntensity), z + "интенсивность турбулентности должна быть положительной");
+            }
+        }
+
+        var c = Controls;
+        Need(Pos(c.Cfl), "Начальное число Куранта должно быть положительным");
+        Need(Pos(c.CflMax), "Наибольшее число Куранта должно быть положительным");
+        Need(c.CflRamp >= 1, "Множитель роста CFL должен быть не меньше 1");
+        Need(c.FirstOrderIterations >= 0, "Число итераций первого порядка не может быть отрицательным");
+        Need(c.Threads >= 0, "Число потоков не может быть отрицательным (0 — все ядра)");
+        if (c.TimeScheme == TimeScheme.ImplicitGmres)
+        {
+            Need(c.GmresRestart >= 1 && c.GmresMaxIterations >= 1, "Размер базиса и число итераций GMRES должны быть не меньше 1");
+            Need(c.GmresTolerance is > 0 and < 1, "Допуск GMRES — от 0 до 1");
+            Need(c.PreconditionerReuse >= 1, "Повторное использование предобуславливателя — не меньше 1 шага");
+        }
+        if (c.TimeScheme == TimeScheme.ImplicitLuSgs) Need(c.ImplicitSweeps >= 1, "Число проходов LU-SGS должно быть не меньше 1");
+        if (!compressible)
+        {
+            Need(Pos(c.ArtificialCompressibility), "Искусственная сжимаемость должна быть положительной");
+            Need(c.UnderRelaxation is > 0 and <= 1, "Коэффициент нижней релаксации — от 0 до 1");
+        }
+        if (Methods.Limiter == LimiterKind.Venkatakrishnan) Need(Pos(Methods.VenkatK), "Параметр K Венкатакришнана должен быть положительным");
+        if (Methods.FreezeLimiter) Need(Pos(Methods.FreezeLimiterBelow), "Уровень заморозки ограничителя должен быть положительным");
+        if (Unsteady.Enabled)
+        {
+            Need(Pos(Unsteady.TimeStep), "Шаг по времени должен быть положительным");
+            Need(Unsteady.Steps >= 1 && Unsteady.InnerIterations >= 1, "Число шагов и внутренних итераций должно быть не меньше 1");
+            Need(Unsteady.InnerTolerance >= 0, "Допуск внутренних итераций не может быть отрицательным");
+        }
+        if (Motion.Enabled) Need(Motion.Frequency >= 0 && double.IsFinite(Motion.Frequency), "Частота колебаний не может быть отрицательной");
+        Need(ConvergenceCriterion >= 0, "Критерий сходимости не может быть отрицательным");
+        Need(ForceTolerance >= 0, "Допуск сходимости по силам не может быть отрицательным");
+        Need(ForceWindow >= 1, "Окно сходимости по силам — не меньше 1 итерации");
+        Need(Pos(Reference.Length) && Pos(Reference.Area), "Опорные длина и площадь должны быть положительными");
+        Need(Pos(Reference.Density) && Pos(Reference.Velocity), "Опорные плотность и скорость должны быть положительными (задайте скорость или число Маха потока)");
+        return e;
+    }
+
     /// <summary>Заполнить ГУ по умолчанию по именам зон.</summary>
     public void AutoAssign(IEnumerable<string> zones)
     {

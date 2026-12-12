@@ -13,7 +13,7 @@ public class PolarTests(ITestOutputHelper output)
     {
         var p = new Project { MeshKind = MeshKind.OGrid };
         p.Structured.SurfacePoints = 120; p.Structured.NormalLayers = 40; p.Structured.FarfieldDistance = 15;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        p.PrepareMesh();
         var ps = new PolarSettings { AlphaStart = -2, AlphaEnd = 4, AlphaStep = 2, IterationsPerPoint = 300, ForceTolerance = 1e-3 };
         var pts = PolarSweep.Run(p, ps);
         output.WriteLine(PolarSweep.Report(pts));

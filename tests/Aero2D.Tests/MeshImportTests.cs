@@ -160,9 +160,7 @@ public class MeshImportTests(ITestOutputHelper output)
     [Fact]
     public void ImportedProject_SolvesLikeNative()
     {
-        var p = CaseTemplates.Find("subsonic")!.Create();
-        p.Structured.SurfacePoints = 80; p.Structured.NormalLayers = 24; p.Structured.WakePoints = 16;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        var p = Cases.Structured("subsonic", 80, 24, 16);
         var a = new FvSolver(p.Mesh, p.Setup); a.Initialize(); a.Run(40);
         var path = Temp(".msh");
         try

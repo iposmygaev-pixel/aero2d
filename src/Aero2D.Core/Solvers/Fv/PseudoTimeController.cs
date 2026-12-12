@@ -32,7 +32,7 @@ public sealed class PseudoTimeController
     internal PseudoTimeController(FvSolver solver)
     {
         _s = solver;
-        Cfl = solver.Setup.Controls.Cfl;
+        Cfl = StartCfl(solver.Setup.Controls);
     }
 
     /// <summary>Текущее число CFL.</summary>
@@ -67,10 +67,13 @@ public sealed class PseudoTimeController
     /// <summary>Отклонение шагов и откат — для стационарного неявного расчёта (Ньютон–Крылов) после первых итераций.</summary>
     private bool Active => _s.Integrator is NewtonKrylovIntegrator && _s.IsSteady && _s.NormsReady;
 
+    /// <summary>Начальный CFL: заданный, но не больше наибольшего (наибольший — ограничение сверху с первого шага).</summary>
+    internal static double StartCfl(SolutionControls c) => Math.Min(c.Cfl, c.CflMax);
+
     /// <summary>Новый расчёт: начальный CFL, счётчики и история шагов сброшены.</summary>
     public void Reset()
     {
-        Cfl = _s.Setup.Controls.Cfl;
+        Cfl = StartCfl(_s.Setup.Controls);
         RejectedSteps = 0; RollBacks = 0; LimiterFrozenAt = -1; _freezeAllowedBelow = double.NaN;
         _prevResSum = double.NaN;
         Forget();

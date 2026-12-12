@@ -67,9 +67,7 @@ public class CaseTests
     [Fact]
     public void LoadedSolution_ContinuesAtSavedIteration()
     {
-        var p = CaseTemplates.Find("subsonic")!.Create();
-        p.Structured.SurfacePoints = 40; p.Structured.NormalLayers = 16; p.Structured.WakePoints = 8;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        var p = Cases.Structured("subsonic", 40, 16, 8);
         p.Setup.Controls.FirstOrderIterations = 10;
         var s = new FvSolver(p.Mesh, p.Setup); s.Initialize();
         s.Run(40);

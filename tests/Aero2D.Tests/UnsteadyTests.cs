@@ -20,7 +20,7 @@ public class UnsteadyTests(ITestOutputHelper output)
     {
         var p = new Project { MeshKind = MeshKind.CGrid };
         p.Structured.SurfacePoints = 100; p.Structured.NormalLayers = 32; p.Structured.WakePoints = 24;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        p.PrepareMesh();
         var steady = new FvSolver(p.Mesh, p.Setup);
         steady.Run(400);
         double clRef = steady.Forces().Cl;
@@ -55,7 +55,7 @@ public class UnsteadyTests(ITestOutputHelper output)
     public void Cylinder_Re100_Strouhal()
     {
         var p = CaseTemplates.Find("cylinder-re100")!.Create();
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        p.PrepareMesh();
         var f = new FvSolver(p.Mesh, p.Setup);
         // возмущение для быстрого возникновения срыва вихрей
         f.InitializeVelocity(x => new Vec2(1, 0.3 * Math.Exp(-((x.X - 1.5) * (x.X - 1.5) + x.Y * x.Y))));

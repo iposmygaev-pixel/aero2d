@@ -104,7 +104,7 @@ public class ValidationTests(ITestOutputHelper output)
         ForceCoefficients Solve(MeshKind kind, out int it)
         {
             var p = new Project { MeshKind = kind };
-            p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+            p.PrepareMesh();
             p.Setup.ConvergenceCriterion = 1e-7;
             var f = new FvSolver(p.Mesh, p.Setup);
             Assert.True(f.Run(500), $"{kind}: расчёт не сошёлся");

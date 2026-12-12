@@ -69,6 +69,13 @@ public static class Reports
             var hl = TimeSeries.Harmonic(t, cl, mo.Omega, 2);
             var hm = TimeSeries.Harmonic(t, cm, mo.Omega, 2);
             if (double.IsNaN(ha.Amplitude)) return "Движение тела: записано меньше одного периода, гармоники не определены.";
+            if (ha.Amplitude < 1e-9)
+            {
+                // только вертикальные колебания: угол не меняется, фаза — относительно sin ωt (раньше |dCl/dα| = ∞)
+                double Deg(double ph) => ph * 180 / Math.PI;
+                return string.Create(Ci, $"Движение тела (вертикальные колебания), k = {mo.ReducedFrequency(rf.Length, rf.Velocity):G3}: " +
+                    $"Cl = {hl.Mean:F4} + {hl.Amplitude:F4}·sin(ωt + {Deg(hl.Phase):F1}°), Cm = {hm.Mean:F4} + {hm.Amplitude:F4}·sin(ωt + {Deg(hm.Phase):F1}°)");
+            }
             double Lag(double ph) => Math.IEEERemainder(ha.Phase - ph, 2 * Math.PI) * 180 / Math.PI;
             return string.Create(Ci, $"Движение тела, k = {mo.ReducedFrequency(rf.Length, rf.Velocity):G3}: Cl = {hl.Mean:F4} + {hl.Amplitude:F4}·sin(ωt − {Lag(hl.Phase):F1}°), " +
                 $"Cm = {hm.Mean:F4} + {hm.Amplitude:F4}·sin(ωt − {Lag(hm.Phase):F1}°) при Δα = {ha.Mean:F2} + {ha.Amplitude:F2}·sin ωt°; " +
