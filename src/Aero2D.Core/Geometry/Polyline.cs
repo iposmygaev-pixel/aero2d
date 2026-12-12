@@ -133,7 +133,8 @@ public sealed class Polyline
             var parts = raw.Trim().Replace(',', ' ').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 2) { if (pts.Count > 0 && parts.Length == 0) pts.Add(new Vec2(double.NaN, double.NaN)); continue; }
             if (double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var x) &&
-                double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var y))
+                double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var y) &&
+                double.IsFinite(x) && double.IsFinite(y))
                 pts.Add(new Vec2(x, y));
         }
         // Формат Lednicer: первая строка — количества точек (например "61. 61."), затем верх и низ от носка.
@@ -147,7 +148,7 @@ public sealed class Polyline
             if (low.Count > 0 && Vec2.Dist(low[0], up[^1]) < 1e-12) low.RemoveAt(0);
             up.AddRange(low);
             if (up.Count > 2 && Vec2.Dist(up[0], up[^1]) < 1e-12) up.RemoveAt(up.Count - 1);
-            return new Polyline(up, true, name);
+            return Checked(up, name);
         }
         var groups = new List<List<Vec2>> { new() };
         foreach (var p in pts) { if (double.IsNaN(p.X)) { if (groups[^1].Count > 0) groups.Add(new()); } else groups[^1].Add(p); }
@@ -168,7 +169,18 @@ public sealed class Polyline
         else outPts = groups.SelectMany(g => g).ToList();
         // Удалить дублирующую замыкающую точку
         if (outPts.Count > 2 && Vec2.Dist(outPts[0], outPts[^1]) < 1e-12) outPts.RemoveAt(outPts.Count - 1);
-        return new Polyline(outPts, true, name);
+        return Checked(outPts, name);
+    }
+
+    /// <summary>Контур из файла: не меньше трёх точек и ненулевая площадь (иначе файл — не координаты профиля).</summary>
+    private static Polyline Checked(List<Vec2> pts, string name)
+    {
+        if (pts.Count < 3) throw new InvalidDataException($"В файле не найдены координаты контура: точек {pts.Count}, нужно не меньше 3 (строки «x y»)");
+        var pl = new Polyline(pts, true, name);
+        var (mn, mx) = pl.Bounds();
+        double size = Math.Max(mx.X - mn.X, mx.Y - mn.Y);
+        if (!(Math.Abs(pl.SignedArea) > 1e-12 * size * size)) throw new InvalidDataException("Контур из файла вырожден: все точки на одной прямой");
+        return pl;
     }
 
     /// <summary>Число точек в заголовке Lednicer: целое больше 1 (координаты профиля в долях хорды не больше ~1).</summary>

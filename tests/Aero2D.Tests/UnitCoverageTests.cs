@@ -316,6 +316,22 @@ public class ReportsAndPlotDataTests
         p.Setup.Motion.Enabled = false;
         Assert.StartsWith("Вторая половина записи", Reports.Unsteady(s, p.Setup));
     }
+
+    /// <summary>Ошибка этапа 13: при одних вертикальных колебаниях (без качания) отчёт делил на нулевую амплитуду угла — |dCl/dα| = ∞.</summary>
+    [Fact]
+    public void UnsteadyReport_PlungeOnly_NoInfinity()
+    {
+        var p = Cases.Structured("pitching", 60, 16, 10);
+        p.Setup.Unsteady.InnerIterations = 3;
+        p.Setup.Motion.PitchAmplitudeDeg = 0; p.Setup.Motion.PlungeAmplitude = 0.02;
+        var s = new FvSolver(p.Mesh, p.Setup); s.Initialize();
+        s.RunUnsteady(60);
+        var r = Reports.Unsteady(s, p.Setup)!;
+        Assert.Contains("вертикальные колебания", r);
+        Assert.DoesNotContain("∞", r);
+        Assert.DoesNotContain("dCl/dα", r);
+        Assert.DoesNotContain("NaN", r);
+    }
 }
 
 internal static class ProjectTestExtensions

@@ -83,7 +83,7 @@ public sealed class PropertyGrid : Grid
             var tx = NumBox(v.X); var ty = NumBox(v.Y);
             void Commit()
             {
-                if (TryParse(tx.Text, out double x) && TryParse(ty.Text, out double y))
+                if (TryParse(tx.Text, false, out double x) && TryParse(ty.Text, false, out double y))
                 { p.SetValue(target, new Vec2(x, y)); Changed?.Invoke(p.Name); }
                 var cur = (Vec2)p.GetValue(target)!; tx.Text = Fmt(cur.X); ty.Text = Fmt(cur.Y);
             }
@@ -100,7 +100,7 @@ public sealed class PropertyGrid : Grid
                 var old = p.GetValue(target);
                 try
                 {
-                    object val = pt == typeof(double) ? (TryParse(tb.Text, out double d) ? d : throw new FormatException())
+                    object val = pt == typeof(double) ? (TryParse(tb.Text, NaNAllowed(p), out double d) ? d : throw new FormatException())
                                : pt == typeof(int) ? int.Parse(tb.Text ?? "", Ci)
                                : (object)(tb.Text ?? "");
                     if (!Equals(val, old)) { p.SetValue(target, val); Changed?.Invoke(p.Name); }
@@ -151,10 +151,28 @@ public sealed class PropertyGrid : Grid
         _ => v.ToString() ?? "",
     };
 
-    private static bool TryParse(string? s, out double v)
+    /// <summary>
+    /// Разбор числа. Пустое поле, «нет» и «-» означают NaN («не задано») только там, где NaN — допустимое значение
+    /// (<paramref name="allowNaN"/>): раньше очищенное поле любого свойства (числа Маха, хорды…) молча становилось NaN.
+    /// </summary>
+    public static bool TryParse(string? s, bool allowNaN, out double v)
     {
         s = (s ?? "").Trim().Replace(',', '.');
-        if (s is "" or "нет" or "-" || s.Equals("nan", StringComparison.OrdinalIgnoreCase)) { v = double.NaN; return true; }
-        return double.TryParse(s, NumberStyles.Float, Ci, out v);
+        if (s is "" or "нет" or "-" || s.Equals("nan", StringComparison.OrdinalIgnoreCase)) { v = double.NaN; return allowNaN; }
+        return double.TryParse(s, NumberStyles.Float, Ci, out v) && double.IsFinite(v);
+    }
+
+    private static readonly Dictionary<PropertyInfo, bool> _nanAllowed = new();
+
+    /// <summary>NaN допустим, если это значение свойства по умолчанию (температура стенки — адиабатическая, свободный переход…).</summary>
+    public static bool NaNAllowed(PropertyInfo p)
+    {
+        lock (_nanAllowed)
+        {
+            if (_nanAllowed.TryGetValue(p, out bool ok)) return ok;
+            var t = p.DeclaringType;
+            ok = t?.GetConstructor(Type.EmptyTypes) != null && p.GetValue(Activator.CreateInstance(t)) is double d && double.IsNaN(d);
+            return _nanAllowed[p] = ok;
+        }
     }
 }

@@ -135,6 +135,7 @@ public class CoverageGapTests(ITestOutputHelper output)
         Assert.Contains("inlet", ex.Message);
         // симметрия: непроницаема, без вязкого потока, не стенка (силы на ней не считаются)
         s.Solver = SolverKind.DensityBased;
+        s.Bc("outlet")!.Pressure = 101325; // в сжимаемом решателе давление абсолютное
         var solver = new FvSolver(m, s);
         var sym = solver.ZoneHandler(m.Zones.First(z => z.Name == "top").Id);
         Assert.True(sym.Impermeable); Assert.False(sym.HasViscousFlux); Assert.False(sym.IsWall); Assert.True(sym.Adiabatic);

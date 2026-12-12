@@ -98,6 +98,19 @@ public class InputValidationTests(ITestOutputHelper output)
         Assert.Equal(new Vec2(2, 0), pts[0]);
     }
 
+    /// <summary>Было: файл без координат (или не тот файл) давал тело из 0–2 точек — ошибка всплывала лишь при построении сетки.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("просто текст\nбез чисел\n")]
+    [InlineData("0 0\n1 0\n")]
+    [InlineData("0 0\n0.5 0\n1 0\n")]          // на одной прямой
+    [InlineData("0 0\ninf 1\n1 0\nnan nan\n")] // нечисловые значения отбрасываются
+    public void ParseXY_NoContour_Throws(string text)
+    {
+        var e = Assert.Throws<InvalidDataException>(() => Polyline.ParseXY(text));
+        output.WriteLine(e.Message);
+    }
+
     // ---------- проверка геометрии перед построением сетки ----------
 
     private static BodyDef Body(string zone, double dx = 0, double angle = 0, double scale = 1) =>
