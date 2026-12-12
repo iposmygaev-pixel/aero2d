@@ -54,6 +54,32 @@ public partial class MainWindow
 
     internal Views.Ribbon RibbonControl => RibbonBar;
 
+    /// <summary>Перестроить дерево проекта (как после изменения проекта).</summary>
+    internal void RebuildOutline() => BuildOutline();
+
+    /// <summary>Текущая ширина колонки дерева.</summary>
+    internal double OutlineColumnWidth => MainColumns.ColumnDefinitions[0].Width.Value;
+
+    /// <summary>Как будто пользователь перетащил разделитель дерева.</summary>
+    internal void SetOutlineWidthByUser(double w) { MainColumns.ColumnDefinitions[0].Width = new GridLength(w); _outlineWidthByUser = true; }
+
+    /// <summary>Всплывающие подсказки узлов дерева (полное название и состояние).</summary>
+    internal List<string> OutlineTips()
+    {
+        var tips = new List<string>();
+        void Walk(IEnumerable<object?> items)
+        {
+            foreach (var o in items)
+                if (o is TreeViewItem t)
+                {
+                    if (t.Header is Control h && ToolTip.GetTip(h) is string tip) tips.Add(tip);
+                    Walk(t.Items);
+                }
+        }
+        Walk(Outline.Items);
+        return tips;
+    }
+
     internal Task NewFromTemplateAsync(string name)
     {
         NewFromTemplate(CaseTemplates.Find(name) ?? throw new ArgumentException(name));

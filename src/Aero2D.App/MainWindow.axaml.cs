@@ -78,6 +78,8 @@ public partial class MainWindow : Window
         {
             if (!_rebuildingOutline && Outline.SelectedItem is TreeViewItem { Tag: string tag }) ShowPage(tag);
         };
+        OutlineSplitter.DragCompleted += (_, _) => _outlineWidthByUser = true;
+        OutlineSplitter.DoubleTapped += (_, e) => { FitOutlineWidth(force: true); e.Handled = true; };
         KeyDown += OnKey;
         Closing += async (_, e) =>
         {

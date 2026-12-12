@@ -18,15 +18,16 @@
       </Grid>
     </Border>
 
-    <Grid ColumnDefinitions="240,4,350,4,*" Margin="4">
+    <Grid x:Name="MainColumns" ColumnDefinitions="240,4,350,4,*" Margin="4">
       <!-- Дерево проекта -->
       <Border Classes="panel">
         <DockPanel>
           <Border Classes="title" DockPanel.Dock="Top"><TextBlock Text="Дерево проекта" FontWeight="SemiBold"/></Border>
-          <TreeView x:Name="Outline" Padding="2"/>
+          <TreeView x:Name="Outline" Padding="2" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
         </DockPanel>
       </Border>
-      <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns"/>
+      <GridSplitter x:Name="OutlineSplitter" Grid.Column="1" Background="Transparent" ResizeDirection="Columns"
+                    ToolTip.Tip="Перетащите, чтобы изменить ширину дерева; двойной щелчок — подогнать по содержимому"/>
 
       <!-- Панель задачи -->
       <Border Classes="panel" Grid.Column="2">

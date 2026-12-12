@@ -31,6 +31,14 @@
       <Setter Property="Padding" Value="0"/>
       <Setter Property="FontSize" Value="12"/>
     </Style>
+    <!-- Заголовок узла занимает всю ширину: длинные подписи усекаются многоточием, а не уходят за край -->
+    <Style Selector="TreeViewItem /template/ ContentPresenter#PART_HeaderPresenter">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+    <!-- Кнопки панели задачи переносят длинный текст, а не обрезают его -->
+    <Style Selector="StackPanel#TaskPanel Button /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
     <Style Selector="TextBlock.h">
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Margin" Value="0,8,0,4"/>

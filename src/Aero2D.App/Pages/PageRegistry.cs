@@ -159,20 +159,86 @@ public partial class MainWindow
 
     private TreeViewItem ToTreeItem(OutlineNode n)
     {
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        header.Children.Add(new IconView(TreeIcon(n.Key), 16));
-        header.Children.Add(new TextBlock { Text = n.Title, VerticalAlignment = VerticalAlignment.Center });
+        // Иконка | название (усекается многоточием) | состояние серым справа (усекается первым).
+        // DockPanel отдаёт названию столько места, сколько осталось, поэтому оно усекается, а состояние — первым.
+        var header = new DockPanel { Background = Brushes.Transparent };
+        var icon = new IconView(TreeIcon(n.Key), 16);
+        DockPanel.SetDock(icon, Dock.Left);
+        header.Children.Add(icon);
+        var title = new TextBlock { Text = n.Title, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+        DockPanel.SetDock(title, Dock.Left);
+        header.Children.Add(title);
         if (!string.IsNullOrEmpty(n.Info))
-            header.Children.Add(new TextBlock { Text = n.Info, Classes = { "tinfo" }, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 0, 0) });
+        {
+            var info = new TextBlock { Text = n.Info, Classes = { "tinfo" }, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 2, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+            header.Children.Add(info);
+        }
+        ToolTip.SetTip(header, string.IsNullOrEmpty(n.Info) ? n.Title : n.Title + " — " + n.Info);
         var t = new TreeViewItem { Header = header, Tag = n.Key, IsExpanded = _expanded.Contains(n.Key) };
+        _naturalWidth[t] = NaturalWidth(n);
         foreach (var c in n.Children) t.Items.Add(ToTreeItem(c));
         if (n.Dynamic != null) foreach (var c in n.Dynamic()) t.Items.Add(ToTreeItem(c));
         t.PropertyChanged += (_, e) =>
         {
             if (e.Property != TreeViewItem.IsExpandedProperty) return;
             if (t.IsExpanded) _expanded.Add(n.Key); else _expanded.Remove(n.Key);
+            if (!_rebuildingOutline) FitOutlineWidth();
         };
         return t;
+    }
+
+    // ----- ширина дерева -----
+
+    /// <summary>Ширина заголовка узла без усечения (иконка, название, состояние).</summary>
+    private readonly Dictionary<TreeViewItem, double> _naturalWidth = new();
+
+    /// <summary>Пользователь сам задал ширину дерева разделителем: автоподгонка больше не расширяет колонку.</summary>
+    private bool _outlineWidthByUser;
+
+    /// <summary>Отступ уровня и место под стрелку раскрытия в шаблоне TreeViewItem (см. App.axaml).</summary>
+    private const double OutlineIndent = 14, OutlineChevron = 22, OutlinePadding = 18;
+
+    private double NaturalWidth(OutlineNode n)
+    {
+        double W(string text)
+        {
+            var tb = new TextBlock { Text = text, FontSize = 12 };
+            tb.Measure(Size.Infinity);
+            return tb.DesiredSize.Width;
+        }
+        return 16 + 4 + W(n.Title) + (string.IsNullOrEmpty(n.Info) ? 0 : 8 + W(n.Info));
+    }
+
+    /// <summary>Ширина колонки, при которой видимые (раскрытые) узлы дерева помещаются целиком.</summary>
+    internal double OutlineRequiredWidth()
+    {
+        double max = 0;
+        void Walk(IEnumerable<object?> items, int depth)
+        {
+            foreach (var o in items)
+                if (o is TreeViewItem t)
+                {
+                    if (_naturalWidth.TryGetValue(t, out var w)) max = Math.Max(max, depth * OutlineIndent + OutlineChevron + w);
+                    if (t.IsExpanded) Walk(t.Items, depth + 1);
+                }
+        }
+        Walk(Outline.Items, 0);
+        return max + OutlinePadding;
+    }
+
+    /// <summary>
+    /// Подогнать ширину дерева по содержимому: от 200 px до трети окна. Колонка только расширяется,
+    /// чтобы графика не прыгала при сворачивании узлов; <paramref name="force"/> — и сужается.
+    /// </summary>
+    internal void FitOutlineWidth(bool force = false)
+    {
+        if (_outlineWidthByUser && !force) return;
+        double limit = Math.Max(200, (Bounds.Width > 0 ? Bounds.Width : Width) / 3);
+        double want = Math.Clamp(OutlineRequiredWidth(), 200, limit);
+        var col = MainColumns.ColumnDefinitions[0];
+        double cur = col.Width.IsAbsolute ? col.Width.Value : col.ActualWidth;
+        if (force || want > cur + 0.5) col.Width = new GridLength(Math.Round(want));
+        if (force) _outlineWidthByUser = false;
     }
 
     /// <summary>Иконка узла дерева по ключу страницы.</summary>
@@ -202,10 +268,12 @@ public partial class MainWindow
         {
             Outline.ItemsSource = null;
             Outline.Items.Clear();
+            _naturalWidth.Clear();
             foreach (var r in OutlineModel()) Outline.Items.Add(ToTreeItem(r));
             if (_currentPage.Length > 0 && FindNode(_currentPage) is { } sel) { ExpandParents(sel); Outline.SelectedItem = sel; }
         }
         finally { _rebuildingOutline = false; }
+        FitOutlineWidth();
     }
 
     private bool _rebuildingOutline;
