@@ -21,6 +21,9 @@ public enum TimeScheme { ImplicitGmres, ImplicitLuSgs, ExplicitRungeKutta }
 
 public enum LimiterKind { None, Venkatakrishnan, Barth }
 
+/// <summary>Шаблон МНК-градиента: авто (треугольники — по узлам), по граням, по узлам.</summary>
+public enum GradientStencil { Auto, Faces, Nodes }
+
 public enum BcType
 {
     Wall,
@@ -129,6 +132,12 @@ public sealed class SolutionMethods
     public SpatialOrder Order { get; set; } = SpatialOrder.Second;
     public LimiterKind Limiter { get; set; } = LimiterKind.Venkatakrishnan;
     public double VenkatK { get; set; } = 5;
+    /// <summary>
+    /// Шаблон МНК-градиента и ограничителя: соседи по граням или по узлам. У треугольника всего три соседа по граням —
+    /// ограничитель срезает гладкие экстремумы (занижение Cl в трансзвуке), а на мелкой сетке «дрожит» и держит невязку.
+    /// Авто: треугольники — по узлам, четырёхугольники (C/O-сетки, призматические слои) — по граням.
+    /// </summary>
+    public GradientStencil Stencil { get; set; } = GradientStencil.Auto;
     /// <summary>
     /// Замораживать ограничитель при застое невязки (стационарный расчёт второго порядка): значения ограничителя
     /// в ячейках перестают пересчитываться, и невязка сходится дальше уровня, на котором её держит «дрожание» ограничителя у скачков.
