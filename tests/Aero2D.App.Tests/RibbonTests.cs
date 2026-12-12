@@ -15,7 +15,7 @@ public class RibbonTests
     /// <summary>Команды, которые открывают системные диалоги или внешние программы (в тестах не нажимаются).</summary>
     private static readonly HashSet<string> Interactive = new()
     {
-        "open", "save", "saveas", "import", "mesh-import", "vtk", "csv", "mesh-export", "image", "info", "exit", "manual", "template",
+        "open", "example", "save", "saveas", "import", "mesh-import", "vtk", "csv", "mesh-export", "image", "info", "exit", "manual", "template",
     };
 
     [AvaloniaFact]

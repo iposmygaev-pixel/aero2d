@@ -1,3 +1,4 @@
+using Aero2D.App.Services;
 using Aero2D.App.Views;
 using Aero2D.Core.Case;
 using Avalonia.Controls;
@@ -42,6 +43,8 @@ public partial class MainWindow
         Busy(g.LargeMenu("template", "Из шаблона", "Новый проект из шаблона типовой задачи",
             () => CaseTemplates.All.Select(tp => (tp.Title, (string?)tp.Description, A(() => IfFree(() => NewFromTemplate(tp)))))));
         Busy(g.Large("open", "Открыть", "Открыть проект *.a2d (Ctrl+O)", A(OpenDialog)));
+        Busy(g.LargeMenu("example", "Примеры", "Открыть готовый пример: проект с сеткой и решением",
+            () => Examples.Files().Select(f => (Examples.Title(f), (string?)Path.GetFileName(f), A(async () => { if (!_busy && await ConfirmDiscard()) await OpenExample(f); })))));
         g.Large("save", "Сохранить", "Сохранить проект с сеткой и решением (Ctrl+S)", A(Save));
         g.Small("saveas", "Сохранить как…", "Сохранить под другим именем", A(SaveAs));
         g = t.Group("Импорт");

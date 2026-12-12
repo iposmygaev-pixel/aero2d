@@ -77,7 +77,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ./artifacts/installer/aero2d_*_amd64.deb
-          test -x /opt/aero2d/Aero2D && test -f /opt/aero2d/docs/manual.md && test -L /usr/bin/aero2d
+          test -x /opt/aero2d/Aero2D && test -f /opt/aero2d/docs/manual.md && test -f /opt/aero2d/examples/flap2.a2d && test -L /usr/bin/aero2d
       - uses: actions/upload-artifact@v4
         with:
           name: Aero2D-linux-x64

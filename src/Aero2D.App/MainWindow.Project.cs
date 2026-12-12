@@ -91,6 +91,20 @@ public partial class MainWindow
         finally { SetBusy(false); }
     }
 
+    /// <summary>
+    /// Открыть готовый пример. Путь не запоминается, чтобы «Сохранить» не перезаписал файл
+    /// из папки программы, а спросил новое имя.
+    /// </summary>
+    private async Task OpenExample(string file)
+    {
+        await OpenFile(file);
+        if (_path != file) return;
+        _path = null;
+        MarkClean(reset: true);
+        Graphics.FitBodies();
+        Log($"Пример «{Examples.Title(file)}». Сохранить свою копию — «Сохранить как…».");
+    }
+
     private async Task Save()
     {
         if (_path == null) { await SaveAs(); return; }

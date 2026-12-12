@@ -1,3 +1,4 @@
+using Aero2D.App.Services;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -105,6 +106,7 @@ public partial class MainWindow : Window
             {
                 var file = args.FirstOrDefault(a => a.EndsWith(".a2d", StringComparison.OrdinalIgnoreCase) && File.Exists(a));
                 if (file != null) await OpenFile(file);
+                else if (Program.OpenStartupExample && Examples.Find(Examples.StartupId) is { } ex) await Safe(() => OpenExample(ex));
             }
         };
     }

@@ -13,7 +13,8 @@ namespace Aero2D.App.Views;
 
 /// <summary>
 /// Графическое окно: сетка, контуры (растеризация с интерполяцией по узлам), векторы, контуры тел,
-/// шкала цветов. Панорамирование — левая/средняя кнопка, масштаб — колесо, вписать — двойной щелчок.
+/// шкала цветов. Панорамирование — левая/средняя кнопка (на тачпаде — нажать и вести), масштаб — колесо,
+/// прокрутка двумя пальцами или щипок (тачпад, сенсорный экран), вписать — двойной щелчок.
 /// </summary>
 public sealed class GraphicsView : Control
 {
@@ -61,6 +62,7 @@ public sealed class GraphicsView : Control
     private Point? _panStart;
     private bool _panMoved;
     private Vec2 _panCenter;
+    private double _pinchScale = 1;
 
     private static readonly uint[] ZoneColors =
     {
@@ -71,6 +73,22 @@ public sealed class GraphicsView : Control
     {
         ClipToBounds = true;
         Focusable = true;
+        // Щипок на тачпаде macOS приходит как жест «увеличение» с приращением масштаба.
+        AddHandler(Gestures.PointerTouchPadGestureMagnifyEvent, (_, e) =>
+        {
+            ZoomAt(e.GetPosition(this), 1 + e.Delta.X);
+            e.Handled = true;
+        });
+        // Щипок двумя пальцами на сенсорном экране: масштаб накапливается от начала жеста.
+        GestureRecognizers.Add(new PinchGestureRecognizer());
+        AddHandler(Gestures.PinchEvent, (_, e) =>
+        {
+            if (e.Scale > 0) ZoomAt(e.ScaleOrigin, e.Scale / _pinchScale);
+            _pinchScale = e.Scale > 0 ? e.Scale : 1;
+            _panStart = null;
+            e.Handled = true;
+        });
+        AddHandler(Gestures.PinchEndedEvent, (_, _) => _pinchScale = 1);
     }
 
     public void SetMesh(Mesh2D? m)
@@ -172,15 +190,23 @@ public sealed class GraphicsView : Control
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
-        var p = e.GetPosition(this);
-        var w = ToWorld(p);
-        double f = Math.Pow(1.2, e.Delta.Y);
-        _scale = Math.Clamp(_scale * f, 1e-3, 1e9);
-        // точка под курсором остаётся на месте
-        _center = w - new Vec2((p.X - Bounds.Width / 2) / _scale, -(p.Y - Bounds.Height / 2) / _scale);
-        Refresh();
+        // Колесо мыши и прокрутка двумя пальцами по тачпаду (дробные приращения) — масштаб.
+        ZoomAt(e.GetPosition(this), Math.Pow(1.2, e.Delta.Y));
         e.Handled = true;
     }
+
+    /// <summary>Изменить масштаб в <paramref name="f"/> раз; точка <paramref name="p"/> экрана остаётся на месте.</summary>
+    public void ZoomAt(Point p, double f)
+    {
+        if (!double.IsFinite(f) || f <= 0) return;
+        var w = ToWorld(p);
+        _scale = Math.Clamp(_scale * f, 1e-3, 1e9);
+        _center = w - new Vec2((p.X - Bounds.Width / 2) / _scale, -(p.Y - Bounds.Height / 2) / _scale);
+        Refresh();
+    }
+
+    /// <summary>Масштаб вида, логических пикселей на метр.</summary>
+    public double Scale => _scale;
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
