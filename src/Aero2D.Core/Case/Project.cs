@@ -121,6 +121,17 @@ public sealed class Project
     public PolarSettings PolarSettings { get; set; } = new();
     /// <summary>Результат последнего расчёта поляры (сохраняется в проекте).</summary>
     public List<PolarPoint> Polar { get; set; } = new();
+    /// <summary>Серия расчётов по параметру: настройки и результат последней серии.</summary>
+    public SeriesSettings Series { get; set; } = new();
+    public List<SeriesPoint> SeriesResult { get; set; } = new();
+    public SeriesParameter SeriesResultParameter { get; set; }
+    /// <summary>Оптимизация формы: настройки (сохраняются) и результат последнего запуска (только в сеансе).</summary>
+    public Aero2D.Core.Design.OptimizationSettings OptimizationSettings { get; set; } = new();
+    [JsonIgnore] public Aero2D.Core.Design.OptimizationResult? Optimization { get; set; }
+    /// <summary>Последняя карта чувствительности (сопряжённый метод), только в сеансе.</summary>
+    [JsonIgnore] public Aero2D.Core.Design.SurfaceSensitivity? Sensitivity { get; set; }
+    /// <summary>Целевая функция для карты чувствительности.</summary>
+    public Aero2D.Core.Design.DesignObjective SensitivityObjective { get; set; } = Aero2D.Core.Design.DesignObjective.Drag;
 
     [JsonIgnore] public Mesh2D? Mesh { get; set; }
     [JsonIgnore] public FvSolver? Solver { get; set; }

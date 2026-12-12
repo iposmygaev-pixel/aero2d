@@ -5,6 +5,23 @@ public static class Labels
 {
     private static readonly Dictionary<string, string> Props = new()
     {
+        // Серии, чувствительность, оптимизация
+        ["SeriesSettings.Parameter"] = "Параметр", ["SeriesSettings.Start"] = "Начальное значение", ["SeriesSettings.End"] = "Конечное значение",
+        ["SeriesSettings.Step"] = "Шаг", ["SeriesSettings.Values"] = "Значения списком (вместо шага)",
+        ["SeriesSettings.IterationsPerPoint"] = "Итераций на точку", ["SeriesSettings.ForceTolerance"] = "Сходимость по силам (доля)",
+        ["SeriesParameter.AngleOfAttack"] = "Угол потока α", ["SeriesParameter.Mach"] = "Число Маха", ["SeriesParameter.Reynolds"] = "Число Рейнольдса",
+        ["SeriesParameter.FlapDeflection"] = "Отклонение закрылка", ["SeriesParameter.FlapGap"] = "Зазор закрылка", ["SeriesParameter.FlapOverlap"] = "Перекрытие закрылка",
+        ["SeriesParameter.SlatDeflection"] = "Отклонение предкрылка", ["SeriesParameter.SlatGap"] = "Зазор предкрылка",
+        ["Project.SensitivityObjective"] = "Целевая величина",
+        ["DesignObjective.Lift"] = "Cl", ["DesignObjective.Drag"] = "Cd", ["DesignObjective.Moment"] = "Cm", ["DesignObjective.LiftToDrag"] = "Cl/Cd",
+        ["OptimizationSettings.Goal"] = "Цель", ["OptimizationSettings.KeepLift"] = "Не снижать Cl",
+        ["OptimizationSettings.MinLift"] = "Наименьший Cl (пусто — исходный)", ["OptimizationSettings.KeepThickness"] = "Не уменьшать толщину",
+        ["OptimizationSettings.MinThickness"] = "Наименьшая толщина (пусто — исходная)", ["OptimizationSettings.Zone"] = "Зона стенки (пусто — первая)",
+        ["OptimizationSettings.BumpsPerSide"] = "Горбов на сторону", ["OptimizationSettings.DesignIterations"] = "Шагов оптимизации",
+        ["OptimizationSettings.FlowIterations"] = "Итераций течения на шаг", ["OptimizationSettings.TrustRadius"] = "Радиус доверия, доли хорды",
+        ["OptimizationSettings.MaxAmplitude"] = "Наибольшая амплитуда горба, доли хорды", ["OptimizationSettings.Gradient"] = "Градиент",
+        ["OptimizationGoal.MinimizeDrag"] = "Минимум Cd", ["OptimizationGoal.MaximizeLiftToDrag"] = "Максимум Cl/Cd", ["OptimizationGoal.MaximizeLift"] = "Максимум Cl",
+        ["GradientMethod.Adjoint"] = "Сопряжённый метод", ["GradientMethod.FiniteDifferences"] = "Конечные разности",
         // Тело
         ["BodySpec.Name"] = "Имя", ["BodySpec.Zone"] = "Зона стенки", ["BodySpec.Source"] = "Источник геометрии",
         ["BodySpec.NacaCode"] = "Профиль NACA (4/5 цифр)", ["BodySpec.PointsPerSide"] = "Точек на сторону",

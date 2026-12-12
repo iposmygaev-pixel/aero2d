@@ -160,6 +160,28 @@ public sealed class Mesh2D
         }
     }
 
+    /// <summary>
+    /// Та же сетка (ячейки, грани, зоны и их порядок) с другими координатами узлов — для деформации сетки
+    /// при изменении формы тела. Связность общая с исходной сеткой, пересчитывается только геометрия.
+    /// </summary>
+    public Mesh2D WithNodes(IReadOnlyList<Vec2> nodes)
+    {
+        if (nodes.Count != NodeCount) throw new ArgumentException("Число узлов должно совпадать");
+        return new Mesh2D(this, nodes.ToArray());
+    }
+
+    private Mesh2D(Mesh2D src, Vec2[] nodes)
+    {
+        Nodes = nodes; Cells = src.Cells;
+        FaceN0 = src.FaceN0; FaceN1 = src.FaceN1; Owner = src.Owner; Neighbour = src.Neighbour; FaceZoneId = src.FaceZoneId;
+        InternalFaceCount = src.InternalFaceCount; CellFaces = src.CellFaces; CellLevel = src.CellLevel;
+        foreach (var z in src.Zones) Zones.Add(new FaceZone { Id = z.Id, Name = z.Name, FaceCount = z.FaceCount });
+        ComputeGeometry();
+    }
+
+    /// <summary>Пересчитать геометрию после изменения координат узлов (<see cref="Nodes"/> меняются на месте).</summary>
+    public void UpdateGeometry() => ComputeGeometry();
+
     public FaceZone? FindZone(string name) => Zones.FirstOrDefault(z => z.Name == name);
 
     public IEnumerable<int> ZoneFaces(int zoneId)

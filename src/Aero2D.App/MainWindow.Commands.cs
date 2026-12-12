@@ -89,8 +89,8 @@ public partial class MainWindow
             ApplyHighLift(null);
             return Task.CompletedTask;
         }, refreshPage: true);
-        RegisterCommand("export", "export vtk|csv|hist|wall|polar|msh|su2 ФАЙЛ", "экспорт полей, истории, распределения по стенке, поляры или сетки", a =>
-            a.Length < 3 ? Say("Укажите вид экспорта и файл: export vtk|csv|hist|wall|polar|msh|su2 ФАЙЛ") : ExportTo(a[1].ToLowerInvariant(), string.Join(' ', a.Skip(2))));
+        RegisterCommand("export", "export vtk|csv|hist|wall|polar|series|sensitivity|optimization|msh|su2 ФАЙЛ", "экспорт полей, истории, распределения по стенке, поляры, серии, чувствительности, оптимизации или сетки", a =>
+            a.Length < 3 ? Say("Укажите вид экспорта и файл: export vtk|csv|hist|wall|polar|series|sensitivity|optimization|msh|su2 ФАЙЛ") : ExportTo(a[1].ToLowerInvariant(), string.Join(' ', a.Skip(2))));
         RegisterCommand("export-mesh", "export-mesh ФАЙЛ.msh|ФАЙЛ.su2", "записать сетку в формате Gmsh 2.2 или SU2 (по расширению)", a =>
             a.Length < 2 ? Say("Укажите путь к файлу.") : ExportTo(Rest(a).EndsWith(".su2", StringComparison.OrdinalIgnoreCase) ? "su2" : "msh", Rest(a)));
         RegisterCommand("threads", "threads [N]", "число потоков решателя (0 — все ядра)", a =>
@@ -141,6 +141,58 @@ public partial class MainWindow
                 _p.PolarSettings.AlphaStep = double.Parse(a[3], Ci);
             }
             return RunPolar();
+        });
+        RegisterCommand("series", "series [mach|re|alpha|flap|gap|overlap|slat|slatgap] [от до шаг]", "серия расчётов по параметру", a =>
+        {
+            if (a.Length >= 2)
+            {
+                var map = new Dictionary<string, SeriesParameter>
+                {
+                    ["mach"] = SeriesParameter.Mach, ["re"] = SeriesParameter.Reynolds, ["alpha"] = SeriesParameter.AngleOfAttack,
+                    ["flap"] = SeriesParameter.FlapDeflection, ["gap"] = SeriesParameter.FlapGap, ["overlap"] = SeriesParameter.FlapOverlap,
+                    ["slat"] = SeriesParameter.SlatDeflection, ["slatgap"] = SeriesParameter.SlatGap,
+                };
+                if (!map.TryGetValue(a[1].ToLowerInvariant(), out var par)) return Say("Параметр: " + string.Join(", ", map.Keys));
+                _p.Series.Parameter = par;
+            }
+            if (a.Length >= 5)
+            {
+                _p.Series.Start = double.Parse(a[2], Ci); _p.Series.End = double.Parse(a[3], Ci); _p.Series.Step = double.Parse(a[4], Ci);
+                _p.Series.Values = "";
+            }
+            return RunSeries();
+        });
+        RegisterCommand("sensitivity", "sensitivity [cl|cd|cm|ld]", "чувствительность к форме стенки (сопряжённый метод)", a =>
+        {
+            if (a.Length >= 2)
+            {
+                var map = new Dictionary<string, Aero2D.Core.Design.DesignObjective>
+                {
+                    ["cl"] = Aero2D.Core.Design.DesignObjective.Lift, ["cd"] = Aero2D.Core.Design.DesignObjective.Drag,
+                    ["cm"] = Aero2D.Core.Design.DesignObjective.Moment, ["ld"] = Aero2D.Core.Design.DesignObjective.LiftToDrag,
+                };
+                if (!map.TryGetValue(a[1].ToLowerInvariant(), out var o)) return Say("Величина: cl, cd, cm или ld");
+                _p.SensitivityObjective = o;
+            }
+            return RunSensitivity();
+        });
+        RegisterCommand("optimize", "optimize [шагов] [cd|ld|cl] [adjoint|fd]", "оптимизация формы профиля", a =>
+        {
+            var o = _p.OptimizationSettings;
+            foreach (var x in a.Skip(1))
+            {
+                if (int.TryParse(x, NumberStyles.Integer, Ci, out int n)) o.DesignIterations = n;
+                else switch (x.ToLowerInvariant())
+                {
+                    case "cd": o.Goal = Aero2D.Core.Design.OptimizationGoal.MinimizeDrag; break;
+                    case "ld": o.Goal = Aero2D.Core.Design.OptimizationGoal.MaximizeLiftToDrag; break;
+                    case "cl": o.Goal = Aero2D.Core.Design.OptimizationGoal.MaximizeLift; break;
+                    case "adjoint": o.Gradient = Aero2D.Core.Design.GradientMethod.Adjoint; break;
+                    case "fd": o.Gradient = Aero2D.Core.Design.GradientMethod.FiniteDifferences; break;
+                    default: return Say("Неизвестный параметр: " + x);
+                }
+            }
+            return RunOptimization();
         });
         RegisterCommand("template", "template [имя]", "список шаблонов или новый проект из шаблона", async a =>
         {
