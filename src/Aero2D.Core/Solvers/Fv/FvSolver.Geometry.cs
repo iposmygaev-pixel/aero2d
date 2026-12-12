@@ -90,6 +90,9 @@ public sealed partial class FvSolver
         return true;
     }
 
+    /// <summary>Шаблон МНК-градиента ячейки: номера соседних ячеек (граничные грани — отрицательные коды).</summary>
+    internal ReadOnlySpan<int> StencilOf(int c) => _lsNb.AsSpan(_lsStart[c], _lsStart[c + 1] - _lsStart[c]);
+
     /// <summary>Точка соседа в шаблоне: центр ячейки или (код −1 − номер граничной грани) центр граничной грани.</summary>
     private Vec2 StencilPoint(int nb) => nb >= 0 ? Mesh.CellCenter[nb] : Mesh.FaceCenter[Mesh.InternalFaceCount - 1 - nb];
 

@@ -106,7 +106,7 @@ public static class Labels
         ["ReferenceValues.FlowAngleDeg"] = "Угол потока, °",
         // Методы
         ["SolutionMethods.Flux"] = "Схема потока", ["SolutionMethods.Order"] = "Порядок (поток)",
-        ["SolutionMethods.Limiter"] = "Ограничитель градиента", ["SolutionMethods.VenkatK"] = "Параметр K Венкатакришнана", ["SolutionMethods.FreezeLimiter"] = "Замораживать ограничитель при застое", ["SolutionMethods.FreezeLimiterBelow"] = "Заморозка ниже невязки", ["SolutionMethods.LowMachCorrection"] = "Поправка Роу для малых M",
+        ["SolutionMethods.Limiter"] = "Ограничитель градиента", ["SolutionMethods.VenkatK"] = "Параметр K Венкатакришнана", ["SolutionMethods.Stencil"] = "Шаблон градиента", ["SolutionMethods.FreezeLimiter"] = "Замораживать ограничитель при застое", ["SolutionMethods.FreezeLimiterBelow"] = "Заморозка ниже невязки", ["SolutionMethods.LowMachCorrection"] = "Поправка Роу для малых M",
         ["SolutionMethods.TurbulenceOrder"] = "Порядок (турбулентность)", ["SolutionMethods.SstSustainingTerms"] = "SST: поддержка турбулентности набегающего потока",
         ["SolutionControls.PreconditionerReuse"] = "Шагов на один предобуславливатель (при наибольшем CFL)",
         // Управление
@@ -161,6 +161,7 @@ public static class Labels
         ["SpatialOrder.First"] = "Первый, против потока", ["SpatialOrder.Second"] = "Второй, против потока",
         ["TimeScheme.ImplicitGmres"] = "Неявная, Ньютон–Крылов (GMRES+ILU0)", ["TimeScheme.ImplicitLuSgs"] = "Неявная, LU-SGS",
         ["TimeScheme.ExplicitRungeKutta"] = "Явная, Рунге–Кутта 4 ст.",
+        ["GradientStencil.Auto"] = "Авто (треугольники — по узлам)", ["GradientStencil.Faces"] = "По граням", ["GradientStencil.Nodes"] = "По узлам",
         ["LimiterKind.None"] = "Нет", ["LimiterKind.Venkatakrishnan"] = "Венкатакришнан", ["LimiterKind.Barth"] = "Барт–Йесперсен",
         ["BcType.Wall"] = "Стенка", ["BcType.PressureFarfield"] = "Дальнее поле (давление)", ["BcType.VelocityInlet"] = "Вход (скорость)",
         ["BcType.PressureOutlet"] = "Выход (давление)", ["BcType.Symmetry"] = "Симметрия",

@@ -239,4 +239,25 @@ public class HighLiftTests(ITestOutputHelper output)
         Assert.True(s.LimiterFrozenAt > 0);
         Assert.InRange(f.Cl, 2.5, 4.0);
     }
+
+    /// <summary>
+    /// Двухщелевой закрылок: у кромки основного профиля течение почти звуковое, невязка падает до ~3·10⁻⁴, затем
+    /// ограничитель входит в цикл (плато ≈ 6·10⁻² — выше порога заморозки). Заморозка после спада невязки
+    /// (<see cref="PseudoTimeController.FreezeAfterDrop"/>) доводит расчёт до сходимости по невязкам.
+    /// </summary>
+    [Trait("Category", "Heavy")]
+    [Fact]
+    public void Flap2_ConvergesByResiduals()
+    {
+        var p = CaseTemplates.Find("flap2")!.Create();
+        p.PrepareMesh();
+        var s = new FvSolver(p.Mesh, p.Setup);
+        bool ok = s.Run(p.IterationsToRun);
+        var f = s.Forces();
+        output.WriteLine($"Cl = {f.Cl:F4}, Cd = {f.Cd:F5}, итераций {s.Iteration}, останов: {s.StopReason}, заморозка на {s.LimiterFrozenAt}");
+        Assert.True(ok);
+        Assert.Equal("невязки", s.StopReason);
+        Assert.True(s.LimiterFrozenAt > 0);
+        Assert.InRange(f.Cl, 4.0, 5.0);
+    }
 }

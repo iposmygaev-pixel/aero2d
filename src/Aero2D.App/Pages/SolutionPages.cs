@@ -26,7 +26,7 @@ public partial class MainWindow
         var s = _p.Setup;
         TaskTitle.Text = "Методы решения";
         var g = NewGrid();
-        g.AddObject(s.Methods, "Flux", "Order", "Limiter");
+        g.AddObject(s.Methods, "Flux", "Order", "Limiter", "Stencil");
         if (s.Methods.Limiter == LimiterKind.Venkatakrishnan) g.AddObject(s.Methods, "VenkatK");
         if (s.Methods.Limiter != LimiterKind.None) g.AddObject(s.Methods, "FreezeLimiter");
         if (s.Methods.Limiter != LimiterKind.None && s.Methods.FreezeLimiter) g.AddObject(s.Methods, "FreezeLimiterBelow");
@@ -34,7 +34,8 @@ public partial class MainWindow
         if (s.Viscous is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst) g.AddObject(s.Methods, "TurbulenceOrder");
         if (s.Viscous == ViscousModel.KOmegaSst) g.AddObject(s.Methods, "SstSustainingTerms");
         g.Changed += n => { SetupChanged(); if (n is "Limiter" or "Flux" or "FreezeLimiter") ShowPage(tag); };
-        Note("Градиенты — взвешенный МНК. Второй порядок — MUSCL-реконструкция с ограничителем. " +
+        Note("Градиенты — взвешенный МНК. Шаблон «авто»: у треугольников — все ячейки с общим узлом (кроме лежащих за стенкой), " +
+             "у четырёхугольников — соседи по граням. Второй порядок — MUSCL-реконструкция с ограничителем. " +
              "Первые итерации выполняются с первым порядком (см. «Управление»).");
         if (s.Solver == SolverKind.DensityBased)
             Note(s.Methods.Flux switch

@@ -134,6 +134,8 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
     private readonly System.Diagnostics.Stopwatch _sw = new();
     /// <summary>Число граней в пачке параллельного дифференцирования потоков.</summary>
     private const int Batch = 8192;
+    // грани каждой ячейки по возрастанию номера и указатель на первую ещё не сложенную
+    private int[][]? _rowFaces; private int[]? _rowPtr;
 
     public void Step(FvSolver s, bool second)
     {
@@ -203,6 +205,9 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
         // Производные потоков считаются параллельно пачками граней, затем прибавляются к блокам
         // последовательно в порядке номеров граней — матрица не зависит от числа потоков.
         int nf = mesh.FaceCount, batch = Math.Min(nf, Batch);
+        if (_rowFaces == null || _rowFaces.Length != nc)
+            _rowFaces = Enumerable.Range(0, nc).Select(c => mesh.CellFaces[c].OrderBy(f => f).ToArray()).ToArray();
+        if (_rowPtr == null || _rowPtr.Length != nc) _rowPtr = new int[nc]; else Array.Clear(_rowPtr);
         if (_dF == null || _dF.Length < batch * 2 * nn) _dF = new double[batch * 2 * nn];
         var dF = _dF;
         for (int f0 = 0; f0 < nf; f0 += batch)
@@ -236,19 +241,25 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
                     }
                 }
             }, 64);
-            for (int f = f0; f < f1; f++)
+            // сложение по строкам матрицы параллельно: в каждой строке грани идут по возрастанию номера,
+            // как при последовательном сложении — сумма в каждом блоке та же и не зависит от числа потоков
+            int fEnd = f1, fb0 = f0;
+            Par.For(nc, s.Threads, (a, b) =>
             {
-                int cL = mesh.Owner[f], cR = mesh.Neighbour[f];
-                double len = mesh.FaceLength[f];
-                var dFL = dF.AsSpan((f - f0) * 2 * nn, nn); var dFR = dF.AsSpan((f - f0) * 2 * nn + nn, nn);
-                J.Add(cL, cL, dFL, len);
-                if (cR >= 0)
+                for (int c = a; c < b; c++)
                 {
-                    J.Add(cL, cR, dFR, len);
-                    J.Add(cR, cL, dFL, -len);
-                    J.Add(cR, cR, dFR, -len);
+                    var rf = _rowFaces![c]; int k = _rowPtr![c];
+                    for (; k < rf.Length && rf[k] < fEnd; k++)
+                    {
+                        int f = rf[k], cL = mesh.Owner[f], cR = mesh.Neighbour[f];
+                        double len = mesh.FaceLength[f];
+                        var dFL = dF.AsSpan((f - fb0) * 2 * nn, nn); var dFR = dF.AsSpan((f - fb0) * 2 * nn + nn, nn);
+                        if (c == cL) { J.Add(cL, cL, dFL, len); if (cR >= 0) J.Add(cL, cR, dFR, len); }
+                        else { J.Add(cR, cL, dFL, -len); J.Add(cR, cR, dFR, -len); }
+                    }
+                    _rowPtr[c] = k;
                 }
-            }
+            }, 256);
         }
         s.Timing[0] += _sw.Elapsed.TotalMilliseconds; _sw.Restart();
         if (s.Setup.Controls.Multigrid)
