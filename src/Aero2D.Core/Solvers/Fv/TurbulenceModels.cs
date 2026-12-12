@@ -65,6 +65,7 @@ public static class TurbulenceModels
     {
         [ViscousModel.SpalartAllmaras] = s => new SpalartAllmarasModel { Negative = s.SaNegative, RotationCurvature = s.SaRotationCurvature },
         [ViscousModel.KOmegaSst] = s => new KOmegaSstModel { Sustaining = s.Methods.SstSustainingTerms },
+        [ViscousModel.TransitionSst] = s => new TransitionSstModel { Sustaining = s.Methods.SstSustainingTerms },
     };
 
     /// <summary>Зарегистрировать (или заменить) модель турбулентности для значения <see cref="ViscousModel"/>.</summary>

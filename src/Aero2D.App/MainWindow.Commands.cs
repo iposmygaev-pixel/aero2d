@@ -49,7 +49,7 @@ public partial class MainWindow
         ["p"] = FieldKind.StaticPressure, ["cp"] = FieldKind.PressureCoefficient, ["p0"] = FieldKind.TotalPressure,
         ["v"] = FieldKind.VelocityMagnitude, ["u"] = FieldKind.VelocityX, ["vy"] = FieldKind.VelocityY, ["mach"] = FieldKind.Mach,
         ["rho"] = FieldKind.Density, ["t"] = FieldKind.Temperature, ["vort"] = FieldKind.Vorticity,
-        ["mut"] = FieldKind.TurbulentViscosityRatio, ["k"] = FieldKind.TurbulentKineticEnergy, ["omega"] = FieldKind.SpecificDissipationRate, ["wall"] = FieldKind.WallDistance, ["oq"] = FieldKind.CellOrthogonalQuality,
+        ["mut"] = FieldKind.TurbulentViscosityRatio, ["k"] = FieldKind.TurbulentKineticEnergy, ["omega"] = FieldKind.SpecificDissipationRate, ["gamma"] = FieldKind.Intermittency, ["retheta"] = FieldKind.TransitionReynolds, ["wall"] = FieldKind.WallDistance, ["oq"] = FieldKind.CellOrthogonalQuality,
         ["skew"] = FieldKind.CellSkewness, ["ar"] = FieldKind.CellAspectRatio, ["area"] = FieldKind.CellArea,
     };
 

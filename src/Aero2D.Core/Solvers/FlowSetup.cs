@@ -11,7 +11,8 @@ public enum SolverKind
     PressureBasedIncompressible,
 }
 
-public enum ViscousModel { Inviscid, Laminar, SpalartAllmaras, KOmegaSst }
+/// <summary>Модель вязкости; <c>TransitionSst</c> — k-ω SST с моделью перехода γ–Re_θt (Лэнгтри–Ментер).</summary>
+public enum ViscousModel { Inviscid, Laminar, SpalartAllmaras, KOmegaSst, TransitionSst }
 
 public enum FluxScheme { Roe, Rusanov, AusmPlusUp, Hllc }
 
@@ -298,6 +299,10 @@ public sealed class FlowSetup
     /// силы, расходы и тепловые потоки — на полный оборот (2π). Только сжимаемый решатель; сетка — в полуплоскости y ≥ 0.
     /// </summary>
     public bool Axisymmetric { get; set; }
+    /// <summary>Течение турбулентное (RANS): SA, SST или SST с моделью перехода.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsTurbulent => Viscous is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst or ViscousModel.TransitionSst;
+    /// <summary>Модель семейства k-ω SST (с переходом или без).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsSst => Viscous is ViscousModel.KOmegaSst or ViscousModel.TransitionSst;
     public Material Material { get; set; } = new();
     public List<BoundaryCondition> Boundaries { get; set; } = new();
     public ReferenceValues Reference { get; set; } = new();
@@ -332,7 +337,7 @@ public sealed class FlowSetup
         void Need(bool ok, string msg) { if (!ok) e.Add(msg); }
         static bool Pos(double x) => x > 0 && double.IsFinite(x);
         bool compressible = Solver == SolverKind.DensityBased;
-        bool turbulent = Viscous is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst;
+        bool turbulent = IsTurbulent;
         var m = Material;
         if (compressible)
         {
@@ -386,7 +391,7 @@ public sealed class FlowSetup
             if (inflow && turbulent)
             {
                 Need(Pos(b.TurbViscosityRatio), z + "отношение турбулентной вязкости должно быть положительным");
-                if (Viscous == ViscousModel.KOmegaSst) Need(Pos(b.TurbIntensity), z + "интенсивность турбулентности должна быть положительной");
+                if (Viscous is ViscousModel.KOmegaSst or ViscousModel.TransitionSst) Need(Pos(b.TurbIntensity), z + "интенсивность турбулентности должна быть положительной");
             }
         }
 

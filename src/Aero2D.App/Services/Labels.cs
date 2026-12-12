@@ -84,6 +84,8 @@ public static class Labels
         ["ChannelSpec.BumpEnd"] = "Конец бугорка, м", ["ChannelSpec.Cavity"] = "Замкнутая каверна (стенки и крышка)",
         // Общие
         ["FlowSetup.Solver"] = "Тип решателя", ["FlowSetup.Viscous"] = "Модель вязкости",
+        ["FlowSetup.Axisymmetric"] = "Осесимметричная задача (ось x)",
+        ["FlowSetup.SaNegative"] = "SA-neg (допускает ν̃ < 0)", ["FlowSetup.SaRotationCurvature"] = "Поправка на вращение и кривизну (SA-RC)",
         ["FlowSetup.ConvergenceCriterion"] = "Критерий сходимости невязок",
         ["FlowSetup.ForceTolerance"] = "Сходимость по силам (0 — нет)", ["FlowSetup.ForceWindow"] = "Окно для сил, итераций",
         ["PolarSettings.AlphaStart"] = "Угол потока: от, °", ["PolarSettings.AlphaEnd"] = "Угол потока: до, °",
@@ -172,7 +174,7 @@ public static class Labels
         ["MotionSettings.Pivot"] = "Ось качания (x, y), м", ["MotionSettings.PlungeAmplitude"] = "Амплитуда верт. колебаний h₀, м",
         ["MotionSettings.PlungePhaseDeg"] = "Сдвиг фазы h относительно θ, °",
         ["TimeOrder.FirstOrder"] = "BDF1 (1-й порядок)", ["TimeOrder.SecondOrder"] = "BDF2 (2-й порядок)",
-        ["ViscousModel.SpalartAllmaras"] = "Спаларт–Аллмарас (RANS)", ["ViscousModel.KOmegaSst"] = "k-ω SST (RANS)",
+        ["ViscousModel.SpalartAllmaras"] = "Спаларт–Аллмарас (RANS)", ["ViscousModel.KOmegaSst"] = "k-ω SST (RANS)", ["ViscousModel.TransitionSst"] = "SST + переход γ–Reθ",
         ["FluxScheme.Roe"] = "Роу", ["FluxScheme.Rusanov"] = "Русанов", ["FluxScheme.AusmPlusUp"] = "AUSM+-up", ["FluxScheme.Hllc"] = "HLLC",
         ["SpatialOrder.First"] = "Первый, против потока", ["SpatialOrder.Second"] = "Второй, против потока",
         ["TimeScheme.ImplicitGmres"] = "Неявная, Ньютон–Крылов (GMRES+ILU0)", ["TimeScheme.ImplicitLuSgs"] = "Неявная, LU-SGS",

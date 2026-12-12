@@ -31,8 +31,8 @@ public partial class MainWindow
         if (s.Methods.Limiter != LimiterKind.None) g.AddObject(s.Methods, "FreezeLimiter");
         if (s.Methods.Limiter != LimiterKind.None && s.Methods.FreezeLimiter) g.AddObject(s.Methods, "FreezeLimiterBelow");
         if (s.Solver == SolverKind.DensityBased && s.Methods.Flux == FluxScheme.Roe) g.AddObject(s.Methods, "LowMachCorrection");
-        if (s.Viscous is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst) g.AddObject(s.Methods, "TurbulenceOrder");
-        if (s.Viscous == ViscousModel.KOmegaSst) g.AddObject(s.Methods, "SstSustainingTerms");
+        if (s.IsTurbulent) g.AddObject(s.Methods, "TurbulenceOrder");
+        if (s.IsSst) g.AddObject(s.Methods, "SstSustainingTerms");
         g.Changed += n => { SetupChanged(); if (n is "Limiter" or "Flux" or "FreezeLimiter") ShowPage(tag); };
         Note("Градиенты — взвешенный МНК. Шаблон «авто»: у треугольников — все ячейки с общим узлом (кроме лежащих за стенкой), " +
              "у четырёхугольников — соседи по граням. Второй порядок — MUSCL-реконструкция с ограничителем. " +

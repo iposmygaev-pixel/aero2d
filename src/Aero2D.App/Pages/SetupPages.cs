@@ -27,10 +27,15 @@ public partial class MainWindow
         TaskTitle.Text = "Общие параметры";
         var g = NewGrid();
         g.AddObject(s, "Solver");
-        g.Changed += _ => { SetupChanged(); ShowPage(tag); };
+        if (s.Solver == SolverKind.DensityBased) g.AddObject(s, "Axisymmetric");
+        g.Changed += n => { SetupChanged(); if (n == "Axisymmetric" && _p.Mesh != null) SetStatus("Постановка изменена — перестройте сетку (ось симметрии)"); ShowPage(tag); };
         Note(s.Solver == SolverKind.DensityBased
             ? "Сжимаемый решатель на основе плотности: консервативные переменные, схема Роу/Русанова, неявное интегрирование по псевдовремени. Подходит для дозвуковых и трансзвуковых течений."
             : "Несжимаемый решатель (метод искусственной сжимаемости Чорина): переменные p/ρ, u, v. Граничные условия задаются скоростью, плотность постоянна.");
+        if (s.Axisymmetric)
+            Note("Осесимметричная постановка: ось x — ось вращения, y — радиус. Считается полуплоскость y ≥ 0; сетка вокруг тела " +
+                 "обрезается по оси автоматически (зона «axis», условие симметрии), у канала нижняя сторона становится осью трубы. " +
+                 "Силы, расходы и тепловые потоки — на полный оборот, площадь отсчёта — миделево сечение πr².");
         Header("Сетка");
         Note(_p.Mesh == null ? "нет" : $"{_p.Mesh.CellCount} ячеек, область {Fmt(_p.Mesh.Bounds())}");
         Header("Состояние");
@@ -43,14 +48,23 @@ public partial class MainWindow
         TaskTitle.Text = "Модели";
         var g = NewGrid();
         g.AddObject(s, "Viscous");
+        if (s.Viscous == ViscousModel.SpalartAllmaras) g.AddObject(s, "SaNegative", "SaRotationCurvature");
         g.Changed += _ => { SetupChanged(); ShowPage(tag); };
         Note(s.Viscous switch
         {
             ViscousModel.Inviscid => "Уравнения Эйлера: вязкость не учитывается, на стенке — условие непротекания.",
             ViscousModel.Laminar => "Ламинарные уравнения Навье–Стокса. Нужна сетка, разрешающая пограничный слой.",
             ViscousModel.KOmegaSst => "RANS с двухпараметрической моделью k-ω SST (Ментер, 2003): k-ω у стенки, k-ε во внешнем потоке. Лучше предсказывает отрыв при положительном градиенте давления. Сетка у стенки — y+ ≈ 1. На входе задаются μt/μ и интенсивность турбулентности. Максимальный CFL — не выше ~50 (Решение → Управление).",
+            ViscousModel.TransitionSst => "k-ω SST с моделью ламинарно-турбулентного перехода γ–Re_θt (Лэнгтри–Ментер, 2009): ещё два уравнения — " +
+                "перемежаемость γ и число Рейнольдса начала перехода Re_θt. Положение перехода зависит от интенсивности турбулентности " +
+                "набегающего потока Tu и градиента давления; учитывается отрывной переход. Нужна сетка с y+ ≈ 1 и достаточным сгущением " +
+                "вдоль стенки в зоне перехода. Tu на входе задаётся в граничных условиях; чтобы Tu не затухала до тела, " +
+                "включите поддерживающие члены (Решение → Методы).",
             _ => "RANS с однопараметрической моделью Спаларта–Аллмараса. Сетка у стенки — y+ ≈ 1 (высота 1-й ячейки ~1e-5…1e-6 хорды).",
         });
+        if (s.Viscous == ViscousModel.SpalartAllmaras && (s.SaNegative || s.SaRotationCurvature))
+            Note((s.SaNegative ? "SA-neg: ν̃ может быть отрицательной, уравнение остаётся устойчивым на грубых сетках и при больших CFL. " : "") +
+                 (s.SaRotationCurvature ? "SA-RC: порождение умножается на f_r1 — μt снижается в вихрях и на выпуклых стенках, растёт на вогнутых." : ""));
     }
 
     private void PageMaterials(string tag)
@@ -103,8 +117,8 @@ public partial class MainWindow
         var g = NewGrid();
         g.AddObject(bc, "Type");
         bool comp = s.Solver == SolverKind.DensityBased;
-        bool sa = s.Viscous is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst;
-        bool sst = s.Viscous == ViscousModel.KOmegaSst;
+        bool sa = s.IsTurbulent;
+        bool sst = s.IsSst;
         switch (bc.Type)
         {
             case BcType.Wall:

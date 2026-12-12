@@ -146,7 +146,8 @@ public sealed class Project
         return Setup.Axisymmetric && MeshKind != MeshKind.Imported ? AxisCut.Cut(m) : m;
     }
 
-    private Mesh2D BuildPlanarMesh()
+    /// <summary>Сетка без учёта осесимметричной постановки (полная плоскость).</summary>
+    public Mesh2D BuildPlanarMesh()
     {
         switch (MeshKind)
         {
