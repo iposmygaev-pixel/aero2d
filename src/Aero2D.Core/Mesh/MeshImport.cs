@@ -4,7 +4,7 @@ using Aero2D.Core.Geometry;
 
 namespace Aero2D.Core.Mesh;
 
-public enum MeshFileFormat { Auto, Gmsh, Plot3D }
+public enum MeshFileFormat { Auto, Gmsh, Plot3D, Su2 }
 
 /// <summary>Как назвать граничные зоны импортированной сетки.</summary>
 public enum ZoneNaming
@@ -28,17 +28,26 @@ public sealed class MeshImportSettings
     public double MergeTolerance { get; set; } = 1e-8;
 }
 
-/// <summary>Импорт сеток: Gmsh (.msh, ASCII версий 2.x и 4.1) и Plot3D (ASCII, одно- и многоблочные, 2D и 3D с k = 1).</summary>
+/// <summary>Импорт сеток: Gmsh (.msh, ASCII версий 2.x и 4.1), SU2 (.su2, ASCII, 2D) и Plot3D (ASCII, одно- и многоблочные, 2D и 3D с k = 1).</summary>
 public static class MeshImport
 {
     public static MeshFileFormat Detect(string path)
     {
         var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
         if (ext == ".msh") return MeshFileFormat.Gmsh;
+        if (ext == ".su2") return MeshFileFormat.Su2;
         if (ext is ".x" or ".xyz" or ".p3d" or ".grd" or ".g" or ".fmt" or ".p2d") return MeshFileFormat.Plot3D;
         using var r = new StreamReader(path);
-        var first = r.ReadLine()?.Trim() ?? "";
-        return first.StartsWith("$MeshFormat") ? MeshFileFormat.Gmsh : MeshFileFormat.Plot3D;
+        string? line;
+        while ((line = r.ReadLine()) != null)
+        {
+            line = line.Trim();
+            if (line.Length == 0 || line.StartsWith('%')) continue;
+            if (line.StartsWith("$MeshFormat")) return MeshFileFormat.Gmsh;
+            if (line.StartsWith("NDIME", StringComparison.OrdinalIgnoreCase)) return MeshFileFormat.Su2;
+            break;
+        }
+        return MeshFileFormat.Plot3D;
     }
 
     public static Mesh2D Load(MeshImportSettings s)
@@ -47,7 +56,7 @@ public static class MeshImport
         if (!File.Exists(s.Path)) throw new FileNotFoundException($"Файл сетки не найден: {s.Path}");
         var fmt = s.Format == MeshFileFormat.Auto ? Detect(s.Path) : s.Format;
         var text = File.ReadAllText(s.Path);
-        var raw = fmt == MeshFileFormat.Gmsh ? ReadGmsh(text) : ReadPlot3D(text);
+        var raw = fmt switch { MeshFileFormat.Gmsh => ReadGmsh(text), MeshFileFormat.Su2 => ReadSu2(text), _ => ReadPlot3D(text) };
         if (s.Scale != 1) for (int i = 0; i < raw.Nodes.Count; i++) raw.Nodes[i] *= s.Scale;
         return Build(raw, s.Naming, s.MergeTolerance);
     }
@@ -242,6 +251,111 @@ public static class MeshImport
         int eol = text.IndexOf('\n', hdr);
         text = text[..hdr] + (id - 1).ToString(ci) + text[eol..];
         File.WriteAllText(path, text + "$EndElements\n");
+    }
+
+    // ===================================== SU2 =====================================
+
+    /// <summary>
+    /// SU2 ASCII (2D): NDIME= 2; NELEM= — ячейки (5 — треугольник, 9 — четырёхугольник, номера узлов с нуля);
+    /// NPOIN= — координаты; NMARK= — зоны границы (MARKER_TAG=, MARKER_ELEMS=, отрезки типа 3). Комментарии — с «%».
+    /// </summary>
+    public static RawMesh ReadSu2(string text)
+    {
+        var lines = text.Split('\n').Select(l => { int c = l.IndexOf('%'); return (c >= 0 ? l[..c] : l).Trim(); }).Where(l => l.Length > 0).ToList();
+        int pos = 0;
+        string Value(string key)
+        {
+            while (pos < lines.Count && !lines[pos].StartsWith(key, StringComparison.OrdinalIgnoreCase)) pos++;
+            if (pos >= lines.Count) throw new InvalidDataException($"SU2: нет раздела {key}");
+            var l = lines[pos++];
+            return l[(l.IndexOf('=') + 1)..].Trim();
+        }
+        int Int(string v, string what) =>
+            int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int k) && k >= 0 ? k : throw new InvalidDataException($"SU2: неверное {what}: «{v}»");
+        var raw = new RawMesh();
+        int dim = Int(Value("NDIME="), "число измерений");
+        if (dim != 2) throw new InvalidDataException($"SU2: поддерживаются только двумерные сетки (NDIME= {dim})");
+        // разделы NELEM и NPOIN могут идти в любом порядке
+        int save = pos;
+        int ne = Int(Value("NELEM="), "число ячеек");
+        int elemStart = pos;
+        pos = save;
+        int np = Int(Value("NPOIN="), "число узлов");
+        int nodeStart = pos;
+        for (int i = 0; i < np; i++)
+        {
+            if (nodeStart + i >= lines.Count) throw new InvalidDataException("SU2: файл обрывается в разделе узлов");
+            var t = Split(lines[nodeStart + i]);
+            if (t.Length < 2) throw new InvalidDataException($"SU2: неверная строка узла: «{lines[nodeStart + i]}»");
+            raw.Nodes.Add(new Vec2(Num(t[0]), Num(t[1])));
+        }
+        for (int i = 0; i < ne; i++)
+        {
+            if (elemStart + i >= lines.Count) throw new InvalidDataException("SU2: файл обрывается в разделе ячеек");
+            var t = Split(lines[elemStart + i]);
+            int type = Int(t[0], "тип ячейки");
+            int nn = type switch { 5 => 3, 9 => 4, _ => throw new InvalidDataException($"SU2: тип ячейки {type} не поддерживается (нужны 5 — треугольник, 9 — четырёхугольник)") };
+            if (t.Length < nn + 1) throw new InvalidDataException($"SU2: в строке ячейки мало узлов: «{lines[elemStart + i]}»");
+            var c = new int[nn];
+            for (int k = 0; k < nn; k++)
+            {
+                c[k] = Int(t[k + 1], "номер узла");
+                if (c[k] >= np) throw new InvalidDataException($"SU2: номер узла {c[k]} больше числа узлов {np}");
+            }
+            raw.Cells.Add(c);
+        }
+        pos = Math.Max(elemStart + ne, nodeStart + np);
+        int nm = 0;
+        int mk = lines.FindIndex(l => l.StartsWith("NMARK=", StringComparison.OrdinalIgnoreCase));
+        if (mk >= 0) { pos = mk; nm = Int(Value("NMARK="), "число зон"); }
+        for (int m = 0; m < nm; m++)
+        {
+            string tag = Value("MARKER_TAG=");
+            int cnt = Int(Value("MARKER_ELEMS="), "число отрезков зоны");
+            for (int i = 0; i < cnt; i++, pos++)
+            {
+                if (pos >= lines.Count) throw new InvalidDataException($"SU2: файл обрывается в зоне «{tag}»");
+                var t = Split(lines[pos]);
+                if (t.Length < 3 || t[0] != "3") throw new InvalidDataException($"SU2: в зоне «{tag}» ожидаются отрезки (тип 3): «{lines[pos]}»");
+                int a = Int(t[1], "номер узла"), b = Int(t[2], "номер узла");
+                if (a >= np || b >= np) throw new InvalidDataException($"SU2: номер узла вне диапазона в зоне «{tag}»");
+                raw.EdgeZones[DelaunayMesher.Key(a, b)] = tag;
+            }
+        }
+        if (raw.Cells.Count == 0) throw new InvalidDataException("В файле нет ячеек");
+        return raw;
+    }
+
+    /// <summary>Запись сетки в формате SU2 ASCII (многоугольники после адаптации — веером треугольников).</summary>
+    public static void WriteSu2(string path, Mesh2D m)
+    {
+        var sb = new StringBuilder();
+        var ci = CultureInfo.InvariantCulture;
+        sb.Append("% Aero2D\nNDIME= 2\n");
+        var elems = new List<int[]>();
+        foreach (var cell in m.Cells)
+        {
+            if (cell.Length is 3 or 4) elems.Add(cell);
+            else for (int k = 1; k < cell.Length - 1; k++) elems.Add(new[] { cell[0], cell[k], cell[k + 1] });
+        }
+        sb.Append("NELEM= ").Append(elems.Count).Append('\n');
+        for (int i = 0; i < elems.Count; i++)
+        {
+            sb.Append(elems[i].Length == 3 ? "5" : "9");
+            foreach (int n in elems[i]) sb.Append(' ').Append(n);
+            sb.Append(' ').Append(i).Append('\n');
+        }
+        sb.Append("NPOIN= ").Append(m.NodeCount).Append('\n');
+        for (int i = 0; i < m.NodeCount; i++)
+            sb.Append(m.Nodes[i].X.ToString("R", ci)).Append(' ').Append(m.Nodes[i].Y.ToString("R", ci)).Append(' ').Append(i).Append('\n');
+        sb.Append("NMARK= ").Append(m.Zones.Count).Append('\n');
+        foreach (var z in m.Zones)
+        {
+            var faces = Enumerable.Range(m.InternalFaceCount, m.FaceCount - m.InternalFaceCount).Where(f => m.FaceZoneId[f] == z.Id).ToList();
+            sb.Append("MARKER_TAG= ").Append(z.Name).Append('\n').Append("MARKER_ELEMS= ").Append(faces.Count).Append('\n');
+            foreach (int f in faces) sb.Append("3 ").Append(m.FaceN0[f]).Append(' ').Append(m.FaceN1[f]).Append('\n');
+        }
+        File.WriteAllText(path, sb.ToString());
     }
 
     // ===================================== Plot3D =====================================

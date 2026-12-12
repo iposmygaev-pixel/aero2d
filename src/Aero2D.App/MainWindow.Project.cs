@@ -148,6 +148,7 @@ public partial class MainWindow
         ["wall"] = ("Распределение по стенке", "_wall", "csv"),
         ["polar"] = ("Экспорт поляры", "_polar", "csv"),
         ["msh"] = ("Экспорт сетки Gmsh", "", "msh"),
+        ["su2"] = ("Экспорт сетки SU2", "", "su2"),
     };
 
     /// <summary>Экспорт с выбором файла в диалоге.</summary>
@@ -165,7 +166,7 @@ public partial class MainWindow
         if (!ExportKinds.ContainsKey(what)) return "Неизвестный вид экспорта: " + what + " (" + string.Join(", ", ExportKinds.Keys) + ").";
         if (what == "polar") return _p.Polar.Count == 0 ? "Поляра ещё не рассчитана." : null;
         if (_p.Mesh == null) return "Нет сетки.";
-        if (what is "msh" or "vtk") return null;
+        if (what is "msh" or "su2" or "vtk") return null;
         if (_p.Solver == null) return "Нет решения.";
         return _busy ? "Дождитесь окончания расчёта." : null;
     }
@@ -179,6 +180,7 @@ public partial class MainWindow
         {
             case "polar": await File.WriteAllTextAsync(path, PolarSweep.ToCsv(_p.Polar), utf8); break;
             case "msh": MeshImport.WriteGmsh(path, _p.Mesh!); break;
+            case "su2": MeshImport.WriteSu2(path, _p.Mesh!); break;
             case "vtk": Fields.ExportVtk(path, _p.Mesh!, _p.Solver); break;
             case "csv": Fields.ExportCellCsv(path, _p.Mesh!, _p.Solver!); break;
             case "hist": Fields.ExportHistoryCsv(path, _p.Solver!); break;

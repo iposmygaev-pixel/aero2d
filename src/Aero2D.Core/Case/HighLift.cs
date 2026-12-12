@@ -55,37 +55,63 @@ public sealed class HighLiftSpec
     /// <summary>Перекрытие основного профиля и дефлектора, доля хорды.</summary>
     public double VaneOverlap { get; set; } = 0.01;
 
+    /// <summary>Предкрылок перед передней кромкой основного профиля (с закрылком или без него).</summary>
+    public bool Slat { get; set; }
+    public string SlatNaca { get; set; } = "4412";
+    /// <summary>Хорда предкрылка, доля хорды основного профиля.</summary>
+    public double SlatChord { get; set; } = 0.15;
+    /// <summary>Угол отклонения предкрылка, ° (носок вниз — положительный).</summary>
+    public double SlatDeflectionDeg { get; set; } = 25;
+    /// <summary>Зазор между задней кромкой предкрылка и основным профилем, доля хорды.</summary>
+    public double SlatGap { get; set; } = 0.02;
+    /// <summary>Перекрытие: на сколько задняя кромка предкрылка заходит за переднюю кромку основного профиля, доля хорды.</summary>
+    public double SlatOverlap { get; set; } = 0.02;
+
     public int PointsPerSide { get; set; } = 120;
 
-    /// <summary>Заменить тела проекта элементами механизации (при <see cref="FlapKind.None"/> тела не меняются).</summary>
+    /// <summary>Механизация задана: закрылок или предкрылок.</summary>
+    public bool Enabled => Kind != FlapKind.None || Slat;
+
+    /// <summary>Заменить тела проекта элементами механизации (без закрылка и предкрылка тела не меняются).</summary>
     public void Apply(Project p)
     {
-        if (Kind == FlapKind.None) return;
+        if (!Enabled) return;
         var bodies = BuildBodies();
         p.Bodies.Clear();
         p.Bodies.AddRange(bodies);
     }
 
-    /// <summary>Тела: «main» (зона wall), для двухщелевого — «vane» (зона vane), «flap» (зона flap).</summary>
+    /// <summary>
+    /// Тела: «main» (зона wall), при предкрылке — «slat» (зона slat), для двухщелевого — «vane» (зона vane), «flap» (зона flap).
+    /// </summary>
     public List<BodySpec> BuildBodies()
     {
-        if (Kind == FlapKind.None) throw new InvalidOperationException("Механизация не выбрана");
+        if (!Enabled) throw new InvalidOperationException("Механизация не выбрана");
         Validate();
         double c = Chord;
         var main = new BodySpec { Name = "main", Zone = "wall", NacaCode = MainNaca, Chord = c, PointsPerSide = PointsPerSide };
         Place(main, new Vec2(0, 0), 0);
         var list = new List<BodySpec> { main };
-        var front = main;
-        if (Kind == FlapKind.DoubleSlotted)
+        if (Slat)
         {
-            var vane = new BodySpec { Name = "vane", Zone = "vane", NacaCode = VaneNaca, Chord = VaneChord * c, PointsPerSide = PointsPerSide };
-            Behind(front, vane, VaneDeflectionDeg, VaneGap * c, VaneOverlap * c);
-            list.Add(vane);
-            front = vane;
+            var slat = new BodySpec { Name = "slat", Zone = "slat", NacaCode = SlatNaca, Chord = SlatChord * c, PointsPerSide = PointsPerSide };
+            InFront(main, slat, -SlatDeflectionDeg, SlatGap * c, SlatOverlap * c);
+            list.Add(slat);
         }
-        var flap = new BodySpec { Name = "flap", Zone = "flap", NacaCode = FlapNaca, Chord = FlapChord * c, PointsPerSide = PointsPerSide };
-        Behind(front, flap, FlapDeflectionDeg, Gap * c, Overlap * c);
-        list.Add(flap);
+        if (Kind != FlapKind.None)
+        {
+            var front = main;
+            if (Kind == FlapKind.DoubleSlotted)
+            {
+                var vane = new BodySpec { Name = "vane", Zone = "vane", NacaCode = VaneNaca, Chord = VaneChord * c, PointsPerSide = PointsPerSide };
+                Behind(front, vane, VaneDeflectionDeg, VaneGap * c, VaneOverlap * c);
+                list.Add(vane);
+                front = vane;
+            }
+            var flap = new BodySpec { Name = "flap", Zone = "flap", NacaCode = FlapNaca, Chord = FlapChord * c, PointsPerSide = PointsPerSide };
+            Behind(front, flap, FlapDeflectionDeg, Gap * c, Overlap * c);
+            list.Add(flap);
+        }
         // угол установки всей системы: поворот вокруг 1/4 хорды основного профиля
         if (AngleDeg != 0)
         {
@@ -103,6 +129,15 @@ public sealed class HighLiftSpec
         Check(PointsPerSide is >= 20 and <= 2000, "Точек на сторону — от 20 до 2000");
         void Naca(string code, string what) { if (Airfoils.CheckNaca(code) is { } e) throw new InvalidOperationException($"{what}: {e}"); }
         Naca(MainNaca, "Основной профиль");
+        if (Slat)
+        {
+            Naca(SlatNaca, "Предкрылок");
+            Check(SlatChord is > 0.02 and <= 0.5, "Хорда предкрылка — от 0.02 до 0.5 хорды основного профиля");
+            Check(SlatGap is > 0 and < 0.2, "Зазор предкрылка — от 0 до 0.2 хорды");
+            Check(SlatOverlap is > -0.2 and < 0.2, "Перекрытие предкрылка — от −0.2 до 0.2 хорды");
+            Check(Math.Abs(SlatDeflectionDeg) <= 70, "Угол отклонения предкрылка — не больше 70°");
+        }
+        if (Kind == FlapKind.None) return;
         Naca(FlapNaca, "Закрылок");
         Check(FlapChord is > 0.02 and <= 1, "Хорда закрылка — от 0.02 до 1 хорды основного профиля");
         Check(Gap is > 0 and < 0.2, "Зазор щели — от 0 до 0.2 хорды (0 — элементы касаются, сетку не построить)");
@@ -174,6 +209,45 @@ public sealed class HighLiftSpec
         // перекрытие могло завести элемент под нижнюю поверхность переднего: проверка пересечения контуров
         if (Clearance(front.Build(), e.Build()) < 0.5 * gap)
             throw new InvalidOperationException($"Элемент «{e.Name}» задевает «{front.Name}»: уменьшите перекрытие или увеличьте зазор");
+    }
+
+    /// <summary>
+    /// Поставить предкрылок <paramref name="e"/> перед элементом <paramref name="main"/>: угол <paramref name="angleDeg"/>,
+    /// задняя кромка — на <paramref name="overlap"/> позади передней кромки основного (вдоль оси x), над его верхней
+    /// стороной на расстоянии <paramref name="gap"/> от контура.
+    /// </summary>
+    private static void InFront(BodySpec main, BodySpec e, double angleDeg, double gap, double overlap)
+    {
+        var mainShape = main.Build();
+        var le = LeadingEdge(main);
+        double x = le.X + overlap;
+        // задняя кромка предкрылка относительно его передней кромки при заданном угле
+        Place(e, Vec2.Zero, angleDeg);
+        var teRel = TrailingEdge(e);
+        void PutTe(double y) => Place(e, new Vec2(x, y) - teRel, angleDeg);
+        double Signed(double y)
+        {
+            var te = new Vec2(x, y);
+            double d = Distance(mainShape, te);
+            return mainShape.Contains(te) ? -d : d;
+        }
+        double lo = le.Y - 2 * main.Chord, hi = le.Y + main.Chord + 2 * gap;
+        // нижняя граница поиска — внутри контура или под ним: идём вверх от точки верхней стороны над x
+        double top = mainShape.Points.Where(p => Math.Abs(p.X - x) < 0.05 * main.Chord).Select(p => p.Y).DefaultIfEmpty(le.Y).Max();
+        lo = Math.Max(lo, Math.Min(top, le.Y));
+        if (Signed(hi) < gap) throw new InvalidOperationException("Предкрылок: не удалось подобрать положение для зазора");
+        if (Signed(lo) >= gap) { PutTe(lo); }
+        else
+        {
+            for (int it = 0; it < 60; it++)
+            {
+                double mid = 0.5 * (lo + hi);
+                if (Signed(mid) < gap) lo = mid; else hi = mid;
+            }
+            PutTe(hi);
+        }
+        if (Clearance(mainShape, e.Build()) < 0.5 * gap)
+            throw new InvalidOperationException("Предкрылок задевает основной профиль: уменьшите перекрытие или угол отклонения, увеличьте зазор");
     }
 
     /// <summary>Наименьшее расстояние между контурами (отрицательное — контуры пересекаются).</summary>

@@ -176,7 +176,7 @@ public class InteractionTests
         var p = w.CurrentProject;
         Assert.Equal(Core.Case.MeshKind.CGrid, p.MeshKind);
         w.Open("geometry");
-        var kind = Panel(w).OfType<ComboBox>().Single(c => c.SelectedItem?.ToString()?.StartsWith("Нет (тела") == true);
+        var kind = Panel(w).OfType<ComboBox>().Single(c => c.SelectedItem?.ToString() == "Нет");
         kind.SelectedIndex = 1; await WaitIdle(w);
         p = w.CurrentProject;
         Assert.Equal(Core.Case.FlapKind.SingleSlotted, p.HighLift.Kind);

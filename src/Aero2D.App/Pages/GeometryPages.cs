@@ -35,12 +35,12 @@ public partial class MainWindow
             var r = Row();
             r.Children.Add(MakeButton(b.Name, () => SelectPage("body:" + k)));
             r.Children.Add(new TextBlock { VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.DimGray,
-                Text = $"{Labels(b.Source)}{(b.Source == BodySource.Naca ? " " + b.NacaCode : "")}, хорда {b.Chord.ToString(Ci)} м, зона «{b.Zone}»" });
+                Text = $"{Labels(b.Source)}{(b.Source == BodySource.Naca ? " " + b.NacaCode : b.Source == BodySource.Cst ? $" ({b.Cst.Upper.Count}+{b.Cst.Lower.Count} весов)" : "")}, хорда {b.Chord.ToString(Ci)} м, зона «{b.Zone}»" });
         }
         var row = Row();
         row.Children.Add(MakeButton("Добавить тело", AddBody));
         row.Children.Add(MakeButton("Импорт .dat…", () => _ = Safe(() => ImportDat(_p.Bodies.Count))));
-        Note("Профили задаются кодом NACA (4 или 5 цифр) или импортом координат в формате Selig/Lednicer. " +
+        Note("Профили задаются кодом NACA (4 или 5 цифр), параметрами CST или PARSEC, импортом координат в формате Selig/Lednicer. " +
              "Несколько тел (например, профиль с закрылком) поддерживаются треугольными и гибридными сетками.");
         HighLiftSection(tag);
         Button("Показать геометрию", () => { ShowGeometry(); Graphics.FitBodies(); });
@@ -49,13 +49,18 @@ public partial class MainWindow
     /// <summary>Щелевой закрылок: тела строятся по зазору, перекрытию и углам; изменение любого параметра перестраивает тела.</summary>
     private void HighLiftSection(string tag)
     {
-        Header("Механизация (щелевой закрылок)");
+        Header("Механизация (закрылок, предкрылок)");
         var h = _p.HighLift;
         var g = NewGrid();
-        g.AddObject(h, "Kind");
+        g.AddObject(h, "Kind", "Slat");
+        if (h.Enabled) g.AddObject(h, "AngleDeg", "Chord", "MainNaca");
+        if (h.Slat)
+        {
+            g.AddHeader("Предкрылок");
+            g.AddObject(h, "SlatNaca", "SlatChord", "SlatDeflectionDeg", "SlatGap", "SlatOverlap");
+        }
         if (h.Kind != FlapKind.None)
         {
-            g.AddObject(h, "AngleDeg", "Chord", "MainNaca");
             if (h.Kind == FlapKind.DoubleSlotted)
             {
                 g.AddHeader("Дефлектор (передний элемент)");
@@ -64,20 +69,23 @@ public partial class MainWindow
             }
             else g.AddHeader("Закрылок");
             g.AddObject(h, "FlapNaca", "FlapChord", "FlapDeflectionDeg", "Gap", "Overlap");
-            g.AddObject(h, "PointsPerSide");
         }
+        if (h.Enabled) g.AddObject(h, "PointsPerSide");
         g.Changed += name =>
         {
             // несколько тел структурированная сетка не строит — переход на треугольную
-            if (name is "Kind" && h.Kind != FlapKind.None && _p.MeshKind is MeshKind.OGrid or MeshKind.CGrid)
+            if (name is "Kind" or "Slat" && h.Enabled && _p.MeshKind is MeshKind.OGrid or MeshKind.CGrid)
             {
                 _p.MeshKind = MeshKind.Triangular;
                 Log("Сетка переключена на треугольную: структурированная O/C-сетка строится только для одного тела.");
             }
-            ApplyHighLift(name is "Kind" ? tag : null);
+            ApplyHighLift(name is "Kind" or "Slat" ? tag : null);
         };
+        if (h.Slat)
+            Note("Предкрылок ставится над носком основного профиля: зазор — расстояние от его задней кромки до контура " +
+                 "основного профиля, перекрытие — на сколько эта кромка заходит за носок (вдоль хорды), угол — носком вниз.");
         Note(h.Kind == FlapKind.None
-            ? "Выберите вид механизации — тела проекта заменятся основным профилем и закрылком, заданными параметрами щели."
+            ? "Выберите вид закрылка или включите предкрылок — тела проекта заменятся элементами, заданными параметрами щелей."
             : "Зазор — наименьшее расстояние от задней кромки переднего элемента до следующего; перекрытие — на сколько " +
               "носок следующего элемента выдвинут вперёд кромки (отрицательное — щель позади). Углы закрылка и дефлектора " +
               "отсчитываются от хорды основного профиля (вниз — положительные), угол установки поворачивает всю систему " +
@@ -90,7 +98,7 @@ public partial class MainWindow
         try
         {
             _p.HighLift.Apply(_p);
-            SetStatus(_p.HighLift.Kind == FlapKind.None ? "Механизация отключена: тела не изменены" : "Тела механизации перестроены");
+            SetStatus(!_p.HighLift.Enabled ? "Механизация отключена: тела не изменены" : "Тела механизации перестроены");
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { Error(ex); }
         BuildOutline();
@@ -110,6 +118,20 @@ public partial class MainWindow
         if (b.Source == BodySource.Naca) g.AddObject(b, "NacaCode", "PointsPerSide");
         if (b.Source is BodySource.Circle or BodySource.Ellipse) g.AddObject(b, "PointsPerSide");
         if (b.Source == BodySource.Ellipse) g.AddObject(b, "AspectRatio");
+        if (b.Source == BodySource.Cst)
+        {
+            g.AddObject(b, "PointsPerSide");
+            g.AddHeader("Профиль CST (Кульфан)");
+            g.AddObject(b.Cst, "UpperText", "LowerText", "TrailingEdgeThickness");
+        }
+        if (b.Source == BodySource.Parsec)
+        {
+            g.AddObject(b, "PointsPerSide");
+            g.AddHeader("Профиль PARSEC");
+            g.AddObject(b.Parsec, "LeadingEdgeRadius", "XUpper", "YUpper", "YxxUpper", "XLower", "YLower", "YxxLower",
+                "YTrailingEdge", "TrailingEdgeThickness", "TrailingEdgeDirectionDeg", "TrailingEdgeWedgeDeg");
+        }
+        g.AddHeader("Положение");
         g.AddObject(b, "Chord", "AngleDeg", "OffsetX", "OffsetY");
         g.Changed += name =>
         {
@@ -118,11 +140,36 @@ public partial class MainWindow
             if (name is "Source") ShowPage(tag);
         };
         if (b.Source == BodySource.Points) Note($"Импортировано точек: {b.Points.Count}");
+        if (b.Source == BodySource.Cst)
+            Note("Каждая сторона: y = √x·(1 − x)·Σ wᵢ·Bᵢ(x) + x·Δ/2, Bᵢ — многочлены Бернштейна; веса — числа через пробел " +
+                 "(их число задаёт степень, до 16), у нижней стороны обычно отрицательные. Δ — толщина задней кромки.");
+        if (b.Source == BodySource.Parsec)
+            Note("PARSEC: радиус носка, положение (x, y) и кривизна y'' верхней и нижней точек сторон, ордината и толщина " +
+                 "задней кромки, её направление и угол клина. Размеры — в долях хорды.");
         var r = Row();
         r.Children.Add(MakeButton("Импорт .dat…", () => _ = Safe(() => ImportDat(i))));
+        if (b.Source != BodySource.Cst)
+            r.Children.Add(MakeButton("Подогнать CST", () => FitCst(i, 8)));
         if (_p.Bodies.Count > 1)
             r.Children.Add(MakeButton("Удалить тело", () => { _p.Bodies.RemoveAt(i); GeometryChanged(); BuildOutline(); SelectPage("geometry"); }));
         Note("Угол установки — поворот вокруг четверти хорды (положительный — нос вверх). Смещение задаёт положение передней кромки.");
+    }
+
+    /// <summary>Заменить контур тела профилем CST по текущему контуру; отчёт — наибольшее отклонение.</summary>
+    private void FitCst(int i, int order)
+    {
+        var b = _p.Bodies[i];
+        try
+        {
+            var before = b.Build();
+            b.ConvertToCst(order);
+            var after = b.Build();
+            double err = before.Points.Max(q => HighLiftSpec.Distance(after, q)) / Math.Max(b.Chord, 1e-12);
+            Log($"Тело «{b.Name}»: профиль CST степени {order} ({order + 1} весов на сторону), отклонение от прежнего контура до {err:G2} хорды.");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { Error(ex); return; }
+        GeometryChanged();
+        ShowPage("body:" + i);
     }
 
     private void PageMesh(string tag)
@@ -169,7 +216,7 @@ public partial class MainWindow
                 g2.AddObject(_p.Import, "Path", "Format", "Scale", "Naming", "MergeTolerance");
                 Button("Выбрать файл…", () => _ = Safe(ImportMeshDialog));
                 Note("Gmsh: ASCII-формат 2.2 или 4.1 (треугольники, четырёхугольники; для элементов высокого порядка берутся угловые узлы). " +
-                     "Зоны границ — физические группы линий. Plot3D: текстовый формат, один или несколько блоков, 2D или 3D (берётся плоскость k = 1); " +
+                     "Зоны границ — физические группы линий. SU2: ASCII, NDIME= 2, ячейки 5 и 9, зоны — маркеры (MARKER_TAG). Plot3D: текстовый формат, один или несколько блоков, 2D или 3D (берётся плоскость k = 1); " +
                      "совпадающие узлы (разрезы O/C-сеток, стыки блоков) сливаются. В Plot3D нет имён границ — удобно называть зоны по контурам.");
                 break;
             case MeshKind.Channel:
