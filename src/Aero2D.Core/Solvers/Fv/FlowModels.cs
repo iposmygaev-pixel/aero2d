@@ -43,7 +43,7 @@ public interface IFlowModel
     void ViscousFlux(in ViscousFace face, Span<double> fv);
     /// <summary>Двухточечная аппроксимация вязкого потока (для якобиана).</summary>
     void CompactViscousFlux(ReadOnlySpan<double> qL, ReadOnlySpan<double> qR, double nx, double ny, double dn,
-        double mu, double mut, bool adiabatic, Span<double> fv);
+        double mu, double mut, WallHeat heat, Span<double> fv);
 
     /// <summary>Примитивные переменные течения в набегающем потоке/на входе по ГУ.</summary>
     void Freestream(BoundaryCondition bc, Span<double> q);
@@ -98,17 +98,53 @@ public static class MassFlowVelocity
     }
 }
 
+/// <summary>Как считается тепловой поток через грань.</summary>
+public enum WallHeatMode
+{
+    /// <summary>По градиенту температуры (внутренние грани, изотермическая стенка, проницаемые границы).</summary>
+    Computed,
+    /// <summary>Заданный поток (теплоизоляция — ноль).</summary>
+    Fixed,
+    /// <summary>Теплопередача от внешней среды: q = h·(T_внеш − T_w) (условие Робена).</summary>
+    Robin,
+}
+
+/// <summary>
+/// Тепловое условие на граничной грани. <see cref="Q"/> — поток из стенки в газ, Вт/м² (Fixed);
+/// <see cref="H"/>, <see cref="TExt"/> — коэффициент теплопередачи и внешняя температура (Robin).
+/// </summary>
+public readonly record struct WallHeat(WallHeatMode Mode, double Q = 0, double H = 0, double TExt = 0)
+{
+    public static readonly WallHeat Computed = new(WallHeatMode.Computed);
+    public static readonly WallHeat Zero = new(WallHeatMode.Fixed);
+
+    /// <summary>
+    /// Поток из стенки в газ по температуре пристенной ячейки <paramref name="tInner"/> и проводимости
+    /// k/dn между центром ячейки и стенкой. Для Robin температура стенки исключена: T_w = (kd·T_i + h·T_внеш)/(kd + h).
+    /// </summary>
+    public double Flux(double tInner, double kOverDn) => Mode switch
+    {
+        WallHeatMode.Fixed => Q,
+        WallHeatMode.Robin => H * kOverDn / (kOverDn + H) * (TExt - tInner),
+        _ => double.NaN,
+    };
+}
+
 /// <summary>Данные для вязкого потока на грани: средние значения, градиенты всех переменных, вязкости.</summary>
 public readonly ref struct ViscousFace
 {
     public readonly ReadOnlySpan<double> Q, Gx, Gy;
     public readonly double Nx, Ny, Mu, MuT;
-    public readonly bool Adiabatic;
+    /// <summary>Тепловое условие (для граничных граней стенок), иначе <see cref="WallHeat.Computed"/>.</summary>
+    public readonly WallHeat Heat;
+    /// <summary>Примитивные переменные пристенной ячейки и расстояние от её центра до грани (для условия Робена).</summary>
+    public readonly ReadOnlySpan<double> QInner;
+    public readonly double Dn;
 
     public ViscousFace(ReadOnlySpan<double> q, ReadOnlySpan<double> gx, ReadOnlySpan<double> gy,
-        double nx, double ny, double mu, double mut, bool adiabatic)
+        double nx, double ny, double mu, double mut, WallHeat heat, ReadOnlySpan<double> qInner = default, double dn = 0)
     {
-        Q = q; Gx = gx; Gy = gy; Nx = nx; Ny = ny; Mu = mu; MuT = mut; Adiabatic = adiabatic;
+        Q = q; Gx = gx; Gy = gy; Nx = nx; Ny = ny; Mu = mu; MuT = mut; Heat = heat; QInner = qInner; Dn = dn;
     }
 }
 

@@ -95,9 +95,15 @@ public partial class MainWindow
             if (!walls.Contains(_wallZone)) _wallZone = walls[0];
             Combo(g, "Зона", walls, walls.IndexOf(_wallZone), i => _wallZone = walls[i]);
         }
-        Combo(g, "Величина", new[] { "Коэффициент давления Cp", "Коэффициент трения Cf", "y+", "Давление, Па" }, _wallQuantity, i => _wallQuantity = i);
+        var names = new List<string> { "Коэффициент давления Cp", "Коэффициент трения Cf", "y+", "Давление, Па" };
+        if (s.Solver == SolverKind.DensityBased && s.Viscous != ViscousModel.Inviscid)
+            names.AddRange(new[] { "Тепловой поток q, Вт/м²", "Температура стенки, К", "Число Стантона St", "Число Нуссельта Nu" });
+        if (_wallQuantity >= names.Count) _wallQuantity = 0;
+        Combo(g, "Величина", names, _wallQuantity, i => _wallQuantity = i);
         Button("Построить", PlotWall, true);
         Note("Ось Cp направлена вниз (как принято для профилей). Если есть результат панельного метода, он добавляется для сравнения.");
+        if (names.Count > 4)
+            Note(string.Create(Ci, $"Тепловой поток q — из стенки в газ. St = q/(ρ·U·cp·(T_w − T_ref)), Nu = q·L/(λ·(T_w − T_ref)) по опорным величинам (T_ref = {s.Reference.Temperature:G5} К, L = {s.Reference.Length:G4} м)."));
     }
 
     private void PageResiduals(string tag)

@@ -16,6 +16,11 @@ public interface IBoundaryHandler
     bool HasViscousFlux { get; }
     /// <summary>Нулевой тепловой поток.</summary>
     bool Adiabatic { get; }
+    /// <summary>
+    /// Тепловое условие для вязкого потока через грань. По умолчанию у теплоизолированной стенки поток равен нулю,
+    /// у остальных границ считается по градиенту температуры.
+    /// </summary>
+    WallHeat Heat => IsWall && Adiabatic ? WallHeat.Zero : WallHeat.Computed;
     /// <summary>Стенка (силы по умолчанию считаются по стенкам).</summary>
     bool IsWall { get; }
     /// <summary>Стенка с прилипанием (трение, расстояние до стенки для турбулентности).</summary>
@@ -93,8 +98,16 @@ public sealed class WallBoundary : IBoundaryHandler
 
     public bool Impermeable => true;
     public bool HasViscousFlux => !Condition.SlipWall;
-    public bool Adiabatic => double.IsNaN(Condition.WallTemperature);
+    public bool Adiabatic => Condition.Thermal == WallThermal.Adiabatic;
     public bool IsWall => true;
+
+    public WallHeat Heat => Condition.Thermal switch
+    {
+        WallThermal.Adiabatic => WallHeat.Zero,
+        WallThermal.HeatFlux => new WallHeat(WallHeatMode.Fixed, Condition.WallHeatFlux),
+        WallThermal.Convection => new WallHeat(WallHeatMode.Robin, 0, Condition.EffectiveHeatTransfer, Condition.ExternalTemperature),
+        _ => WallHeat.Computed,
+    };
     public bool IsNoSlipWall => !Condition.SlipWall;
 
     public void State(Vec2 n, ReadOnlySpan<double> qi, Span<double> qb)

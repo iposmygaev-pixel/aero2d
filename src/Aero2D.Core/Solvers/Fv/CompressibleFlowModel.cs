@@ -110,13 +110,14 @@ public sealed class CompressibleFlowModel : IFlowModel
         double Tx = (px - Tf * _R * rx) / (rf * _R), Ty = (py - Tf * _R * ry) / (rf * _R);
         double k = _mat.Cp * (mu / _mat.Prandtl + mut / _mat.TurbulentPrandtl);
         double qn = k * (Tx * nx + Ty * ny);
-        if (f.Adiabatic) qn = 0;
+        if (f.Heat.Mode != WallHeatMode.Computed)
+            qn = f.Heat.Flux(f.QInner.Length > 0 ? f.QInner[3] / (f.QInner[0] * _R) : Tf, f.Dn > 0 ? k / f.Dn : 0);
         double sx = txx * nx + txy * ny, sy = txy * nx + tyy * ny;
         Fv[0] = 0; Fv[1] = sx; Fv[2] = sy; Fv[3] = uf * sx + vf * sy + qn;
     }
 
     public void CompactViscousFlux(ReadOnlySpan<double> qL, ReadOnlySpan<double> qR, double nx, double ny, double dn,
-        double mu, double mut, bool adiabatic, Span<double> Fv)
+        double mu, double mut, WallHeat heat, Span<double> Fv)
     {
         double du = (qR[1] - qL[1]) / dn, dvv = (qR[2] - qL[2]) / dn;
         double ux = du * nx, uy = du * ny, vx = dvv * nx, vy = dvv * ny;
@@ -126,8 +127,7 @@ public sealed class CompressibleFlowModel : IFlowModel
         double sx = txx * nx + txy * ny, sy = txy * nx + tyy * ny;
         double TL = qL[3] / (qL[0] * _R), TR = qR[3] / (qR[0] * _R);
         double k = _mat.Cp * (mu / _mat.Prandtl + mut / _mat.TurbulentPrandtl);
-        double qn = k * (TR - TL) / dn;
-        if (adiabatic) qn = 0;
+        double qn = heat.Mode == WallHeatMode.Computed ? k * (TR - TL) / dn : heat.Flux(TL, k / dn);
         Fv[0] = 0; Fv[1] = sx; Fv[2] = sy; Fv[3] = uf * sx + vf * sy + qn;
     }
 
@@ -211,7 +211,7 @@ public sealed class CompressibleFlowModel : IFlowModel
     public void NoSlipWallState(BoundaryCondition bc, ReadOnlySpan<double> qi, Span<double> qb)
     {
         qb[1] = 0; qb[2] = 0;
-        if (!double.IsNaN(bc.WallTemperature)) qb[0] = qi[3] / (_R * bc.WallTemperature);
+        if (bc.Thermal == WallThermal.Temperature) qb[0] = qi[3] / (_R * bc.WallTemperature);
     }
 
     /// <summary>

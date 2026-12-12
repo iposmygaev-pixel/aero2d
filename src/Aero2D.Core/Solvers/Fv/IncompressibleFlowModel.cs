@@ -67,7 +67,7 @@ public sealed class IncompressibleFlowModel : IFlowModel
     }
 
     public void CompactViscousFlux(ReadOnlySpan<double> qL, ReadOnlySpan<double> qR, double nx, double ny, double dn,
-        double mu, double mut, bool adiabatic, Span<double> Fv)
+        double mu, double mut, WallHeat heat, Span<double> Fv)
     {
         double du = (qR[1] - qL[1]) / dn, dvv = (qR[2] - qL[2]) / dn;
         double ux = du * nx, uy = du * ny, vx = dvv * nx, vy = dvv * ny;

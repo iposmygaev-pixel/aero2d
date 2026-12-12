@@ -4,7 +4,7 @@ using Aero2D.Core.Solvers;
 namespace Aero2D.Core.Post;
 
 /// <summary>Величина на стенке для XY-графика.</summary>
-public enum WallQuantity { Cp, Cf, YPlus, Pressure }
+public enum WallQuantity { Cp, Cf, YPlus, Pressure, HeatFlux, WallTemperature, Stanton, Nusselt }
 
 /// <summary>Величина графика поляры.</summary>
 public enum PolarPlot { ClAlpha, CdAlpha, CmAlpha, ClCd, KAlpha }
@@ -15,7 +15,10 @@ public sealed record PlotLine(string Name, List<(double X, double Y)> Points);
 /// <summary>Данные XY-графиков без привязки к интерфейсу: распределения по стенке, поляра.</summary>
 public static class PlotData
 {
-    public static readonly string[] WallQuantityNames = { "Cp", "Cf", "y+", "p, Па" };
+    public static readonly string[] WallQuantityNames = { "Cp", "Cf", "y+", "p, Па", "q, Вт/м² (из стенки в газ)", "T стенки, К", "St", "Nu" };
+
+    /// <summary>Величина относится к теплообмену (имеет смысл для сжимаемого вязкого решателя).</summary>
+    public static bool IsThermal(WallQuantity q) => q >= WallQuantity.HeatFlux;
     public static readonly string[] PolarPlotNames = { "Cl(α)", "Cd(α)", "Cm(α)", "Поляра Cl(Cd)", "Качество K(α) = Cl/Cd" };
 
     /// <summary>
@@ -40,8 +43,13 @@ public static class PlotData
                     WallQuantity.Cp => (s.Pressure(cell) - rf.Pressure) / rf.DynamicPressure,
                     WallQuantity.Cf => inviscid ? 0 : s.WallShear(f).TauW / rf.DynamicPressure,
                     WallQuantity.YPlus => inviscid ? 0 : s.WallShear(f).YPlus,
+                    WallQuantity.HeatFlux => s.WallHeatFlux(f).Q,
+                    WallQuantity.WallTemperature => s.WallHeatFlux(f).Tw,
+                    WallQuantity.Stanton => s.HeatTransferNumbers(s.WallHeatFlux(f).Q, s.WallHeatFlux(f).Tw).St,
+                    WallQuantity.Nusselt => s.HeatTransferNumbers(s.WallHeatFlux(f).Q, s.WallHeatFlux(f).Tw).Nu,
                     _ => s.Pressure(cell),
                 };
+                if (!double.IsFinite(val)) continue;
                 var fc = p.Mesh.FaceCenter[f];
                 // внешняя нормаль стенки (из жидкости) смотрит внутрь тела: верхняя поверхность — нормаль вниз
                 bool isUpper = channel || p.Mesh.FaceNormal[f].Y < 0;
@@ -105,9 +113,21 @@ public static class PlotData
     /// <summary>Таблица «x;y;Cp;Cf» распределения по стенке (CSV с разделителем «;»).</summary>
     public static string WallCsv(FvSolver s, string zone)
     {
-        var sb = new System.Text.StringBuilder("x;y;Cp;Cf\n");
-        foreach (var r in Fields.WallDistribution(s, zone))
-            sb.AppendLine(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{r.X:G9};{r.Y:G9};{r.Cp:G9};{r.Cf:G9}"));
+        bool heat = s.IsCompressible && s.Setup.Viscous != ViscousModel.Inviscid;
+        var sb = new System.Text.StringBuilder(heat ? "x;y;Cp;Cf;q;Tw\n" : "x;y;Cp;Cf\n");
+        var faces = s.Mesh.FindZone(zone) is { } z ? s.Mesh.ZoneFaces(z.Id).ToList() : new List<int>();
+        var rows = Fields.WallDistribution(s, zone);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var r = rows[i];
+            string line = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{r.X:G9};{r.Y:G9};{r.Cp:G9};{r.Cf:G9}");
+            if (heat)
+            {
+                var (q, tw) = s.WallHeatFlux(faces[i]);
+                line += string.Create(System.Globalization.CultureInfo.InvariantCulture, $";{q:G9};{tw:G9}");
+            }
+            sb.AppendLine(line);
+        }
         return sb.ToString();
     }
 }

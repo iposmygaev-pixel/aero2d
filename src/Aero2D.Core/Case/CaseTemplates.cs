@@ -76,6 +76,11 @@ public static class CaseTemplates
                 return p;
             }));
 
+        Register(new("cylinder-heat", "Нагретый цилиндр, теплообмен",
+            "Круговой цилиндр D = 1 м с температурой стенки 330 К в потоке воздуха 300 К, M = 0.1, Re = 40, сжимаемый " +
+            "ламинарный расчёт, гибридная сетка. Эталон — среднее число Нуссельта: корреляции Хилперта и Черчилля–Бернштейна дают 3.4 (±10 %), численные расчёты — около 3.2.",
+            HeatedCylinder));
+
         Register(new("cylinder-re100", "Цилиндр, вихревая дорожка (нестационарный)",
             "Круговой цилиндр, Re = 100, несжимаемый ламинарный нестационарный расчёт (BDF2). Эталон: число Струхаля St ≈ 0.165, Cd ≈ 1.33.",
             () =>
@@ -150,6 +155,33 @@ public static class CaseTemplates
             "NACA 4412 и однощелевой закрылок NACA 4415 (хорда 0.3, 30°), угол установки 4°. M = 0.2, уравнения Эйлера, " +
             "треугольная сетка. Предкрылок снимает пик разрежения у носка основного профиля.",
             () => SlottedFlap("Профиль с предкрылком и закрылком", FlapKind.SingleSlotted, slat: true)));
+    }
+
+    /// <summary>
+    /// Нагретый цилиндр: сжимаемый ламинарный расчёт при M = 0.1, Re = 40 по диаметру (вязкость постоянная, подобрана
+    /// под Re), изотермическая стенка 330 К, поток 300 К. Среднее Nu = Q/(π·λ·ΔT).
+    /// </summary>
+    public static Project HeatedCylinder()
+    {
+        var p = new Project { Name = "Нагретый цилиндр, Re = 40", MeshKind = MeshKind.Hybrid };
+        var b0 = p.Bodies[0];
+        b0.Name = "cylinder"; b0.Source = BodySource.Circle; b0.PointsPerSide = 60; b0.Chord = 1;
+        var u = p.Unstructured;
+        u.SurfacePoints = 120; u.FarfieldRadius = 30; u.MaxCellSize = 2;
+        u.LayerCount = 10; u.FirstLayerHeight = 0.005; u.LayerGrowth = 1.15;
+        var s = p.Setup;
+        s.Viscous = ViscousModel.Laminar;
+        double T = 300, M = 0.1, pInf = 101325;
+        double V = M * Math.Sqrt(s.Material.Gamma * s.Material.R * T), rho = pInf / (s.Material.R * T);
+        s.Material.ViscosityLaw = ViscosityLaw.Constant; s.Material.Viscosity = rho * V * 1.0 / 40;
+        foreach (var b in s.Boundaries)
+        {
+            b.Mach = M; b.Temperature = T; b.Pressure = pInf; b.FlowAngleDeg = 0; b.SlipWall = false;
+            if (b.Type == BcType.Wall) { b.Thermal = WallThermal.Temperature; b.WallTemperature = 330; }
+        }
+        s.ConvergenceCriterion = 1e-6;
+        p.IterationsToRun = 600;
+        return p;
     }
 
     /// <summary>Каверна 1×1 м с подвижной крышкой (U = 1 м/с), ν = 1/Re.</summary>

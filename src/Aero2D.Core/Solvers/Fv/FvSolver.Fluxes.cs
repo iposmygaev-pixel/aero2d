@@ -179,7 +179,9 @@ public sealed partial class FvSolver
         }
         double mu = cR >= 0 ? 0.5 * (Mu[cL] + Mu[cR]) : Mu[cL];
         double mut = cR >= 0 ? 0.5 * (MuT[cL] + MuT[cR]) : 0;
-        Flow.ViscousFlux(new ViscousFace(qf, gx, gy, nx, ny, mu, mut, bh is { Adiabatic: true } && bh.IsWall), Fv);
+        var heat = bh?.Heat ?? WallHeat.Computed;
+        double dn = heat.Mode == WallHeatMode.Robin ? Math.Max(Math.Abs(dv.X * nx + dv.Y * ny), 1e-14) : 0;
+        Flow.ViscousFlux(new ViscousFace(qf, gx, gy, nx, ny, mu, mut, heat, Q.AsSpan(cL * nv, nv), dn), Fv);
         if (Turbulence != null)
             Turbulence.DiffusionFlux(Flow, cL, cR, Flow.Density(qf), mu, mut, qf[_nFlow..], gx[_nFlow..], gy[_nFlow..], nx, ny, Fv[_nFlow..]);
     }
@@ -221,7 +223,7 @@ public sealed partial class FvSolver
         double dn = Math.Max(Math.Abs(Vec2.Dot(dv, nrm)), 1e-14);
         double mu = cR >= 0 ? 0.5 * (Mu[cL] + Mu[cR]) : Mu[cL];
         double mut = cR >= 0 ? 0.5 * (MuT[cL] + MuT[cR]) : 0;
-        Flow.CompactViscousFlux(qL, qR, nrm.X, nrm.Y, dn, mu, mut, bh is { Adiabatic: true } && bh.IsWall, Fv);
+        Flow.CompactViscousFlux(qL, qR, nrm.X, nrm.Y, dn, mu, mut, bh?.Heat ?? WallHeat.Computed, Fv);
         if (Turbulence != null)
         {
             double rf = 0.5 * (Flow.Density(qL) + Flow.Density(qR));

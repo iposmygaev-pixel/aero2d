@@ -253,6 +253,14 @@ public partial class MainWindow
             if (a.Length > 1) _wallZone = a[1];
             _wallQuantity = 0; PlotWall();
         });
+        RegisterCommand("heat", "heat [zone]", "тепловой поток из стенок в газ; с зоной — распределение q по стенке", a =>
+        {
+            if (_p.Solver is not { } sv) { Log("Нет решения."); return; }
+            if (!sv.IsCompressible || _p.Setup.Viscous == ViscousModel.Inviscid) { Log("Теплообмен считается только для сжимаемого вязкого течения."); return; }
+            foreach (var b in _p.Setup.Boundaries.Where(b => b.Type == BcType.Wall && _p.Mesh?.FindZone(b.Zone) != null))
+                Log(string.Create(Ci, $"  {b.Zone,-14} {sv.ZoneHeatFlow(b.Zone),14:G6} Вт/м размаха"));
+            if (a.Length > 1) { _wallZone = a[1]; _wallQuantity = (int)WallQuantity.HeatFlux; PlotWall(); }
+        });
         RegisterCommand("aoa", "aoa <град>", "угол потока во всех зонах дальнего поля/входа", a =>
         {
             double v = double.Parse(a[1], Ci);

@@ -109,7 +109,12 @@ public static class Labels
         ["BoundaryCondition.TurbIntensity"] = "Интенсивность турбулентности, %",
         ["BoundaryCondition.WallSpeed"] = "Скорость стенки, м/с (0 — неподвижная)", ["BoundaryCondition.WallAngleDeg"] = "Направление движения стенки, °",
         ["BoundaryCondition.TotalPressure"] = "Полное давление, Па", ["BoundaryCondition.TotalTemperature"] = "Полная температура, К",
-        ["BoundaryCondition.SlipWall"] = "Скольжение (невязкая стенка)", ["BoundaryCondition.WallTemperature"] = "Температура стенки, К («нет» — адиабатическая)",
+        ["BoundaryCondition.SlipWall"] = "Скольжение (невязкая стенка)", ["BoundaryCondition.WallTemperature"] = "Температура стенки, К",
+        ["BoundaryCondition.Thermal"] = "Тепловое условие", ["BoundaryCondition.WallHeatFlux"] = "Тепловой поток в газ, Вт/м²",
+        ["BoundaryCondition.HeatTransferCoefficient"] = "Теплоотдача снаружи h, Вт/(м²·К)", ["BoundaryCondition.ExternalTemperature"] = "Температура снаружи, К",
+        ["BoundaryCondition.WallThickness"] = "Толщина стенки δ, м", ["BoundaryCondition.WallConductivity"] = "Теплопроводность стенки λ, Вт/(м·К)",
+        ["WallThermal.Adiabatic"] = "Теплоизолированная", ["WallThermal.Temperature"] = "Заданная температура",
+        ["WallThermal.HeatFlux"] = "Заданный тепловой поток", ["WallThermal.Convection"] = "Теплоотдача через стенку",
         // Опорные
         ["ReferenceValues.Area"] = "Площадь (хорда×1 м), м²", ["ReferenceValues.Length"] = "Длина, м",
         ["ReferenceValues.Velocity"] = "Скорость, м/с", ["ReferenceValues.Density"] = "Плотность, кг/м³",

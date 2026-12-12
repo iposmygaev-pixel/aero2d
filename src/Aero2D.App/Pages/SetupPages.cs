@@ -110,7 +110,16 @@ public partial class MainWindow
             case BcType.Wall:
                 g.AddObject(bc, "SlipWall");
                 if (s.Viscous != ViscousModel.Inviscid && !bc.SlipWall) g.AddObject(bc, "WallSpeed", "WallAngleDeg");
-                if (comp && s.Viscous != ViscousModel.Inviscid) g.AddObject(bc, "WallTemperature");
+                if (comp && s.Viscous != ViscousModel.Inviscid && !bc.SlipWall)
+                {
+                    g.AddObject(bc, "Thermal");
+                    switch (bc.Thermal)
+                    {
+                        case WallThermal.Temperature: g.AddObject(bc, "WallTemperature"); break;
+                        case WallThermal.HeatFlux: g.AddObject(bc, "WallHeatFlux"); break;
+                        case WallThermal.Convection: g.AddObject(bc, "HeatTransferCoefficient", "ExternalTemperature", "WallThickness", "WallConductivity"); break;
+                    }
+                }
                 break;
             case BcType.PressureInlet:
                 g.AddObject(bc, "TotalPressure");
@@ -151,7 +160,13 @@ public partial class MainWindow
                 if (sst) g.AddObject(bc, "TurbIntensity");
                 break;
         }
-        g.Changed += n => { SetupChanged(); if (n is "Type" or "SlipWall") ShowPage(tag); };
+        g.Changed += n =>
+        {
+            if (n == "Thermal" && bc.Thermal == WallThermal.Temperature && double.IsNaN(bc.WallTemperature))
+                bc.WallTemperature = Math.Round(s.Reference.Temperature + 100);
+            SetupChanged();
+            if (n is "Type" or "SlipWall" or "Thermal") ShowPage(tag);
+        };
         if (bc.Type == BcType.PressureInlet)
             Note("Вход по полному давлению: статическое давление берётся из потока, скорость — из изэнтропы (p0, T0). «Статическое давление» — только для начального поля и опорных величин.");
         if (bc.Type == BcType.MassFlowInlet)
@@ -166,6 +181,19 @@ public partial class MainWindow
             Note(string.Create(Ci, $"Текущий расход через зону: {_p.Solver.ZoneMassFlow(zone):G5} кг/с на 1 м размаха (положительный — из области)."));
         if (bc.Type == BcType.SupersonicInlet && !comp)
             Note("Сверхзвуковой вход доступен только для сжимаемого решателя.");
+        if (bc.Type == BcType.Wall && comp && s.Viscous != ViscousModel.Inviscid && !bc.SlipWall)
+        {
+            Note(bc.Thermal switch
+            {
+                WallThermal.Adiabatic => "Теплоизолированная стенка: тепловой поток равен нулю, температура поверхности — восстановления.",
+                WallThermal.Temperature => "Изотермическая стенка: задана температура поверхности.",
+                WallThermal.HeatFlux => "Заданный тепловой поток из стенки в газ (отрицательный — стенка охлаждает газ).",
+                _ => "Теплоотдача наружу через стенку: q = (T_внеш − T_w)/(1/h + δ/λ). Это сопряжённый теплообмен в приближении тонкой стенки: " +
+                     "теплопроводность вдоль стенки не учитывается. При δ = 0 — только теплоотдача с внешней стороны.",
+            });
+            if (_p.Solver != null && _p.Mesh?.FindZone(zone) != null)
+                Note(string.Create(Ci, $"Тепловой поток из зоны в газ: {_p.Solver.ZoneHeatFlow(zone):G5} Вт на 1 м размаха."));
+        }
         if (bc.Type == BcType.Wall && bc.WallSpeed != 0)
             Note("Подвижная стенка: учитывается касательная к стенке составляющая скорости; трение считается по относительной скорости.");
         if (bc.Type == BcType.PressureFarfield && comp)

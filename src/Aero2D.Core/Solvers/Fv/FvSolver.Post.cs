@@ -128,6 +128,58 @@ public sealed partial class FvSolver
         return (tau, utau * d / nu);
     }
 
+    // ================= теплообмен =================
+
+    /// <summary>
+    /// Тепловой поток из стенки в газ q, Вт/м², и температура поверхности T_w на граничной грани стенки
+    /// (сжимаемый вязкий решатель; иначе — 0 и NaN). Поток по двухточечной формуле между центром пристенной
+    /// ячейки и стенкой; у стенок с заданным потоком и с теплоотдачей наружу T_w восстанавливается из потока.
+    /// </summary>
+    public (double Q, double Tw) WallHeatFlux(int f)
+    {
+        var h = _zone[Mesh.FaceZoneId[f]];
+        if (!Flow.IsCompressible || !_viscous || !h.IsNoSlipWall) return (0, double.NaN);
+        int c = Mesh.Owner[f];
+        var nn = Mesh.FaceNormal[f] / Mesh.FaceLength[f];
+        double d = Math.Max(Math.Abs(Vec2.Dot(Mesh.CellCenter[c] - Mesh.FaceCenter[f], nn)), 1e-300);
+        var mat = Setup.Material;
+        double k = mat.Cp * Mu[c] / mat.Prandtl; // у стенки μt = 0
+        double ti = TemperatureAt(c);
+        var heat = h.Heat;
+        if (heat.Mode == WallHeatMode.Computed)
+        {
+            double tw = h.Condition.Thermal == WallThermal.Temperature ? h.Condition.WallTemperature : ti;
+            return (k * (tw - ti) / d, tw);
+        }
+        double q = heat.Flux(ti, k / d);
+        return (q, ti + q * d / k);
+    }
+
+    /// <summary>Тепловой поток из стенок зоны в газ на 1 м размаха, Вт.</summary>
+    public double ZoneHeatFlow(string zone)
+    {
+        var z = Mesh.Zones.FirstOrDefault(x => x.Name == zone);
+        if (z == null) return double.NaN;
+        double sum = 0;
+        for (int f = Mesh.InternalFaceCount; f < _nf; f++)
+            if (Mesh.FaceZoneId[f] == z.Id) sum += WallHeatFlux(f).Q * Mesh.FaceLength[f];
+        return sum;
+    }
+
+    /// <summary>
+    /// Число Стантона St = q/(ρ·U·cp·(T_w − T_ref)) и Нуссельта Nu = q·L/(λ_ref·(T_w − T_ref)) по опорным
+    /// величинам (λ_ref = cp·μ(T_ref)/Pr). При T_w ≈ T_ref — NaN.
+    /// </summary>
+    public (double St, double Nu) HeatTransferNumbers(double q, double tw)
+    {
+        var rf = Setup.Reference; var mat = Setup.Material;
+        double dt = tw - rf.Temperature;
+        if (!double.IsFinite(dt) || Math.Abs(dt) < 1e-9 * rf.Temperature) return (double.NaN, double.NaN);
+        double st = q / (rf.Density * rf.Velocity * mat.Cp * dt);
+        double lam = mat.Cp * mat.Mu(rf.Temperature) / mat.Prandtl;
+        return (st, q * rf.Length / (lam * dt));
+    }
+
     /// <summary>Сохранение/восстановление полей (данные решения).</summary>
     public double[] ExportState() => (double[])W.Clone();
 
