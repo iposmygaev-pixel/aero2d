@@ -49,6 +49,22 @@ public class PseudoTimeTests(ITestOutputHelper output)
     }
 
     /// <summary>Защита (отклонение и откат) — только для стационарного Ньютона–Крылова: LU-SGS и Рунге–Кутта шаги не отклоняют.</summary>
+    /// <summary>
+    /// Наибольший CFL меньше начального — ограничение действует уже на первом шаге (раньше первый шаг шёл
+    /// с начальным CFL, и явная схема могла разойтись сразу).
+    /// </summary>
+    [Fact]
+    public void CflMaxBelowStart_CapsFirstStep()
+    {
+        var p = Coarse("subsonic");
+        p.Setup.Controls.Cfl = 5; p.Setup.Controls.CflMax = 1.5;
+        Assert.Empty(p.Setup.Validate());
+        var s = new FvSolver(p.Mesh!, p.Setup);
+        Assert.Equal(1.5, s.PseudoTime.Cfl);
+        s.Initialize();
+        Assert.Equal(1.5, s.PseudoTime.Cfl);
+    }
+
     [Theory]
     [InlineData(TimeScheme.ImplicitLuSgs)]
     [InlineData(TimeScheme.ExplicitRungeKutta)]

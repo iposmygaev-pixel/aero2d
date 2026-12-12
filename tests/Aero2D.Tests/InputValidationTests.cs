@@ -204,7 +204,7 @@ public class InputValidationTests(ITestOutputHelper output)
     public static IEnumerable<object[]> BadSetups() => new (string, Action<FlowSetup>, string)[]
     {
         ("cfl", s => s.Controls.Cfl = -1, "Куранта"),
-        ("cflmax", s => s.Controls.CflMax = 1, "Наибольшее"),
+        ("cflmax", s => s.Controls.CflMax = 0, "Наибольшее"),
         ("ramp", s => s.Controls.CflRamp = 0.5, "Множитель"),
         ("gamma", s => s.Material.Gamma = 1, "γ"),
         ("R", s => s.Material.R = 0, "Газовая постоянная"),

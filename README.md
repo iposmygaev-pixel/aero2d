@@ -372,6 +372,7 @@ SST, NACA 0012, M = 0.15, Re = 6·10⁶, 50 176 ячеек, 4 потока (ус
 | файл без координат | тело из 0–2 точек, сбой при построении сетки | `InvalidDataException` с причиной, тело не меняется | `ParseXY_NoContour_Throws`, `ImportDat_NotCoordinates_KeepsBody` |
 | `SyncBoundaries` не копировал интенсивность турбулентности | заданная на границе интенсивность игнорировалась | копирование `TurbIntensity` | `SyncBoundaries_CopiesTurbulenceIntensity` |
 | отчёт нестационарного расчёта при одних вертикальных колебаниях | «\|dCl/dα\| = ∞» | отдельная строка для колебаний без качания | `UnsteadyReport_PlungeOnly_NoInfinity` |
+| наибольший CFL меньше начального | первый шаг шёл с начальным CFL, явная схема могла разойтись сразу | начальный CFL = min(CFL, наибольший) | `PseudoTimeTests.CflMaxBelowStart_CapsFirstStep` |
 | `Naca(code, n)` при n < 4 | вырожденный контур | понятная ошибка | `Naca_TooFewPoints` |
 
 Тестов: TESTCOUNT.
