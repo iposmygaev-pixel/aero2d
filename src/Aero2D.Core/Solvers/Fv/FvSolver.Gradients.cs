@@ -69,6 +69,31 @@ public sealed partial class FvSolver
         }, 256);
     }
 
+    /// <summary>
+    /// МНК-градиент произвольного поля в центрах ячеек по шаблону решателя (на граничных гранях — значение ячейки,
+    /// то есть нулевая производная по нормали). Для вспомогательных величин моделей (например, тензора деформаций в SA-RC).
+    /// </summary>
+    public (double[] Gx, double[] Gy) CellGradient(double[] phi)
+    {
+        var gx = new double[_nc]; var gy = new double[_nc];
+        Par.For(_nc, Threads, (c0, c1) =>
+        {
+            for (int c = c0; c < c1; c++)
+            {
+                double bx = 0, by = 0;
+                for (int i = _lsStart[c], ie = _lsStart[c + 1]; i < ie; i++)
+                {
+                    int nb = _lsNb[i];
+                    if (nb < 0) continue;
+                    double dq = phi[nb] - phi[c];
+                    bx += _lsWx[i] * dq; by += _lsWy[i] * dq;
+                }
+                gx[c] = bx; gy[c] = by;
+            }
+        }, 1024);
+        return (gx, gy);
+    }
+
     private void Reconstruct(int c, Vec2 at, bool second, Span<double> q)
     {
         int nv = NVar;

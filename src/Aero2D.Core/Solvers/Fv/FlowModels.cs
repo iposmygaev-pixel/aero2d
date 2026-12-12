@@ -140,11 +140,13 @@ public readonly ref struct ViscousFace
     /// <summary>Примитивные переменные пристенной ячейки и расстояние от её центра до грани (для условия Робена).</summary>
     public readonly ReadOnlySpan<double> QInner;
     public readonly double Dn;
+    /// <summary>Радиус центра грани в осесимметричной постановке (0 — плоская задача): ∇·u дополняется v/r.</summary>
+    public readonly double Radius;
 
     public ViscousFace(ReadOnlySpan<double> q, ReadOnlySpan<double> gx, ReadOnlySpan<double> gy,
-        double nx, double ny, double mu, double mut, WallHeat heat, ReadOnlySpan<double> qInner = default, double dn = 0)
+        double nx, double ny, double mu, double mut, WallHeat heat, ReadOnlySpan<double> qInner = default, double dn = 0, double radius = 0)
     {
-        Q = q; Gx = gx; Gy = gy; Nx = nx; Ny = ny; Mu = mu; MuT = mut; Heat = heat; QInner = qInner; Dn = dn;
+        Q = q; Gx = gx; Gy = gy; Nx = nx; Ny = ny; Mu = mu; MuT = mut; Heat = heat; QInner = qInner; Dn = dn; Radius = radius;
     }
 }
 

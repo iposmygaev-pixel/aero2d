@@ -28,12 +28,18 @@ public sealed partial class FvSolver
             var n = Mesh.FaceNormal[f];
             double ux = qb[1], uy = qb[2];
             if (_frameOn) { var vg = _frame.GridVelocity(Mesh.FaceCenter[f]); ux -= vg.X; uy -= vg.Y; }
-            m += Flow.Density(qb) * (ux * n.X + uy * n.Y);
+            m += Flow.Density(qb) * (ux * n.X + uy * n.Y) * RevolutionWeight(f);
         }
         return m;
     }
 
     // ================= силы =================
+
+    /// <summary>
+    /// Множитель интеграла по грани: 1 в плоской задаче (величины на 1 м размаха), 2π·r в осесимметричной
+    /// (на полный оборот вокруг оси).
+    /// </summary>
+    public double RevolutionWeight(int f) => Axisymmetric ? 2 * Math.PI * Math.Max(Mesh.FaceCenter[f].Y, 0) : 1;
 
     public ForceCoefficients Forces()
     {
@@ -65,6 +71,8 @@ public sealed partial class FvSolver
                 double mu = Mu[c];
                 tx = mu * ut / d * len; ty = mu * vt / d * len;
             }
+            double rw = RevolutionWeight(f);
+            fx *= rw; fy *= rw; tx *= rw; ty *= rw;
             px += fx; py += fy; vx += tx; vy += ty;
             var r = Mesh.FaceCenter[f] - rf.MomentCenter;
             mz += r.X * (fy + ty) - r.Y * (fx + tx);
@@ -73,6 +81,8 @@ public sealed partial class FvSolver
         // в подвижной системе набегающий поток повёрнут на угол качания
         double a = rf.FlowAngleDeg * Math.PI / 180 + (_frameOn ? _frame.Angle : 0);
         double ca = Math.Cos(a), sa = Math.Sin(a);
+        // тело вращения: радиальные силы по окружности взаимно уравновешиваются, остаётся осевая
+        if (Axisymmetric) { py = 0; vy = 0; mz = 0; }
         double Fx = px + vx, Fy = py + vy;
         double drag = Fx * ca + Fy * sa, lift = -Fx * sa + Fy * ca;
         double dragP = px * ca + py * sa, dragV = vx * ca + vy * sa;
@@ -101,7 +111,7 @@ public sealed partial class FvSolver
         foreach (var v in q) if (!double.IsFinite(v)) return false;
         if (Flow.Density(q) <= 0) return false;
         if (Flow.IsCompressible && Flow.Pressure(q) <= 0) return false;
-        for (int k = _nFlow; k < NVar; k++) if (q[k] < 0) return false;
+        for (int k = _nFlow; k < NVar; k++) if (q[k] < 0 && Turbulence!.IsPositive(k - _nFlow)) return false;
         return true;
     }
     public bool HasTurbulence => _nTurb > 0;
@@ -162,7 +172,7 @@ public sealed partial class FvSolver
         if (z == null) return double.NaN;
         double sum = 0;
         for (int f = Mesh.InternalFaceCount; f < _nf; f++)
-            if (Mesh.FaceZoneId[f] == z.Id) sum += WallHeatFlux(f).Q * Mesh.FaceLength[f];
+            if (Mesh.FaceZoneId[f] == z.Id) sum += WallHeatFlux(f).Q * Mesh.FaceLength[f] * RevolutionWeight(f);
         return sum;
     }
 

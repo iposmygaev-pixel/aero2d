@@ -52,6 +52,14 @@ public sealed partial class FvSolver
     public double[] FaceSpectralRadius { get; private set; }
     /// <summary>Диагональ якобиана источников турбулентности на единицу площади [cell * NEq + e].</summary>
     public double[] SourceJacobian { get; private set; }
+    /// <summary>
+    /// «Площадь» грани для потоков: длина, в осесимметричной постановке — длина·r центра грани (на 1 радиан).
+    /// </summary>
+    public double[] FaceArea { get; }
+    /// <summary>«Объём» ячейки: площадь, в осесимметричной постановке — площадь·r центра ячейки (на 1 радиан).</summary>
+    public double[] CellVolume { get; }
+    /// <summary>Осесимметричная постановка (ось — y = 0).</summary>
+    public bool Axisymmetric { get; }
     /// <summary>Масштабы консервативных переменных.</summary>
     public double[] ConservativeScales { get; }
 
@@ -94,6 +102,11 @@ public sealed partial class FvSolver
             throw new InvalidOperationException("Ошибки в постановке задачи:\n  " + string.Join("\n  ", problems));
         _nc = mesh.CellCount; _nf = mesh.FaceCount;
         _viscous = setup.Viscous != ViscousModel.Inviscid;
+        Axisymmetric = setup.Axisymmetric;
+        FaceArea = new double[_nf]; CellVolume = new double[_nc];
+        for (int f = 0; f < _nf; f++) FaceArea[f] = mesh.FaceLength[f] * (Axisymmetric ? Math.Max(mesh.FaceCenter[f].Y, 0) : 1);
+        for (int c = 0; c < _nc; c++) CellVolume[c] = mesh.CellArea[c] * (Axisymmetric ? mesh.CellCenter[c].Y : 1);
+        if (Axisymmetric) CheckAxisymmetricMesh(mesh);
 
         var free = setup.Boundaries.FirstOrDefault(b => b.Type == BcType.PressureFarfield)
                 ?? setup.Boundaries.FirstOrDefault(b => b.Type is BcType.VelocityInlet or BcType.SupersonicInlet or BcType.PressureInlet or BcType.MassFlowInlet)
@@ -287,12 +300,12 @@ public sealed partial class FvSolver
             Array.Clear(sum);
             for (int f = 0; f < _nf; f++)
             {
-                double l = FaceSpectralRadius[f] * 2 * Mesh.FaceLength[f];
+                double l = FaceSpectralRadius[f] * 2 * FaceArea[f];
                 sum[Mesh.Owner[f]] += l;
                 if (Mesh.Neighbour[f] >= 0) sum[Mesh.Neighbour[f]] += l;
             }
         }
-        for (int c = 0; c < _nc; c++) TimeStep[c] = Cfl * Mesh.CellArea[c] / Math.Max(sum[c], 1e-300);
+        for (int c = 0; c < _nc; c++) TimeStep[c] = Cfl * CellVolume[c] / Math.Max(sum[c], 1e-300);
         if (_wn != null)
             for (int c = 0; c < _nc; c++) TimeStep[c] = 1 / (1 / TimeStep[c] + _c0 / _dtPhys);
     }
@@ -339,7 +352,7 @@ public sealed partial class FvSolver
             double nx = n.X / len, ny = n.Y / len;
             double lam = Flow.PreconditionedSpectralRadius(Q.AsSpan(cL * nv, nv), nx, ny, LowMachReferenceSpeed(cL));
             if (cR >= 0) lam = Math.Max(lam, Flow.PreconditionedSpectralRadius(Q.AsSpan(cR * nv, nv), nx, ny, LowMachReferenceSpeed(cR)));
-            double l = (lam + (_viscous ? 2 * ViscousLambda(f, cL, cR) : 0)) * len;
+            double l = (lam + (_viscous ? 2 * ViscousLambda(f, cL, cR) : 0)) * FaceArea[f];
             sum[cL] += l;
             if (cR >= 0) sum[cR] += l;
         }

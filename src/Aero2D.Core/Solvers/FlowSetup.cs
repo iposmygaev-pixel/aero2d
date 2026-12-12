@@ -281,6 +281,23 @@ public sealed class FlowSetup
 {
     public SolverKind Solver { get; set; } = SolverKind.DensityBased;
     public ViscousModel Viscous { get; set; } = ViscousModel.Inviscid;
+    /// <summary>
+    /// Модель SA-neg (Allmaras, Johnson, Spalart, 2012): ν̃ может становиться отрицательной (μt = 0), уравнение для
+    /// ν̃ &lt; 0 изменено так, что решение остаётся устойчивым, а S̃ не обрезается грубо. Устойчивее стандартной SA
+    /// при больших CFL и на грубых сетках; при ν̃ ≥ 0 совпадает с ней.
+    /// </summary>
+    public bool SaNegative { get; set; }
+    /// <summary>
+    /// Поправка на вращение и кривизну линий тока SA-RC (Shur, Strelets, Travin, Spalart, 2000): порождение умножается
+    /// на f_r1(r*, r̃). Снижает μt в вихрях и на выпуклых поверхностях, повышает на вогнутых.
+    /// </summary>
+    public bool SaRotationCurvature { get; set; }
+    /// <summary>
+    /// Осесимметричная постановка: ось симметрии — ось x (y = 0), y — радиус. Потоки через грани и объёмы ячеек
+    /// берутся с весом r, в уравнение радиального импульса добавляются давление и окружное напряжение;
+    /// силы, расходы и тепловые потоки — на полный оборот (2π). Только сжимаемый решатель; сетка — в полуплоскости y ≥ 0.
+    /// </summary>
+    public bool Axisymmetric { get; set; }
     public Material Material { get; set; } = new();
     public List<BoundaryCondition> Boundaries { get; set; } = new();
     public ReferenceValues Reference { get; set; } = new();
@@ -373,6 +390,12 @@ public sealed class FlowSetup
             }
         }
 
+        if (Axisymmetric)
+        {
+            Need(compressible, "Осесимметричная постановка доступна только для сжимаемого решателя (по плотности)");
+            Need(!Motion.Enabled, "Движение тела в осесимметричной постановке не поддерживается");
+        }
+
         var c = Controls;
         Need(Pos(c.Cfl), "Начальное число Куранта должно быть положительным");
         Need(Pos(c.CflMax), "Наибольшее число Куранта должно быть положительным");
@@ -419,7 +442,7 @@ public sealed class FlowSetup
                 : n.Contains("inlet") ? BcType.VelocityInlet
                 : n.Contains("lid") ? BcType.Wall
                 : n.Contains("outlet") ? BcType.PressureOutlet
-                : n.Contains("sym") || n == "top" || n == "bottom" ? BcType.Symmetry
+                : n.Contains("sym") || n.Contains("axis") || n == "top" || n == "bottom" ? BcType.Symmetry
                 : BcType.Wall;
             Boundaries.Add(new BoundaryCondition { Zone = z, Type = t });
         }

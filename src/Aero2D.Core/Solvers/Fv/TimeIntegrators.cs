@@ -41,7 +41,7 @@ public sealed class RungeKuttaIntegrator : ITimeIntegrator
             if (st > 0) s.ComputeResidual(second);
             for (int c = 0; c < nc; c++)
             {
-                double f = Alpha[st] * dt[c] / s.Mesh.CellArea[c];
+                double f = Alpha[st] * dt[c] / s.CellVolume[c];
                 for (int k = 0; k < nv; k++) W[c * nv + k] = w0[c * nv + k] - f * res[c * nv + k];
                 for (int k = nf; k < nv; k++) if (s.Turbulence!.IsPositive(k - nf) && W[c * nv + k] < 0) W[c * nv + k] = 0;
                 s.ConsToPrim(W.AsSpan(c * nv, nv), q);
@@ -62,10 +62,10 @@ public sealed class LuSgsIntegrator : ITimeIntegrator
         int nv = s.NVar, nc = mesh.CellCount, nfc = mesh.FaceCount, nfl = s.Flow.NFlow, nt = nv - nfl;
         var dW = new double[nc * nv];
         var D = new double[nc];
-        for (int c = 0; c < nc; c++) D[c] = mesh.CellArea[c] / s.TimeStep[c];
+        for (int c = 0; c < nc; c++) D[c] = s.CellVolume[c] / s.TimeStep[c];
         for (int f = 0; f < nfc; f++)
         {
-            double l = s.FaceSpectralRadius[f] * mesh.FaceLength[f];
+            double l = s.FaceSpectralRadius[f] * s.FaceArea[f];
             D[mesh.Owner[f]] += l;
             if (mesh.Neighbour[f] >= 0) D[mesh.Neighbour[f]] += l;
         }
@@ -92,7 +92,7 @@ public sealed class LuSgsIntegrator : ITimeIntegrator
                     }
                     for (int k = 0; k < nv; k++)
                     {
-                        double dd = D[c] + (k >= nfl ? srcJac[c * nt + (k - nfl)] * mesh.CellArea[c] : 0);
+                        double dd = D[c] + (k >= nfl ? srcJac[c * nt + (k - nfl)] * s.CellVolume[c] : 0);
                         dW[c * nv + k] = acc[k] / dd;
                     }
                 }
@@ -116,7 +116,7 @@ public sealed class LuSgsIntegrator : ITimeIntegrator
         s.PhysicalFlux(q0, nx, ny, f0); s.PhysicalFlux(q1, nx, ny, f1);
         double lam = s.FaceSpectralRadius[f];
         for (int k = 0; k < nv; k++)
-            acc[k] -= (0.5 * (f1[k] - f0[k]) - lam * dW[nb * nv + k]) * len;
+            acc[k] -= (0.5 * (f1[k] - f0[k]) - lam * dW[nb * nv + k]) * s.FaceArea[f];
     }
 }
 
@@ -180,8 +180,8 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
         J.Clear();
         for (int c = 0; c < nc; c++) for (int k = 0; k < nv; k++)
         {
-            double d = (k >= nfl ? srcJac[c * nt + (k - nfl)] * mesh.CellArea[c] : 0);
-            if (_pt == null || k >= nfl) d += mesh.CellArea[c] / s.TimeStep[c];
+            double d = (k >= nfl ? srcJac[c * nt + (k - nfl)] * s.CellVolume[c] : 0);
+            if (_pt == null || k >= nfl) d += s.CellVolume[c] / s.TimeStep[c];
             J.AddDiagScalar(c, k, d);
         }
         if (_pt != null)
@@ -200,7 +200,13 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
             // источник подвижной системы −Ω×ρu: ∂R₁/∂W₂ = −AΩ, ∂R₂/∂W₁ = AΩ
             var blk = new double[nn];
             blk[1 * nv + 2] = -s.Frame.OmegaZ; blk[2 * nv + 1] = s.Frame.OmegaZ;
-            for (int c = 0; c < nc; c++) J.Add(c, c, blk, mesh.CellArea[c]);
+            for (int c = 0; c < nc; c++) J.Add(c, c, blk, s.CellVolume[c]);
+        }
+        if (s.Axisymmetric)
+        {
+            // источник давления в уравнении радиального импульса: −A·∂p/∂W (у оси сравним с потоками)
+            var blk = new double[nn];
+            for (int c = 0; c < nc; c++) { s.AxisymmetricSourceJacobian(c, blk); J.Add(c, c, blk, 1); }
         }
         // Производные потоков считаются параллельно пачками граней, затем прибавляются к блокам
         // последовательно в порядке номеров граней — матрица не зависит от числа потоков.
@@ -252,7 +258,7 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
                     for (; k < rf.Length && rf[k] < fEnd; k++)
                     {
                         int f = rf[k], cL = mesh.Owner[f], cR = mesh.Neighbour[f];
-                        double len = mesh.FaceLength[f];
+                        double len = s.FaceArea[f];
                         var dFL = dF.AsSpan((f - fb0) * 2 * nn, nn); var dFR = dF.AsSpan((f - fb0) * 2 * nn + nn, nn);
                         if (c == cL) { J.Add(cL, cL, dFL, len); if (cR >= 0) J.Add(cL, cR, dFR, len); }
                         else { J.Add(cR, cL, dFL, -len); J.Add(cR, cR, dFR, -len); }
@@ -320,7 +326,7 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
             for (int c = c0; c < c1; c++)
             {
                 var q = s.Q.AsSpan(c * nv, nv);
-                double d = mesh.CellArea[c] / s.TimeStep[c];
+                double d = s.CellVolume[c] / s.TimeStep[c];
                 if (!s.Flow.PseudoTimeMatrix(q, s.LowMachReferenceSpeed(c), m)) { m.Clear(); for (int i = 0; i < nfl; i++) m[i * nfl + i] = 1; }
                 else any = true;
                 for (int i = 0; i < fb; i++) pt[c * fb + i] = d * m[i];
@@ -363,7 +369,7 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
         {
             for (int c = c0; c < c1; c++)
             {
-                double d = mesh.CellArea[c] / s.TimeStep[c];
+                double d = s.CellVolume[c] / s.TimeStep[c];
                 for (int k = 0; k < nv; k++)
                 {
                     int i = c * nv + k;

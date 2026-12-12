@@ -101,7 +101,7 @@ public sealed class CompressibleFlowModel : IFlowModel
         double ux = f.Gx[1], uy = f.Gy[1], vx = f.Gx[2], vy = f.Gy[2];
         double nx = f.Nx, ny = f.Ny, mu = f.Mu, mut = f.MuT;
         double uf = f.Q[1], vf = f.Q[2];
-        double me = mu + mut, div = ux + vy;
+        double me = mu + mut, div = ux + vy + (f.Radius > 0 ? vf / f.Radius : 0);
         double txx = me * (2 * ux - 2.0 / 3.0 * div), tyy = me * (2 * vy - 2.0 / 3.0 * div), txy = me * (uy + vx);
         // ∇T из ∇p и ∇ρ: T = p/(ρR)
         double rx = f.Gx[0], ry = f.Gy[0], px = f.Gx[3], py = f.Gy[3];
