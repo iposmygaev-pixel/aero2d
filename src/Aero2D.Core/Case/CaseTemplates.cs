@@ -1,3 +1,4 @@
+using Aero2D.Core.Mesh;
 using Aero2D.Core.Solvers;
 
 namespace Aero2D.Core.Case;
@@ -76,6 +77,27 @@ public static class CaseTemplates
                 return p;
             }));
 
+        Register(new("cylinder-heat", "Нагретый цилиндр, теплообмен",
+            "Круговой цилиндр D = 1 м с температурой стенки 330 К в потоке воздуха 300 К, M = 0.1, Re = 40, сжимаемый " +
+            "ламинарный расчёт, гибридная сетка. Эталон — среднее число Нуссельта: корреляции Хилперта и Черчилля–Бернштейна дают 3.4 (±10 %), численные расчёты — около 3.2.",
+            HeatedCylinder));
+
+        Register(new("sphere-axi", "Шар, осесимметричное течение",
+            "Шар D = 1 м, M = 0.1, Re = 100, сжимаемый ламинарный расчёт в осесимметричной постановке: считается полуплоскость " +
+            "над осью, грани на оси — условие симметрии. O-сетка. Эталон: Cd ≈ 1.09 (Клифт, Грейс, Вебер).",
+            () => Sphere()));
+
+        Register(new("pipe-axi", "Течение в круглой трубе",
+            "Труба радиусом 0.5 м и длиной 10 м, Re = 50 по диаметру, сжимаемый ламинарный расчёт в осесимметричной постановке. " +
+            "Эталон — течение Пуазейля: скорость на оси 2U, профиль u = 2U(1 − r²/R²).",
+            Pipe));
+
+        Register(new("plate-transition", "Пластина, ламинарно-турбулентный переход",
+            "Плоская пластина длиной 1 м, M = 0.1, Re = 6·10⁵ на длину, Tu = 3.3 %, μt/μ = 12 (опыт ERCOFTAC T3A). " +
+            "Модель k-ω SST с переходом γ–Re_θt. Эталон: Cf идёт по Блазиусу 0.664/√Re_x, минимум около Re_x ≈ 10⁵, " +
+            "далее — турбулентная ветвь 0.0576·Re_x^−0.2.",
+            () => FlatPlate()));
+
         Register(new("cylinder-re100", "Цилиндр, вихревая дорожка (нестационарный)",
             "Круговой цилиндр, Re = 100, несжимаемый ламинарный нестационарный расчёт (BDF2). Эталон: число Струхаля St ≈ 0.165, Cd ≈ 1.33.",
             () =>
@@ -150,6 +172,109 @@ public static class CaseTemplates
             "NACA 4412 и однощелевой закрылок NACA 4415 (хорда 0.3, 30°), угол установки 4°. M = 0.2, уравнения Эйлера, " +
             "треугольная сетка. Предкрылок снимает пик разрежения у носка основного профиля.",
             () => SlottedFlap("Профиль с предкрылком и закрылком", FlapKind.SingleSlotted, slat: true)));
+    }
+
+    /// <summary>
+    /// Нагретый цилиндр: сжимаемый ламинарный расчёт при M = 0.1, Re = 40 по диаметру (вязкость постоянная, подобрана
+    /// под Re), изотермическая стенка 330 К, поток 300 К. Среднее Nu = Q/(π·λ·ΔT).
+    /// </summary>
+    public static Project HeatedCylinder()
+    {
+        var p = new Project { Name = "Нагретый цилиндр, Re = 40", MeshKind = MeshKind.Hybrid };
+        var b0 = p.Bodies[0];
+        b0.Name = "cylinder"; b0.Source = BodySource.Circle; b0.PointsPerSide = 60; b0.Chord = 1;
+        var u = p.Unstructured;
+        u.SurfacePoints = 120; u.FarfieldRadius = 30; u.MaxCellSize = 2;
+        u.LayerCount = 10; u.FirstLayerHeight = 0.005; u.LayerGrowth = 1.15;
+        var s = p.Setup;
+        s.Viscous = ViscousModel.Laminar;
+        double T = 300, M = 0.1, pInf = 101325;
+        double V = M * Math.Sqrt(s.Material.Gamma * s.Material.R * T), rho = pInf / (s.Material.R * T);
+        s.Material.ViscosityLaw = ViscosityLaw.Constant; s.Material.Viscosity = rho * V * 1.0 / 40;
+        foreach (var b in s.Boundaries)
+        {
+            b.Mach = M; b.Temperature = T; b.Pressure = pInf; b.FlowAngleDeg = 0; b.SlipWall = false;
+            if (b.Type == BcType.Wall) { b.Thermal = WallThermal.Temperature; b.WallTemperature = 330; }
+        }
+        s.ConvergenceCriterion = 1e-6;
+        p.IterationsToRun = 600;
+        return p;
+    }
+
+    /// <summary>Шар в осесимметричной постановке: O-сетка вокруг круга, отрезанная по оси (см. <c>AxisCut</c>).</summary>
+    public static Project Sphere(double re = 100)
+    {
+        var p = new Project { Name = $"Шар, Re = {re:G4} (осесимметрично)", MeshKind = MeshKind.OGrid };
+        var b0 = p.Bodies[0];
+        b0.Name = "sphere"; b0.Source = BodySource.Circle; b0.PointsPerSide = 64; b0.Chord = 1;
+        var st = p.Structured;
+        st.FarfieldDistance = 20; st.NormalLayers = 80; st.SurfacePoints = 128; st.FirstCellHeight = 0.004;
+        var s = p.Setup;
+        s.Axisymmetric = true;
+        s.Viscous = ViscousModel.Laminar;
+        double T = 300, M = 0.1, pInf = 101325;
+        double V = M * Math.Sqrt(s.Material.Gamma * s.Material.R * T), rho = pInf / (s.Material.R * T);
+        s.Material.ViscosityLaw = ViscosityLaw.Constant; s.Material.Viscosity = rho * V / re;
+        foreach (var b in s.Boundaries) { b.Mach = M; b.Temperature = T; b.Pressure = pInf; b.FlowAngleDeg = 0; b.SlipWall = false; }
+        s.ConvergenceCriterion = 1e-7;
+        p.IterationsToRun = 400;
+        return p;
+    }
+
+    /// <summary>Круглая труба R = 0.5 м, L = 10 м: нижняя сторона канала — ось, верхняя — стенка; Re = 50 по диаметру.</summary>
+    public static Project Pipe()
+    {
+        var p = new Project { Name = "Труба, Re = 50 (осесимметрично)", MeshKind = MeshKind.Channel };
+        var c = p.Channel;
+        c.Length = 10; c.Height = 0.5; c.Nx = 80; c.Ny = 20; c.BumpHeight = 0; c.WallGrowth = 1;
+        var s = p.Setup;
+        s.Axisymmetric = true;
+        s.Viscous = ViscousModel.Laminar;
+        double T = 300, pOut = 101325, U = 10, rho = pOut / (s.Material.R * T);
+        s.Material.ViscosityLaw = ViscosityLaw.Constant; s.Material.Viscosity = rho * U * 1.0 / 50;
+        s.Boundaries.Clear();
+        s.Boundaries.Add(new BoundaryCondition { Zone = "inlet", Type = BcType.VelocityInlet, Velocity = U, Temperature = T, Pressure = pOut });
+        s.Boundaries.Add(new BoundaryCondition { Zone = "outlet", Type = BcType.PressureOutlet, Velocity = U, Temperature = T, Pressure = pOut });
+        s.Boundaries.Add(new BoundaryCondition { Zone = AxisCut.AxisZone, Type = BcType.Symmetry, Temperature = T, Pressure = pOut });
+        s.Boundaries.Add(new BoundaryCondition { Zone = "top-wall", Type = BcType.Wall, SlipWall = false, Temperature = T, Pressure = pOut });
+        s.ForceZones.Add("top-wall");
+        s.Reference.Length = 1;
+        s.ConvergenceCriterion = 1e-7;
+        p.IterationsToRun = 1000;
+        return p;
+    }
+
+    /// <summary>
+    /// Плоская пластина в канале: вход по скорости у передней кромки, низ — стенка, верх — симметрия. Вязкость постоянная,
+    /// подобрана под Re на длину пластины; поддерживающие члены SST сохраняют Tu набегающего потока до пластины.
+    /// </summary>
+    public static Project FlatPlate(double tu = 3.3, double viscosityRatio = 12, double reL = 6e5,
+        ViscousModel model = ViscousModel.TransitionSst, int nx = 150)
+    {
+        var p = new Project { Name = $"Пластина, Tu = {tu:G3} %", MeshKind = MeshKind.Channel };
+        var c = p.Channel;
+        c.Length = 1; c.Height = 0.1; c.Nx = nx; c.Ny = 70; c.BumpHeight = 0; c.WallGrowth = 1.1;
+        var s = p.Setup;
+        s.Viscous = model;
+        s.Methods.SstSustainingTerms = true;
+        double T = 300, pOut = 101325, rho = pOut / (s.Material.R * T), U = 0.1 * Math.Sqrt(s.Material.Gamma * s.Material.R * T);
+        s.Material.ViscosityLaw = ViscosityLaw.Constant; s.Material.Viscosity = rho * U / reL;
+        s.Boundaries.Clear();
+        BoundaryCondition Bc(string zone, BcType type) => new()
+        {
+            Zone = zone, Type = type, Velocity = U, Temperature = T, Pressure = pOut, SlipWall = false,
+            TurbIntensity = tu, TurbViscosityRatio = viscosityRatio,
+        };
+        s.Boundaries.Add(Bc("inlet", BcType.VelocityInlet));
+        s.Boundaries.Add(Bc("outlet", BcType.PressureOutlet));
+        s.Boundaries.Add(Bc("bottom-wall", BcType.Wall));
+        s.Boundaries.Add(Bc("top-wall", BcType.Symmetry));
+        s.ForceZones.Add("bottom-wall");
+        s.Reference.Length = 1;
+        s.ConvergenceCriterion = 1e-6;
+        s.Controls.CflMax = 200;
+        p.IterationsToRun = 1500;
+        return p;
     }
 
     /// <summary>Каверна 1×1 м с подвижной крышкой (U = 1 м/с), ν = 1/Re.</summary>

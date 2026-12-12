@@ -33,7 +33,7 @@ public sealed partial class FvSolver
         {
             for (int c = c0; c < c1; c++)
             {
-                double a = Mesh.CellArea[c] * om;
+                double a = CellVolume[c] * om;
                 double ru = W[c * nv + 1], rv = W[c * nv + 2];
                 Residual[c * nv + 1] -= a * rv;
                 Residual[c * nv + 2] += a * ru;
@@ -64,7 +64,7 @@ public sealed partial class FvSolver
         int nv = NVar, k0 = Flow.IsCompressible ? 0 : 1;
         for (int c = 0; c < _nc; c++)
         {
-            double a = Mesh.CellArea[c] / _dtPhys;
+            double a = CellVolume[c] / _dtPhys;
             for (int k = k0; k < nv; k++)
             {
                 int i = c * nv + k;

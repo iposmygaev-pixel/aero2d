@@ -11,7 +11,8 @@ public enum SolverKind
     PressureBasedIncompressible,
 }
 
-public enum ViscousModel { Inviscid, Laminar, SpalartAllmaras, KOmegaSst }
+/// <summary>Модель вязкости; <c>TransitionSst</c> — k-ω SST с моделью перехода γ–Re_θt (Лэнгтри–Ментер).</summary>
+public enum ViscousModel { Inviscid, Laminar, SpalartAllmaras, KOmegaSst, TransitionSst }
 
 public enum FluxScheme { Roe, Rusanov, AusmPlusUp, Hllc }
 
@@ -68,6 +69,22 @@ public sealed class Material
         : SutherlandMu0 * Math.Pow(T / SutherlandT0, 1.5) * (SutherlandT0 + SutherlandS) / (T + SutherlandS);
 }
 
+/// <summary>Тепловое условие на стенке (сжимаемый вязкий решатель).</summary>
+public enum WallThermal
+{
+    /// <summary>Теплоизолированная стенка: тепловой поток равен нулю.</summary>
+    Adiabatic,
+    /// <summary>Заданная температура стенки.</summary>
+    Temperature,
+    /// <summary>Заданный тепловой поток из стенки в газ, Вт/м².</summary>
+    HeatFlux,
+    /// <summary>
+    /// Теплоотдача через стенку наружу: q = (T_внеш − T_w)/(1/h + δ/λ) — стенка толщиной δ с теплопроводностью λ
+    /// и коэффициентом теплоотдачи h с внешней стороны (сопряжённый теплообмен в приближении тонкой стенки).
+    /// </summary>
+    Convection,
+}
+
 /// <summary>Граничное условие на зоне граней.</summary>
 public sealed class BoundaryCondition
 {
@@ -89,8 +106,33 @@ public sealed class BoundaryCondition
     public double TurbIntensity { get; set; } = 0.1;
     /// <summary>Скольжение для стенки (true — стенка без трения).</summary>
     public bool SlipWall { get; set; } = false;
-    /// <summary>Изотермическая стенка: температура, К; NaN — адиабатическая.</summary>
+    /// <summary>Изотермическая стенка: температура, К; NaN — не задана.</summary>
     public double WallTemperature { get; set; } = double.NaN;
+
+    private WallThermal? _thermal;
+    /// <summary>
+    /// Тепловое условие на стенке. Если не задано явно (проекты прежних версий), определяется по
+    /// <see cref="WallTemperature"/>: задана — изотермическая, нет — адиабатическая.
+    /// </summary>
+    public WallThermal Thermal
+    {
+        get => _thermal ?? (double.IsNaN(WallTemperature) ? WallThermal.Adiabatic : WallThermal.Temperature);
+        set => _thermal = value;
+    }
+    /// <summary>Тепловой поток из стенки в газ, Вт/м² (отрицательный — охлаждение газа).</summary>
+    public double WallHeatFlux { get; set; } = 1000;
+    /// <summary>Коэффициент теплоотдачи с внешней стороны стенки, Вт/(м²·К).</summary>
+    public double HeatTransferCoefficient { get; set; } = 100;
+    /// <summary>Температура среды с внешней стороны стенки, К.</summary>
+    public double ExternalTemperature { get; set; } = 288.15;
+    /// <summary>Толщина стенки, м (0 — без термического сопротивления стенки).</summary>
+    public double WallThickness { get; set; } = 0;
+    /// <summary>Теплопроводность материала стенки, Вт/(м·К).</summary>
+    public double WallConductivity { get; set; } = 16;
+
+    /// <summary>Эффективный коэффициент теплопередачи от наружной среды до поверхности стенки: 1/(1/h + δ/λ).</summary>
+    public double EffectiveHeatTransfer =>
+        1 / (1 / HeatTransferCoefficient + (WallThickness > 0 ? WallThickness / WallConductivity : 0));
     /// <summary>Скорость движения стенки, м/с (0 — неподвижная). Учитывается касательная составляющая.</summary>
     public double WallSpeed { get; set; } = 0;
     /// <summary>Направление движения стенки (угол к оси x), градусы.</summary>
@@ -119,6 +161,8 @@ public sealed class ReferenceValues
     public double Velocity { get; set; } = 170;
     public double Density { get; set; } = 1.225;
     public double Pressure { get; set; } = 101325;
+    /// <summary>Опорная температура, К (числа Нуссельта и Стантона).</summary>
+    public double Temperature { get; set; } = 288.15;
     public Vec2 MomentCenter { get; set; } = new(0.25, 0);
     /// <summary>Направление подъёмной силы — перпендикуляр к потоку, угол потока, градусы.</summary>
     public double FlowAngleDeg { get; set; } = 0;
@@ -238,6 +282,27 @@ public sealed class FlowSetup
 {
     public SolverKind Solver { get; set; } = SolverKind.DensityBased;
     public ViscousModel Viscous { get; set; } = ViscousModel.Inviscid;
+    /// <summary>
+    /// Модель SA-neg (Allmaras, Johnson, Spalart, 2012): ν̃ может становиться отрицательной (μt = 0), уравнение для
+    /// ν̃ &lt; 0 изменено так, что решение остаётся устойчивым, а S̃ не обрезается грубо. Устойчивее стандартной SA
+    /// при больших CFL и на грубых сетках; при ν̃ ≥ 0 совпадает с ней.
+    /// </summary>
+    public bool SaNegative { get; set; }
+    /// <summary>
+    /// Поправка на вращение и кривизну линий тока SA-RC (Shur, Strelets, Travin, Spalart, 2000): порождение умножается
+    /// на f_r1(r*, r̃). Снижает μt в вихрях и на выпуклых поверхностях, повышает на вогнутых.
+    /// </summary>
+    public bool SaRotationCurvature { get; set; }
+    /// <summary>
+    /// Осесимметричная постановка: ось симметрии — ось x (y = 0), y — радиус. Потоки через грани и объёмы ячеек
+    /// берутся с весом r, в уравнение радиального импульса добавляются давление и окружное напряжение;
+    /// силы, расходы и тепловые потоки — на полный оборот (2π). Только сжимаемый решатель; сетка — в полуплоскости y ≥ 0.
+    /// </summary>
+    public bool Axisymmetric { get; set; }
+    /// <summary>Течение турбулентное (RANS): SA, SST или SST с моделью перехода.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsTurbulent => Viscous is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst or ViscousModel.TransitionSst;
+    /// <summary>Модель семейства k-ω SST (с переходом или без).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsSst => Viscous is ViscousModel.KOmegaSst or ViscousModel.TransitionSst;
     public Material Material { get; set; } = new();
     public List<BoundaryCondition> Boundaries { get; set; } = new();
     public ReferenceValues Reference { get; set; } = new();
@@ -272,7 +337,7 @@ public sealed class FlowSetup
         void Need(bool ok, string msg) { if (!ok) e.Add(msg); }
         static bool Pos(double x) => x > 0 && double.IsFinite(x);
         bool compressible = Solver == SolverKind.DensityBased;
-        bool turbulent = Viscous is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst;
+        bool turbulent = IsTurbulent;
         var m = Material;
         if (compressible)
         {
@@ -310,15 +375,30 @@ public sealed class FlowSetup
                     Need(Pos(b.TotalTemperature), z + "полная температура должна быть положительной");
                 if (b.Type == BcType.PressureInlet)
                     Need(b.TotalPressure >= b.Pressure && Pos(b.TotalPressure), z + "полное давление должно быть не меньше статического");
-                if (b.Type == BcType.Wall && !double.IsNaN(b.WallTemperature))
-                    Need(Pos(b.WallTemperature), z + "температура стенки должна быть положительной (или не задана — адиабатическая стенка)");
+                if (b.Type == BcType.Wall && b.Thermal == WallThermal.Temperature)
+                    Need(Pos(b.WallTemperature), z + "температура стенки должна быть положительной");
+                if (b.Type == BcType.Wall && b.Thermal == WallThermal.HeatFlux)
+                    Need(double.IsFinite(b.WallHeatFlux), z + "тепловой поток должен быть числом");
+                if (b.Type == BcType.Wall && b.Thermal == WallThermal.Convection)
+                {
+                    Need(Pos(b.HeatTransferCoefficient), z + "коэффициент теплоотдачи должен быть положительным");
+                    Need(Pos(b.ExternalTemperature), z + "внешняя температура должна быть положительной");
+                    Need(b.WallThickness >= 0 && double.IsFinite(b.WallThickness), z + "толщина стенки не может быть отрицательной");
+                    Need(b.WallThickness == 0 || Pos(b.WallConductivity), z + "теплопроводность стенки должна быть положительной");
+                }
             }
             if (b.Type == BcType.MassFlowInlet) Need(Pos(b.MassFlux), z + "плотность потока массы должна быть положительной");
             if (inflow && turbulent)
             {
                 Need(Pos(b.TurbViscosityRatio), z + "отношение турбулентной вязкости должно быть положительным");
-                if (Viscous == ViscousModel.KOmegaSst) Need(Pos(b.TurbIntensity), z + "интенсивность турбулентности должна быть положительной");
+                if (Viscous is ViscousModel.KOmegaSst or ViscousModel.TransitionSst) Need(Pos(b.TurbIntensity), z + "интенсивность турбулентности должна быть положительной");
             }
+        }
+
+        if (Axisymmetric)
+        {
+            Need(compressible, "Осесимметричная постановка доступна только для сжимаемого решателя (по плотности)");
+            Need(!Motion.Enabled, "Движение тела в осесимметричной постановке не поддерживается");
         }
 
         var c = Controls;
@@ -367,7 +447,7 @@ public sealed class FlowSetup
                 : n.Contains("inlet") ? BcType.VelocityInlet
                 : n.Contains("lid") ? BcType.Wall
                 : n.Contains("outlet") ? BcType.PressureOutlet
-                : n.Contains("sym") || n == "top" || n == "bottom" ? BcType.Symmetry
+                : n.Contains("sym") || n.Contains("axis") || n == "top" || n == "bottom" ? BcType.Symmetry
                 : BcType.Wall;
             Boundaries.Add(new BoundaryCondition { Zone = z, Type = t });
         }
@@ -381,6 +461,7 @@ public sealed class FlowSetup
             double rho = bc.Pressure / (Material.R * bc.Temperature);
             double c = Math.Sqrt(Material.Gamma * Material.R * bc.Temperature);
             Reference.Density = rho;
+            Reference.Temperature = bc.Temperature;
             Reference.Velocity = bc.Type == BcType.VelocityInlet ? bc.Velocity : bc.Mach * c;
             if (bc.Type == BcType.PressureInlet)
             {
@@ -388,6 +469,7 @@ public sealed class FlowSetup
                 double g = Material.Gamma, pr = Math.Min(bc.Pressure / bc.TotalPressure, 1);
                 double m2 = 2 / (g - 1) * (Math.Pow(pr, -(g - 1) / g) - 1), T = bc.TotalTemperature / (1 + 0.5 * (g - 1) * m2);
                 Reference.Density = bc.Pressure / (Material.R * T);
+                Reference.Temperature = T;
                 Reference.Velocity = Math.Sqrt(m2 * g * Material.R * T);
             }
             if (bc.Type == BcType.MassFlowInlet)
@@ -395,6 +477,7 @@ public sealed class FlowSetup
                 double V = MassFlowVelocity.Compressible(bc.MassFlux, bc.Pressure, bc.TotalTemperature, Material.R, Material.Gamma);
                 double T = bc.TotalTemperature - V * V * (Material.Gamma - 1) / (2 * Material.Gamma * Material.R);
                 Reference.Density = bc.Pressure / (Material.R * T);
+                Reference.Temperature = T;
                 Reference.Velocity = V;
             }
             Reference.Pressure = bc.Pressure;

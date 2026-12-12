@@ -38,6 +38,7 @@ public sealed partial class FvSolver
             }
         }, 512);
         Turbulence?.AddSources(this, Residual, SourceJacobian);
+        if (Axisymmetric) AddAxisymmetricSource();
         if (_frameOn) AddFrameSource();
         if (_wn != null) AddPhysicalTimeTerm();
     }
@@ -66,7 +67,7 @@ public sealed partial class FvSolver
         FaceSpectralRadius[f] = 0.5 * lamC + (_viscous ? ViscousLambda(f, cL, cR) : 0);
         for (int k = 0; k < nv; k++)
         {
-            double fk = F[k] * len;
+            double fk = F[k] * FaceArea[f];
             _faceFlux[f * nv + k] = fk;
         }
     }
@@ -179,7 +180,10 @@ public sealed partial class FvSolver
         }
         double mu = cR >= 0 ? 0.5 * (Mu[cL] + Mu[cR]) : Mu[cL];
         double mut = cR >= 0 ? 0.5 * (MuT[cL] + MuT[cR]) : 0;
-        Flow.ViscousFlux(new ViscousFace(qf, gx, gy, nx, ny, mu, mut, bh is { Adiabatic: true } && bh.IsWall), Fv);
+        var heat = bh?.Heat ?? WallHeat.Computed;
+        double dn = heat.Mode == WallHeatMode.Robin ? Math.Max(Math.Abs(dv.X * nx + dv.Y * ny), 1e-14) : 0;
+        double radius = Axisymmetric ? Mesh.FaceCenter[f].Y : 0;
+        Flow.ViscousFlux(new ViscousFace(qf, gx, gy, nx, ny, mu, mut, heat, Q.AsSpan(cL * nv, nv), dn, radius), Fv);
         if (Turbulence != null)
             Turbulence.DiffusionFlux(Flow, cL, cR, Flow.Density(qf), mu, mut, qf[_nFlow..], gx[_nFlow..], gy[_nFlow..], nx, ny, Fv[_nFlow..]);
     }
@@ -221,11 +225,70 @@ public sealed partial class FvSolver
         double dn = Math.Max(Math.Abs(Vec2.Dot(dv, nrm)), 1e-14);
         double mu = cR >= 0 ? 0.5 * (Mu[cL] + Mu[cR]) : Mu[cL];
         double mut = cR >= 0 ? 0.5 * (MuT[cL] + MuT[cR]) : 0;
-        Flow.CompactViscousFlux(qL, qR, nrm.X, nrm.Y, dn, mu, mut, bh is { Adiabatic: true } && bh.IsWall, Fv);
+        Flow.CompactViscousFlux(qL, qR, nrm.X, nrm.Y, dn, mu, mut, bh?.Heat ?? WallHeat.Computed, Fv);
         if (Turbulence != null)
         {
             double rf = 0.5 * (Flow.Density(qL) + Flow.Density(qR));
             Turbulence.CompactDiffusionFlux(Flow, cL, cR, rf, mu, mut, qL[_nFlow..], qR[_nFlow..], dn, Fv[_nFlow..]);
         }
+    }
+
+    // ================= осесимметричная постановка =================
+
+    /// <summary>
+    /// Источник в уравнении радиального (y) импульса: в форме с весом r — (p − τ_θθ)·A, A — площадь ячейки,
+    /// τ_θθ = (μ + μt)·(2v/r − ⅔·∇·u), ∇·u = u_x + v_y + v/r.
+    /// </summary>
+    private void AddAxisymmetricSource()
+    {
+        int nv = NVar;
+        Par.For(_nc, Threads, (c0, c1) =>
+        {
+            for (int c = c0; c < c1; c++)
+            {
+                var q = Q.AsSpan(c * nv, nv);
+                double r = Mesh.CellCenter[c].Y;
+                double src = Flow.MomentumPressure(q);
+                if (_viscous)
+                {
+                    double v = q[2];
+                    double div = Gradients[(c * nv + 1) * 2] + Gradients[(c * nv + 2) * 2 + 1] + v / r;
+                    src -= (Mu[c] + MuT[c]) * (2 * v / r - 2.0 / 3.0 * div);
+                }
+                Residual[c * nv + 2] -= src * Mesh.CellArea[c];
+            }
+        }, 1024);
+    }
+
+    /// <summary>
+    /// Блок якобиана источника осесимметричной задачи в ячейке: строка радиального импульса −A·∂p/∂W
+    /// (производные давления по консервативным переменным — конечными разностями модели течения).
+    /// </summary>
+    public void AxisymmetricSourceJacobian(int c, double[] blk)
+    {
+        int nv = NVar;
+        Array.Clear(blk);
+        Span<double> w = stackalloc double[nv], q = stackalloc double[nv];
+        for (int k = 0; k < nv; k++) w[k] = W[c * nv + k];
+        double p0 = Flow.MomentumPressure(Q.AsSpan(c * nv, nv)), a = Mesh.CellArea[c];
+        for (int j = 0; j < _nFlow; j++)
+        {
+            double eps = 1e-7 * Math.Max(Math.Abs(w[j]), Math.Abs(ConservativeScales[j]));
+            w[j] += eps;
+            Flow.ConsToPrim(w, q);
+            w[j] -= eps;
+            blk[2 * nv + j] = -a * (Flow.MomentumPressure(q) - p0) / eps;
+        }
+    }
+
+    /// <summary>Сетка осесимметричной задачи должна лежать в полуплоскости y ≥ 0 (ось — y = 0).</summary>
+    private static void CheckAxisymmetricMesh(Mesh2D mesh)
+    {
+        var (mn, mx) = mesh.Bounds();
+        double tol = 1e-9 * Math.Max(mx.Y - mn.Y, 1e-30);
+        if (mn.Y < -tol)
+            throw new InvalidOperationException(
+                "Осесимметричная постановка: сетка должна лежать в полуплоскости y ≥ 0 (ось симметрии — ось x). " +
+                "Постройте сетку заново: генератор обрежет её по оси.");
     }
 }

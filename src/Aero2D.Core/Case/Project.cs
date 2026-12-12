@@ -141,6 +141,14 @@ public sealed class Project
 
     public Mesh2D BuildMesh()
     {
+        var m = BuildPlanarMesh();
+        // осесимметричная задача: остаётся полуплоскость y ≥ 0, грани на оси — зона «axis» (условие симметрии)
+        return Setup.Axisymmetric && MeshKind != MeshKind.Imported ? AxisCut.Cut(m) : m;
+    }
+
+    /// <summary>Сетка без учёта осесимметричной постановки (полная плоскость).</summary>
+    public Mesh2D BuildPlanarMesh()
+    {
         switch (MeshKind)
         {
             case MeshKind.OGrid:
@@ -180,8 +188,9 @@ public sealed class Project
                 if (c.Cavity)
                     return StructuredGenerator.Rectangle(new Vec2(0, 0), new Vec2(c.Length, c.Height), c.Nx, c.Ny, c.WallGrowth,
                         "left-wall", "right-wall", "bottom-wall", "lid", bump);
+                // в осесимметричной задаче нижняя сторона канала — ось трубы
                 return StructuredGenerator.Rectangle(new Vec2(0, 0), new Vec2(c.Length, c.Height), c.Nx, c.Ny, c.WallGrowth,
-                    "inlet", "outlet", "bottom-wall", "top-wall", bump);
+                    "inlet", "outlet", Setup.Axisymmetric ? AxisCut.AxisZone : "bottom-wall", "top-wall", bump);
             }
         }
         throw new NotSupportedException();
@@ -244,6 +253,12 @@ public sealed class Project
             Setup.Reference.Length = Bodies[0].Chord;
             Setup.Reference.Area = Bodies[0].Chord;
             Setup.Reference.MomentCenter = new Vec2(Bodies[0].OffsetX + 0.25 * Bodies[0].Chord, Bodies[0].OffsetY);
+        }
+        if (Setup.Axisymmetric && MeshKind != MeshKind.Channel && MeshKind != MeshKind.Imported && Bodies.Count > 0)
+        {
+            // тело вращения: опорная площадь — площадь миделя π·r²
+            double r = Bodies[0].Build().Points.Max(p => Math.Abs(p.Y));
+            if (r > 0) Setup.Reference.Area = Math.PI * r * r;
         }
     }
 }
