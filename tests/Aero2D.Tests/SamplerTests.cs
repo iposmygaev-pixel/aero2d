@@ -39,7 +39,7 @@ public class SamplerTests
     {
         var p = new Project { MeshKind = MeshKind.CGrid };
         p.Structured.SurfacePoints = 100; p.Structured.NormalLayers = 32;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        p.PrepareMesh();
         var f = new FvSolver(p.Mesh, p.Setup);
         f.Run(150);
         var m = p.Mesh;

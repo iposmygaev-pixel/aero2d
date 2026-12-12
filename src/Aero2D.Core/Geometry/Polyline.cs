@@ -137,6 +137,18 @@ public sealed class Polyline
                 pts.Add(new Vec2(x, y));
         }
         // Формат Lednicer: первая строка — количества точек (например "61. 61."), затем верх и низ от носка.
+        // Пустые строки между частями необязательны: если после заголовка ровно n₁ + n₂ точек, части делятся по счёту.
+        var data = pts.Where(p => !double.IsNaN(p.X)).ToList();
+        if (data.Count > 4 && IsCount(data[0].X) && IsCount(data[0].Y) && data[0].X + data[0].Y == data.Count - 1)
+        {
+            int n1 = (int)data[0].X;
+            var up = data.Skip(1).Take(n1).Reverse().ToList();
+            var low = data.Skip(1 + n1).ToList();
+            if (low.Count > 0 && Vec2.Dist(low[0], up[^1]) < 1e-12) low.RemoveAt(0);
+            up.AddRange(low);
+            if (up.Count > 2 && Vec2.Dist(up[0], up[^1]) < 1e-12) up.RemoveAt(up.Count - 1);
+            return new Polyline(up, true, name);
+        }
         var groups = new List<List<Vec2>> { new() };
         foreach (var p in pts) { if (double.IsNaN(p.X)) { if (groups[^1].Count > 0) groups.Add(new()); } else groups[^1].Add(p); }
         groups.RemoveAll(g => g.Count == 0);
@@ -158,6 +170,9 @@ public sealed class Polyline
         if (outPts.Count > 2 && Vec2.Dist(outPts[0], outPts[^1]) < 1e-12) outPts.RemoveAt(outPts.Count - 1);
         return new Polyline(outPts, true, name);
     }
+
+    /// <summary>Число точек в заголовке Lednicer: целое больше 1 (координаты профиля в долях хорды не больше ~1).</summary>
+    private static bool IsCount(double v) => v >= 2 && v == Math.Floor(v) && v < 1e6;
 
     public string ToXY() =>
         string.Join("\n", Points.Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.X:G10} {p.Y:G10}")));

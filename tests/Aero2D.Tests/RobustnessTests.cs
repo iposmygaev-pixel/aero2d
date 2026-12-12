@@ -11,13 +11,8 @@ namespace Aero2D.Tests;
 /// </summary>
 public class RobustnessTests(ITestOutputHelper output)
 {
-    private static Project Coarse(string template, int surface = 60, int layers = 24, int wake = 10)
-    {
-        var p = CaseTemplates.Find(template)!.Create();
-        p.Structured.SurfacePoints = surface; p.Structured.NormalLayers = layers; p.Structured.WakePoints = wake;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
-        return p;
-    }
+    private static Project Coarse(string template, int surface = 60, int layers = 24, int wake = 10) =>
+        Cases.Structured(template, surface, layers, wake);
 
     private double Run(Project p, int iterations, out FvSolver s)
     {
@@ -37,7 +32,7 @@ public class RobustnessTests(ITestOutputHelper output)
     public void LimiterFreeze_ConvergesPastLimiterStall()
     {
         var p = CaseTemplates.Find("transonic")!.Create();
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        p.PrepareMesh();
         p.Setup.Controls.CflMax = 1000;
         p.Setup.ConvergenceCriterion = 1e-8;
         p.Setup.Methods.FreezeLimiter = false;

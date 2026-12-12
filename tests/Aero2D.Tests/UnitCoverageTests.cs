@@ -231,9 +231,7 @@ public class ReportsAndPlotDataTests
 {
     private static Project Solved()
     {
-        var p = CaseTemplates.Find("subsonic")!.Create();
-        p.Structured.SurfacePoints = 60; p.Structured.NormalLayers = 16; p.Structured.WakePoints = 10;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        var p = Cases.Structured("subsonic", 60, 16, 10);
         p.Solver = new FvSolver(p.Mesh, p.Setup);
         p.Solver.Initialize(); p.Solver.Run(5);
         return p;
@@ -305,9 +303,7 @@ public class ReportsAndPlotDataTests
     [Fact]
     public void UnsteadyReport_HarmonicsForPitching_AndStrouhalOtherwise()
     {
-        var p = CaseTemplates.Find("pitching")!.Create();
-        p.Structured.SurfacePoints = 60; p.Structured.NormalLayers = 16; p.Structured.WakePoints = 10;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        var p = Cases.Structured("pitching", 60, 16, 10);
         p.Setup.Unsteady.InnerIterations = 3;
         var s = new FvSolver(p.Mesh, p.Setup); s.Initialize();
         s.RunUnsteady(12);
@@ -332,9 +328,7 @@ public class SolverComponentTests
 {
     private static Project Coarse(string template)
     {
-        var p = CaseTemplates.Find(template)!.Create();
-        p.Structured.SurfacePoints = 60; p.Structured.NormalLayers = 24; p.Structured.WakePoints = 10;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        var p = Cases.Structured(template, 60, 24, 10);
         return p;
     }
 

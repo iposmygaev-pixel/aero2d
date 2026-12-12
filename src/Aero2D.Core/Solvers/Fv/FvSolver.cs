@@ -89,6 +89,9 @@ public sealed partial class FvSolver
     public FvSolver(Mesh2D mesh, FlowSetup setup)
     {
         Mesh = mesh; Setup = setup;
+        var problems = setup.Validate(mesh.Zones.Select(z => z.Name));
+        if (problems.Count > 0)
+            throw new InvalidOperationException("Ошибки в постановке задачи:\n  " + string.Join("\n  ", problems));
         _nc = mesh.CellCount; _nf = mesh.FaceCount;
         _viscous = setup.Viscous != ViscousModel.Inviscid;
 

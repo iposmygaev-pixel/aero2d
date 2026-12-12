@@ -92,7 +92,7 @@ public partial class MainWindow
             _p.HighLift.Apply(_p);
             SetStatus(_p.HighLift.Kind == FlapKind.None ? "Механизация отключена: тела не изменены" : "Тела механизации перестроены");
         }
-        catch (InvalidOperationException ex) { Error(ex); }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { Error(ex); }
         BuildOutline();
         GeometryChanged();
         if (reshow != null) ShowPage(reshow);

@@ -66,11 +66,7 @@ public sealed class DelaunayMesher
         NewTri(0, 1, 2, -1, -1, -1, -1);
         _last = 0;
         var map = new int[_boundaryPts.Count];
-        for (int i = 0; i < _boundaryPts.Count; i++)
-        {
-            int existing = -1;
-            map[i] = existing >= 0 ? existing : InsertPoint(_boundaryPts[i]);
-        }
+        for (int i = 0; i < _boundaryPts.Count; i++) map[i] = InsertPoint(_boundaryPts[i]); // совпадающие точки сливаются
         int origId = 0;
         foreach (var (a, b, z) in _pendingSegs)
         {
@@ -79,13 +75,16 @@ public sealed class DelaunayMesher
         }
         // 1. Восстановление границ (конформная триангуляция Делоне)
         _walls = false;
-        for (int pass = 0; pass < 60; pass++)
+        _segs.RemoveAll(s => s.A == s.B); // нулевые отрезки (повторяющиеся точки контура)
+        foreach (var k in _segByKey.Where(kv => kv.Value.A == kv.Value.B).Select(kv => kv.Key).ToList()) _segByKey.Remove(k);
+        for (int pass = 0; ; pass++)
         {
             var edges = EdgeSet();
             var missing = _segs.Where(s => !edges.Contains(Key(s.A, s.B))).ToList();
             if (missing.Count == 0) break;
+            if (pass == 60 || _p.Count > MaxPoints)
+                throw new InvalidOperationException("Не удалось восстановить границы: контуры пересекаются или касаются друг друга");
             foreach (var s in missing) SplitSegment(s);
-            if (_p.Count > MaxPoints) throw new InvalidOperationException("Не удалось восстановить границы");
         }
         // 2. Определение треугольников области
         for (int t = 0; t < _alive.Count; t++) if (_alive[t]) _in[t] = (sbyte)(Inside(Centroid(t)) ? 1 : 0);
@@ -141,12 +140,15 @@ public sealed class DelaunayMesher
         }
         foreach (var s in _segs) if (remap[s.A] >= 0 && remap[s.B] >= 0) res.BoundaryTags[Key(remap[s.A], remap[s.B])] = s.Zone;
         // Цепочки исходных сегментов
-        foreach (var grp in _segs.GroupBy(s => s.Orig).OrderBy(g => g.Key))
+        // (у нулевого отрезка — один узел, чтобы номера цепочек совпадали с номерами исходных отрезков)
+        var byOrig = _segs.ToLookup(s => s.Orig);
+        for (int k = 0; k < _pendingSegs.Count; k++)
         {
-            var (ia, ib, _) = _pendingSegs[grp.Key];
+            var (ia, ib, _) = _pendingSegs[k];
             var A = _boundaryPts[ia]; var Bp = _boundaryPts[ib]; var d = Bp - A;
-            var nodesOn = grp.SelectMany(s => new[] { s.A, s.B }).Distinct()
-                .OrderBy(v => Vec2.Dot(_p[v] - A, d)).Select(v => remap[v]).ToArray();
+            var nodesOn = byOrig[k].Any()
+                ? byOrig[k].SelectMany(s => new[] { s.A, s.B }).Distinct().OrderBy(v => Vec2.Dot(_p[v] - A, d)).Select(v => remap[v]).ToArray()
+                : new[] { remap[map[ia]] };
             res.SegmentChains.Add(nodesOn);
         }
         Smooth(res);

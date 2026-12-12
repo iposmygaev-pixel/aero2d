@@ -114,7 +114,7 @@ public class InvarianceTests(ITestOutputHelper output)
         var p = CaseTemplates.Find(template)!.Create();
         p.Structured.SurfacePoints = 60; p.Structured.NormalLayers = 20; p.Structured.WakePoints = 10;
         foreach (var bc in p.Setup.Boundaries) bc.FlowAngleDeg = 0;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        p.PrepareMesh();
         var s = new FvSolver(p.Mesh!, p.Setup); s.Initialize();
         s.Run(60);
         var f = s.Forces();
@@ -133,7 +133,7 @@ public class InvarianceTests(ITestOutputHelper output)
             var p = CaseTemplates.Find("subsonic")!.Create();
             p.Structured.SurfacePoints = 60; p.Structured.NormalLayers = 20; p.Structured.WakePoints = 10;
             foreach (var bc in p.Setup.Boundaries) bc.FlowAngleDeg = alpha;
-            p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+            p.PrepareMesh();
             var s = new FvSolver(p.Mesh!, p.Setup); s.Initialize();
             s.Run(60);
             var f = s.Forces();
@@ -156,9 +156,7 @@ public class InvarianceTests(ITestOutputHelper output)
     {
         double[] Solve(int threads)
         {
-            var p = CaseTemplates.Find("rans-sa")!.Create();
-            p.Structured.SurfacePoints = 40; p.Structured.NormalLayers = 16; p.Structured.WakePoints = 8;
-            p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+            var p = Cases.Structured("rans-sa", 40, 16, 8);
             p.Setup.Viscous = visc; p.Setup.Controls.TimeScheme = time; p.Setup.Controls.Threads = threads;
             var s = new FvSolver(p.Mesh!, p.Setup); s.Initialize();
             s.Run(15);

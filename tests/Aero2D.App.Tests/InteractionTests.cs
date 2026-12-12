@@ -203,6 +203,13 @@ public class InteractionTests
         Assert.Equal(before, p.Bodies[1].OffsetY);
         p.HighLift.Overlap = 0.01; p.HighLift.Gap = 0.02; p.HighLift.FlapDeflectionDeg = 20;
 
+        // неверный код NACA: сообщение в консоли (раньше — необработанное исключение), тела прежние
+        w.Open("geometry");
+        Enter("4412", "12x4"); await WaitIdle(w);
+        Assert.Contains("Основной профиль: Неизвестный код NACA", w.ConsoleLog);
+        Assert.Equal(before, p.Bodies[1].OffsetY);
+        p.HighLift.MainNaca = "4412";
+
         w.Open("geometry");
         kind = Panel(w).OfType<ComboBox>().Single(c => c.SelectedItem?.ToString() == "Однощелевой закрылок");
         kind.SelectedIndex = 2; await WaitIdle(w);

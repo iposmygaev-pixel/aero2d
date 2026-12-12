@@ -18,6 +18,9 @@ public sealed class FaceZone
 /// </summary>
 public sealed class Mesh2D
 {
+    /// <summary>Зона граничных граней без имени.</summary>
+    public const string DefaultZone = "default";
+
     public Vec2[] Nodes { get; }
     public int[][] Cells { get; }
 
@@ -106,7 +109,7 @@ public sealed class Mesh2D
         for (int f = 0; f < n0.Count; f++)
         {
             if (nei[f] >= 0) { bzone[f] = -1; continue; }
-            string name = boundaryTag(n0[f], n1[f]) ?? "default";
+            string name = boundaryTag(n0[f], n1[f]) ?? DefaultZone;
             if (!zoneIndex.TryGetValue(name, out int z)) { z = zoneIndex.Count; zoneIndex[name] = z; Zones.Add(new FaceZone { Id = z, Name = name }); }
             bzone[f] = z;
             Zones[z].FaceCount++;

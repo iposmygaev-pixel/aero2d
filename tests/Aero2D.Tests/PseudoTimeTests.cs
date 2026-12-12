@@ -8,13 +8,7 @@ namespace Aero2D.Tests;
 /// <summary>Контроллер псевдовремени (этап 11) и повторное использование предобуславливателя.</summary>
 public class PseudoTimeTests(ITestOutputHelper output)
 {
-    private static Project Coarse(string template)
-    {
-        var p = CaseTemplates.Find(template)!.Create();
-        p.Structured.SurfacePoints = 48; p.Structured.NormalLayers = 20; p.Structured.WakePoints = 8;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
-        return p;
-    }
+    private static Project Coarse(string template) => Cases.Structured(template, 48, 20, 8);
 
     /// <summary>CFL растёт геометрически с множителем CflRamp до наибольшего и не выше него.</summary>
     [Fact]

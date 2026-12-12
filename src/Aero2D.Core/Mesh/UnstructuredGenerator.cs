@@ -84,6 +84,7 @@ public static class UnstructuredGenerator
         var layerData = new List<(List<Vec2[]> Layers, string Zone)>();
         double hBodyMin = double.MaxValue;
         var allSurf = bodies.Select(b => StructuredGenerator.ResampleAirfoil(b.Shape, s.SurfacePoints, s.SurfaceClustering)).ToList();
+        CheckGeometry(allSurf, bodies.Select(b => b.Zone).ToList(), outer);
         for (int bi = 0; bi < bodies.Count; bi++)
         {
             var b = bodies[bi];
@@ -155,7 +156,77 @@ public static class UnstructuredGenerator
                 segBase += ni; loopIdx++;
             }
         }
-        return new Mesh2D(nodes, cells, (a, b) => tags.TryGetValue(DelaunayMesher.Key(a, b), out var z) ? z : null);
+        var mesh = new Mesh2D(nodes, cells, (a, b) => tags.TryGetValue(DelaunayMesher.Key(a, b), out var z) ? z : null);
+        // каждая граничная грань должна лежать на заданном контуре: иначе триангуляция области не удалась
+        if (mesh.Zones.Any(z => z.Name == Mesh2D.DefaultZone && mesh.ZoneFaces(z.Id).Any()))
+            throw new InvalidOperationException("Сетка построена с границей вне заданных контуров (перекрытие тел или самопересечение контура). Проверьте геометрию.");
+        return mesh;
+    }
+
+    /// <summary>
+    /// Проверка геометрии до построения: контуры тел не самопересекаются, не пересекают друг друга и внешнюю границу,
+    /// одно тело не лежит внутри другого, все тела внутри внешней границы. Иначе триангуляция даёт мусорную сетку.
+    /// </summary>
+    public static void CheckGeometry(IReadOnlyList<Polyline> bodies, IReadOnlyList<string> names, Polyline outer)
+    {
+        for (int i = 0; i < bodies.Count; i++)
+        {
+            if (SelfIntersects(bodies[i])) throw new InvalidOperationException($"Контур тела «{names[i]}» самопересекается");
+            if (!bodies[i].Points.All(outer.Contains) || Intersect(bodies[i], outer))
+                throw new InvalidOperationException($"Тело «{names[i]}» выходит за внешнюю границу области: увеличьте её размер");
+            for (int j = 0; j < i; j++)
+            {
+                if (Intersect(bodies[i], bodies[j]))
+                    throw new InvalidOperationException($"Тела «{names[j]}» и «{names[i]}» пересекаются: раздвиньте их (для закрылка — увеличьте зазор)");
+                if (bodies[j].Contains(bodies[i].Points[0]) || bodies[i].Contains(bodies[j].Points[0]))
+                    throw new InvalidOperationException($"Одно из тел «{names[j]}», «{names[i]}» лежит внутри другого");
+            }
+        }
+    }
+
+    /// <summary>Пересекаются ли отрезки контуров (с отсевом по габаритам).</summary>
+    public static bool Intersect(Polyline a, Polyline b)
+    {
+        var (amin, amax) = a.Bounds(); var (bmin, bmax) = b.Bounds();
+        if (amax.X < bmin.X || bmax.X < amin.X || amax.Y < bmin.Y || bmax.Y < amin.Y) return false;
+        for (int i = 0; i < a.SegmentCount; i++)
+        {
+            var (p, q) = a.Segment(i);
+            if (Math.Max(p.X, q.X) < bmin.X || Math.Min(p.X, q.X) > bmax.X || Math.Max(p.Y, q.Y) < bmin.Y || Math.Min(p.Y, q.Y) > bmax.Y) continue;
+            for (int j = 0; j < b.SegmentCount; j++)
+            {
+                var (r, t) = b.Segment(j);
+                if (SegmentsCross(p, q, r, t)) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Самопересечение замкнутого контура (соседние отрезки не проверяются).</summary>
+    public static bool SelfIntersects(Polyline a)
+    {
+        int n = a.SegmentCount;
+        for (int i = 0; i < n; i++)
+        {
+            var (p, q) = a.Segment(i);
+            for (int j = i + 2; j < n; j++)
+            {
+                if (i == 0 && j == n - 1) continue;
+                var (r, t) = a.Segment(j);
+                if (SegmentsCross(p, q, r, t)) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Отрезки pq и rt имеют общую точку (включая касание концом).</summary>
+    public static bool SegmentsCross(Vec2 p, Vec2 q, Vec2 r, Vec2 t)
+    {
+        double d1 = Vec2.Cross(q - p, r - p), d2 = Vec2.Cross(q - p, t - p), d3 = Vec2.Cross(t - r, p - r), d4 = Vec2.Cross(t - r, q - r);
+        if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
+        static bool On(Vec2 a, Vec2 b, Vec2 c, double d) =>
+            d == 0 && Math.Min(a.X, b.X) <= c.X && c.X <= Math.Max(a.X, b.X) && Math.Min(a.Y, b.Y) <= c.Y && c.Y <= Math.Max(a.Y, b.Y);
+        return On(p, q, r, d1) || On(p, q, t, d2) || On(r, t, p, d3) || On(r, t, q, d4);
     }
 
     /// <summary>Число слоёв: последний слой ≈ TransitionRatio × медианный шаг по поверхности.</summary>

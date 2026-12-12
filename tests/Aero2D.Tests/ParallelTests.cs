@@ -190,7 +190,7 @@ public class ParallelTests(ITestOutputHelper output)
         {
             var p = CaseTemplates.Find(template)!.Create();
             if (template == "rans-sa") p.Setup.Viscous = ViscousModel.KOmegaSst;
-            p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+            p.PrepareMesh();
             p.Setup.Controls.Threads = threads;
             var s = new FvSolver(p.Mesh, p.Setup); s.Initialize();
             var sw = Stopwatch.StartNew();
@@ -214,7 +214,7 @@ public class ParallelTests(ITestOutputHelper output)
         {
             var p = CaseTemplates.Find("subsonic")!.Create();
             p.Structured.SurfacePoints *= 2; p.Structured.NormalLayers *= 2; p.Structured.WakePoints *= 2;
-            p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+            p.PrepareMesh();
             p.Setup.Controls.Threads = threads;
             var s = new FvSolver(p.Mesh, p.Setup); s.Initialize();
             var sw = Stopwatch.StartNew();

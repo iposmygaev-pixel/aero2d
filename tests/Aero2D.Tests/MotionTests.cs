@@ -51,7 +51,7 @@ public class MotionTests(ITestOutputHelper output)
     {
         var p = new Project { MeshKind = MeshKind.CGrid };
         p.Structured.SurfacePoints = 80; p.Structured.NormalLayers = 24; p.Structured.WakePoints = 16;
-        p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
+        p.PrepareMesh();
         var f = new FvSolver(p.Mesh, p.Setup);
         f.Run(250);
         double cl0 = f.Forces().Cl;
