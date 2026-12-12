@@ -180,6 +180,11 @@ public sealed class IconView : Control
                 Line(Gray, 1, 9, 19, 21, 19); Line(Gray, 1, 9, 22, 18, 22);
                 Rect(Orange, null, 18, 21, 9, 7, 1); Line(Paper, 1.4, 20, 23.5, 25, 23.5); Line(Paper, 1.4, 20, 26, 25, 26);
                 break;
+            case "example":
+                Page(); Airfoil(9, 13, 13, 0.14, 0.1, Body, Blue, 1);
+                Airfoil(16, 18, 7, 0.12, 0.1, Body, Blue, 1);
+                Check(Green, 23, 24);
+                break;
             case "open":
                 Poly(Color.FromRgb(0xD9, 0x9A, 0x22), null, 0, 3, 8, 12, 8, 14, 11, 27, 11, 27, 26, 3, 26);
                 Poly(Yellow, null, 0, 3, 26, 7, 14, 30, 14, 26, 26);

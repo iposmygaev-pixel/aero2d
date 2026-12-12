@@ -429,6 +429,8 @@ SST, NACA 0012, M = 0.15, Re = 6·10⁶, 50 176 ячеек, 4 потока (ус
    - «Запуск расчёта» (F6).
 5. **Результаты** — контуры, векторы, графики по стенке, отчёт по силам, экспорт.
 
+При запуске открывается готовый пример `examples/flap2.a2d` — профиль с двухщелевым закрылком, с сеткой и решением (Файл → Примеры, команда `example`). Графика управляется и с тачпада: нажать и вести — сдвиг, щипок или прокрутка двумя пальцами — масштаб.
+
 Быстрый старт — **Файл → Новый из шаблона**: параметры уже заданы, остаётся построить сетку (F5) и запустить расчёт (F6).
 
 Консоль принимает команды: `help`, `template`, `template transonic`, `mesh`, `init`, `it 200`, `aoa 4`, `mach 0.7`, `polar -4 10 2`, `stream 30`, `flux hllc`, `time 0.2 300 20`, `motion 2 25.6`, `massflow`, `import-mesh сетка.msh`, `export-mesh сетка.msh`, `import-dat профиль.dat`, `export wall cp.csv`, `anim gif качание.gif`, `adapt shock 0.03`, `adapt grad mach 0.1`, `adapt wall wall`, `time off`, `line -0.5 0.1 2 0.1`, `threads 4`, `undo`, `redo`, `contour mach`, `cp`, `forces`, `save файл.a2d`, `vtk файл.vtk`.
@@ -454,6 +456,7 @@ src/Aero2D.App             — интерфейс Avalonia
   MainWindow.Mesh.cs, .Solve.cs, .Views.cs — сетка; инициализация и расчёт; графика и графики
   MainWindow.Testing.cs    — точки входа для тестов интерфейса
   Services/FileDialogs.cs  — диалоги выбора файлов (IFileDialogs)
+  Services/Examples.cs     — готовые примеры из папки examples/
   MainWindow.Ribbon.cs     — лента команд (вкладки, группы, кнопки)
   Views/Ribbon.cs, Views/IconView.cs — элемент ленты и векторные иконки
   Pages/PageRegistry.cs    — дерево проекта и реестр страниц панели задачи
@@ -462,6 +465,7 @@ src/Aero2D.App             — интерфейс Avalonia
 tests/Aero2D.Tests         — xUnit-тесты ядра
 tests/Aero2D.App.Tests     — тесты интерфейса без дисплея
 build/coverage.py          — сводка покрытия по отчётам Cobertura
+examples/                  — готовые проекты с сеткой и решением (flap2.a2d открывается при запуске)
 docs/manual.md             — руководство пользователя (и docs/manual/ — рисунки)
 build/                     — скрипты публикации и установщиков (build/installer/)
 ```

@@ -7,10 +7,14 @@ internal static class Program
 {
     public static string[] Args { get; private set; } = Array.Empty<string>();
 
+    /// <summary>Открывать при запуске пример по умолчанию (в тестах окно создаётся без Main — пустой проект).</summary>
+    public static bool OpenStartupExample { get; set; }
+
     [STAThread, ExcludeFromCodeCoverage] // запуск окна на настоящем дисплее
     public static void Main(string[] args)
     {
         Args = args;
+        OpenStartupExample = true;
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 

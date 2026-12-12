@@ -1,3 +1,4 @@
+using Aero2D.App.Services;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -151,6 +152,19 @@ public partial class MainWindow
             var tp = CaseTemplates.Find(a[1]);
             if (tp == null) { Log("Нет шаблона «" + a[1] + "». Список: template"); return; }
             if (await ConfirmDiscard()) NewFromTemplate(tp);
+        });
+        RegisterCommand("example", "example [имя]", "список готовых примеров или открыть пример (с сеткой и решением)", async a =>
+        {
+            if (a.Length < 2)
+            {
+                var files = Examples.Files();
+                if (files.Count == 0) Log("Папка примеров не найдена.");
+                foreach (var f in files) Log($"  {Examples.Id(f),-10} {Examples.Title(f)}");
+                return;
+            }
+            var ex = Examples.Find(a[1]);
+            if (ex == null) { Log("Нет примера «" + a[1] + "». Список: example"); return; }
+            if (await ConfirmDiscard()) await OpenExample(ex);
         });
         RegisterCommand("stream|streamlines", "stream [N]", "линии тока с гребёнки перед телом", a =>
         {

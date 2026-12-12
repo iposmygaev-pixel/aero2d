@@ -18,6 +18,7 @@
     <!-- Значок пакета .app (Dotnet.Bundle берёт $(TargetName).icns из каталога публикации) -->
     <!-- Руководство пользователя: открывается из вкладки «Справка» -->
     <None Include="../../docs/manual.md" Link="docs/manual.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../examples/*.a2d" Link="examples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/manual/*.png" Link="docs/manual/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="Assets/Aero2D.icns" CopyToPublishDirectory="PreserveNewest" Condition="$(RuntimeIdentifier.StartsWith('osx'))" />
   </ItemGroup>
