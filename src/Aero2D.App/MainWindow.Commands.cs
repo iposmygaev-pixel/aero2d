@@ -63,17 +63,35 @@ public partial class MainWindow
             Log("Команды:\n" + string.Join("\n", _commands.Select(c => "  " + c.Usage.PadRight(22) + " — " + c.Help))));
         RegisterCommand("mesh", "mesh", "построить сетку", _ => BuildMesh());
         RegisterCommand("check", "check", "проверка сетки", _ => MeshCheck());
-        RegisterCommand("import-mesh", "import-mesh ФАЙЛ", "импорт сетки Gmsh (.msh) или Plot3D", a =>
+        RegisterCommand("import-mesh", "import-mesh ФАЙЛ", "импорт сетки Gmsh (.msh), SU2 (.su2) или Plot3D", a =>
         {
             if (a.Length < 2) { Log("Укажите путь к файлу сетки."); return Task.CompletedTask; }
             return ImportMesh(Rest(a));
         });
         RegisterCommand("import-dat", "import-dat ФАЙЛ", "контур первого тела из файла координат (Selig/Lednicer)", a =>
             a.Length < 2 ? Say("Укажите путь к файлу координат.") : ImportDatFile(Rest(a), 0));
-        RegisterCommand("export", "export vtk|csv|hist|wall|polar|msh ФАЙЛ", "экспорт полей, истории, распределения по стенке, поляры или сетки", a =>
-            a.Length < 3 ? Say("Укажите вид экспорта и файл: export vtk|csv|hist|wall|polar|msh ФАЙЛ") : ExportTo(a[1].ToLowerInvariant(), string.Join(' ', a.Skip(2))));
-        RegisterCommand("export-mesh", "export-mesh ФАЙЛ.msh", "записать сетку в формате Gmsh 2.2", a =>
-            a.Length < 2 ? Say("Укажите путь к файлу.") : ExportTo("msh", Rest(a)));
+        RegisterCommand("cst-fit", "cst-fit [СТЕПЕНЬ] [ТЕЛО]", "заменить контур тела (по умолчанию первого) профилем CST", a =>
+        {
+            int order = 8, body = 0;
+            if (a.Length > 1 && !int.TryParse(a[1], NumberStyles.Integer, Ci, out order)) return Say("Степень CST — целое число от 1 до 15.");
+            if (a.Length > 2 && (!int.TryParse(a[2], NumberStyles.Integer, Ci, out body) || --body < 0 || body >= _p.Bodies.Count))
+                return Say($"Номер тела — от 1 до {_p.Bodies.Count}.");
+            if (_p.Bodies.Count == 0) return Say("В проекте нет тел.");
+            FitCst(body, order);
+            return Task.CompletedTask;
+        });
+        RegisterCommand("slat", "slat on|off", "предкрылок перед основным профилем (раздел «Механизация»)", a =>
+        {
+            if (a.Length < 2 || a[1].ToLowerInvariant() is not ("on" or "off")) return Say("Укажите on или off.");
+            _p.HighLift.Slat = a[1].Equals("on", StringComparison.OrdinalIgnoreCase);
+            if (_p.HighLift.Enabled && _p.MeshKind is MeshKind.OGrid or MeshKind.CGrid) _p.MeshKind = MeshKind.Triangular;
+            ApplyHighLift(null);
+            return Task.CompletedTask;
+        }, refreshPage: true);
+        RegisterCommand("export", "export vtk|csv|hist|wall|polar|msh|su2 ФАЙЛ", "экспорт полей, истории, распределения по стенке, поляры или сетки", a =>
+            a.Length < 3 ? Say("Укажите вид экспорта и файл: export vtk|csv|hist|wall|polar|msh|su2 ФАЙЛ") : ExportTo(a[1].ToLowerInvariant(), string.Join(' ', a.Skip(2))));
+        RegisterCommand("export-mesh", "export-mesh ФАЙЛ.msh|ФАЙЛ.su2", "записать сетку в формате Gmsh 2.2 или SU2 (по расширению)", a =>
+            a.Length < 2 ? Say("Укажите путь к файлу.") : ExportTo(Rest(a).EndsWith(".su2", StringComparison.OrdinalIgnoreCase) ? "su2" : "msh", Rest(a)));
         RegisterCommand("threads", "threads [N]", "число потоков решателя (0 — все ядра)", a =>
         {
             if (a.Length >= 2 && int.TryParse(a[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int t) && t >= 0)

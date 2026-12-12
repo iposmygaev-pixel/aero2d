@@ -6,7 +6,7 @@ using Aero2D.Core.Solvers;
 
 namespace Aero2D.Core.Case;
 
-public enum BodySource { Naca, Points, Circle, Ellipse }
+public enum BodySource { Naca, Points, Circle, Ellipse, Cst, Parsec }
 
 public enum MeshKind { OGrid, CGrid, Triangular, Hybrid, Channel, Imported }
 
@@ -20,6 +20,10 @@ public sealed class BodySpec
     public int PointsPerSide { get; set; } = 150;
     /// <summary>Координаты для импортированного контура.</summary>
     public List<Vec2> Points { get; set; } = new();
+    /// <summary>Параметры профиля CST (Кульфан).</summary>
+    public CstParams Cst { get; set; } = new();
+    /// <summary>Параметры профиля PARSEC.</summary>
+    public ParsecParams Parsec { get; set; } = new();
     /// <summary>Хорда / диаметр, м.</summary>
     public double Chord { get; set; } = 1;
     /// <summary>Отношение осей эллипса (b/a).</summary>
@@ -29,7 +33,8 @@ public sealed class BodySpec
     public double OffsetX { get; set; } = 0;
     public double OffsetY { get; set; } = 0;
 
-    public Polyline Build()
+    /// <summary>Контур до масштабирования, поворота и смещения (хорда порядка 1).</summary>
+    public Polyline BaseShape()
     {
         Polyline baseShape = Source switch
         {
@@ -37,10 +42,35 @@ public sealed class BodySpec
             BodySource.Points => new Polyline(Points, true, Name),
             BodySource.Circle => Polyline.Circle(new Vec2(0.5, 0), 0.5, 2 * PointsPerSide, Name),
             BodySource.Ellipse => Polyline.Ellipse(new Vec2(0.5, 0), 0.5, 0.5 * AspectRatio, 2 * PointsPerSide, Name),
+            BodySource.Cst => Parametric.Cst(Cst, PointsPerSide),
+            BodySource.Parsec => Parametric.Parsec(Parsec, PointsPerSide),
             _ => throw new NotSupportedException(),
         };
         if (baseShape.Points.Count < 3) throw new InvalidOperationException($"Тело «{Name}»: недостаточно точек контура");
-        if (baseShape.SignedArea < 0) baseShape = baseShape.Reversed();
+        return baseShape.SignedArea < 0 ? baseShape.Reversed() : baseShape;
+    }
+
+    /// <summary>
+    /// Заменить контур профилем CST, подогнанным по текущему (степень <paramref name="order"/>): хорда, угол и
+    /// смещение сохраняются.
+    /// </summary>
+    public void ConvertToCst(int order = 8)
+    {
+        var (le0, te0) = Parametric.ChordLine(Build());
+        Cst = Parametric.FitCst(BaseShape(), order);
+        Source = BodySource.Cst;
+        // CST отсчитывает хорду от носка до кромки, тело — по габариту: носок и кромка возвращаются на прежние места
+        var (le1, te1) = Parametric.ChordLine(Build());
+        Chord *= Vec2.Dist(le0, te0) / Vec2.Dist(le1, te1);
+        double rot = Math.Atan2(te0.Y - le0.Y, te0.X - le0.X) - Math.Atan2(te1.Y - le1.Y, te1.X - le1.X);
+        AngleDeg -= rot * 180 / Math.PI;
+        var (le2, _) = Parametric.ChordLine(Build());
+        OffsetX += le0.X - le2.X; OffsetY += le0.Y - le2.Y;
+    }
+
+    public Polyline Build()
+    {
+        var baseShape = BaseShape();
         // нормировать хорду базовой формы к 1 (для импортированных контуров)
         var (mn, mx) = baseShape.Bounds();
         double c0 = Math.Max(mx.X - mn.X, 1e-12);
@@ -201,6 +231,13 @@ public sealed class Project
                 Setup.Reference.Length = c; Setup.Reference.Area = c;
                 Setup.Reference.MomentCenter = new Vec2(w.Min + 0.25 * c, w.Y);
             }
+        }
+        else if (MeshKind != MeshKind.Channel && HighLift.Enabled && Bodies.Any(b => b.Name == "main"))
+        {
+            // механизация: опорная хорда — хорда основного профиля, момент — относительно её 1/4 (ось поворота системы)
+            double c = HighLift.Chord;
+            Setup.Reference.Length = c; Setup.Reference.Area = c;
+            Setup.Reference.MomentCenter = new Vec2(0.25 * c, 0);
         }
         else if (MeshKind != MeshKind.Channel && Bodies.Count > 0)
         {

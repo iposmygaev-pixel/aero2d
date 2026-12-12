@@ -46,7 +46,7 @@ public partial class MainWindow
         g.Small("saveas", "Сохранить как…", "Сохранить под другим именем", A(SaveAs));
         g = t.Group("Импорт");
         Busy(g.Large("import", "Контур профиля", "Импорт координат профиля (Selig/Lednicer, .dat) в первое тело", A(() => ImportDat(0))));
-        Busy(g.Large("mesh-import", "Сетка", "Импорт сетки Gmsh (.msh) или Plot3D (.x, .xyz, .p3d)", A(ImportMeshDialog)));
+        Busy(g.Large("mesh-import", "Сетка", "Импорт сетки Gmsh (.msh), SU2 (.su2) или Plot3D (.x, .xyz, .p3d)", A(ImportMeshDialog)));
         g = t.Group("Экспорт");
         g.Small("vtk", "Поля в VTK", "Поля решения для ParaView (*.vtk)", A(() => Export("vtk")));
         g.Small("csv", "Ячейки (CSV)", "Значения в центрах ячеек", A(() => Export("csv")));
@@ -54,6 +54,7 @@ public partial class MainWindow
         g.Small("csv", "По стенке (CSV)", "Распределение Cp и Cf по стенке", A(() => Export("wall")));
         g.Small("csv", "Поляра (CSV)", "Таблица поляры", A(() => Export("polar")));
         g.Small("mesh-export", "Сетка (Gmsh)", "Сетка в формате Gmsh 2.2 (*.msh) с зонами границ", A(() => Export("msh")));
+        g.Small("mesh-export", "Сетка (SU2)", "Сетка в формате SU2 (*.su2) с зонами границ", A(() => Export("su2")));
         g.Large("image", "Изображение", "Сохранить текущий вид в PNG (Ctrl+P)", A(SaveImage));
         g = t.Group("Программа");
         g.Small("info", "О программе", "", A(About));
@@ -79,15 +80,16 @@ public partial class MainWindow
             (MeshKind.Triangular, "trimesh", "Треугольная", "Неструктурированная треугольная сетка, несколько тел"),
             (MeshKind.Hybrid, "hybrid", "Гибридная", "Призматические слои у стенки + треугольники"),
             (MeshKind.Channel, "channel", "Канал", "Канал с бугорком — внутренняя задача"),
-            (MeshKind.Imported, "mesh-import", "Из файла", "Сетка из файла Gmsh (.msh) или Plot3D"),
+            (MeshKind.Imported, "mesh-import", "Из файла", "Сетка из файла Gmsh (.msh), SU2 (.su2) или Plot3D"),
         })
             _meshKindButtons[kind] = Busy(g.LargeToggle(icon, text, tip, on => SetMeshKind(kind, on)));
         g = t.Group("Построение");
         g.Large("mesh-params", "Параметры", "Параметры сетки выбранного типа", () => SelectPage("mesh"));
         Busy(g.Large("mesh-build", "Построить", "Построить сетку (F5)", A(BuildMesh)));
         g = t.Group("Файл");
-        Busy(g.Small("mesh-import", "Импорт…", "Импорт сетки Gmsh (.msh) или Plot3D (.x, .xyz, .p3d)", A(ImportMeshDialog)));
+        Busy(g.Small("mesh-import", "Импорт…", "Импорт сетки Gmsh (.msh), SU2 (.su2) или Plot3D (.x, .xyz, .p3d)", A(ImportMeshDialog)));
         g.Small("mesh-export", "Экспорт .msh", "Сетка в формате Gmsh 2.2 с зонами границ", A(() => Export("msh")));
+        g.Small("mesh-export", "Экспорт .su2", "Сетка в формате SU2 с зонами границ", A(() => Export("su2")));
         g = t.Group("Адаптация");
         g.Large("adapt", "Параметры", "Критерий адаптации: градиент, скачки, область, граница", () => SelectPage("adapt"));
         Busy(g.Large("adapt-run", "Адаптировать", "Измельчить сетку по критерию и перенести решение", A(AdaptMesh)));
