@@ -81,6 +81,27 @@ public partial class MainWindow
             FitCst(body, order);
             return Task.CompletedTask;
         });
+        RegisterCommand("edit-contour", "edit-contour [ТЕЛО|off]", "правка контура тела мышью: опорные точки в окне геометрии (off — закончить)", a =>
+        {
+            if (a.Length > 1 && a[1].Equals("off", StringComparison.OrdinalIgnoreCase)) { StopContourEdit(); return Say("Правка контура закончена."); }
+            int body = 0;
+            if (a.Length > 1 && (!int.TryParse(a[1], NumberStyles.Integer, Ci, out body) || --body < 0 || body >= _p.Bodies.Count))
+                return Say($"Номер тела — от 1 до {_p.Bodies.Count}.");
+            if (_p.Bodies.Count == 0) return Say("В проекте нет тел.");
+            StartContourEdit(body);
+            ShowPage("body:" + body);
+            return Task.CompletedTask;
+        });
+        RegisterCommand("drag-point", "drag-point N DX DY", "сдвинуть опорную точку N правки контура на (DX, DY), м — то же, что перетаскивание мышью", a =>
+        {
+            if (_contourEdit == null) return Say("Сначала включите правку контура: edit-contour.");
+            if (a.Length < 4 || !int.TryParse(a[1], NumberStyles.Integer, Ci, out int h)
+                || !double.TryParse(a[2], NumberStyles.Float, Ci, out double dx) || !double.TryParse(a[3], NumberStyles.Float, Ci, out double dy))
+                return Say("Формат: drag-point N DX DY (номер опорной точки с 1, сдвиг в метрах).");
+            if (--h < 0 || h >= _contourEdit.Handles.Length) return Say($"Номер опорной точки — от 1 до {_contourEdit.Handles.Length}.");
+            ContourHandleDropped(h, _contourEdit.World[_contourEdit.Handles[h]] + new Vec2(dx, dy));
+            return Task.CompletedTask;
+        });
         RegisterCommand("slat", "slat on|off", "предкрылок перед основным профилем (раздел «Механизация»)", a =>
         {
             if (a.Length < 2 || a[1].ToLowerInvariant() is not ("on" or "off")) return Say("Укажите on или off.");
