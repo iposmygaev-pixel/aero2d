@@ -89,6 +89,7 @@ public partial class MainWindow
     internal Task SaveAsync(string path) => SaveTo(path);
     internal Task OpenAsync(string path) => OpenFile(path);
     internal Task ExportAsync(string what, string path) => ExportTo(what, path);
+    internal void ApplyOptimized() => ApplyOptimizedShape();
     internal void Undo() => UndoRedo(false);
     internal void Redo() => UndoRedo(true);
     internal bool Dirty => IsDirty();

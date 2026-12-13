@@ -133,10 +133,14 @@ public static class ShapeOptimizer
             double clMin = o.KeepLift ? (double.IsNaN(o.MinLift) ? f0.Cl : o.MinLift) : double.NaN;
             double tMin = o.KeepThickness ? (double.IsNaN(o.MinThickness) ? t0 : o.MinThickness) : double.NaN;
             double obj0 = Goal(o.Goal, f0), scale = Math.Max(Math.Abs(obj0), 1e-12);
+            // допуск на ограничения (доля величины): нарушение меньше допуска не штрафуется, а линеаризованная задача
+            // целится на половину допуска выше границы — нелинейность не отбрасывает полезные шаги
+            const double tol = 5e-3;
+            double clTol = tol * Math.Max(Math.Abs(clMin), 0.2), tTol = tol * (double.IsNaN(tMin) ? 0 : tMin);
             double Merit(ForceCoefficients f, double t) =>
                 Goal(o.Goal, f) / scale
-                + 30 * (double.IsNaN(clMin) ? 0 : Math.Max(0, (clMin - f.Cl) / Math.Max(Math.Abs(clMin), 1e-3)))
-                + 30 * (double.IsNaN(tMin) ? 0 : Math.Max(0, (tMin - t) / tMin));
+                + 30 * (double.IsNaN(clMin) ? 0 : Math.Max(0, (clMin - clTol - f.Cl) / Math.Max(Math.Abs(clMin), 1e-3)))
+                + 30 * (double.IsNaN(tMin) ? 0 : Math.Max(0, (tMin - tTol - t) / tMin));
             double radius = o.TrustRadius;
             var cur = (Solver: fv, F: f0, T: t0, M: Merit(f0, t0));
             var step0 = new DesignStep(0, f0.Cl, f0.Cd, f0.Cm, t0, obj0, (double[])a.Clone(), true, radius, flowIt, "исходная форма");
@@ -159,8 +163,8 @@ public static class ShapeOptimizer
                 // линеаризованная задача: целевая функция — в нормировке merit
                 var g = gObj.Select(v => v / scale).ToArray();
                 var cons = new List<(double[] A, double B)>();
-                if (!double.IsNaN(clMin)) cons.Add((gCl, clMin - cur.F.Cl));
-                if (!double.IsNaN(tMin)) cons.Add((gT, tMin - cur.T));
+                if (!double.IsNaN(clMin)) cons.Add((gCl, clMin + 0.5 * clTol - cur.F.Cl));
+                if (!double.IsNaN(tMin)) cons.Add((gT, tMin + 0.5 * tTol - cur.T));
                 var d = TrustStep(g, cons, radius);
                 // границы амплитуд
                 for (int k = 0; k < n; k++) d[k] = Math.Clamp(a[k] + d[k], -o.MaxAmplitude, o.MaxAmplitude) - a[k];
