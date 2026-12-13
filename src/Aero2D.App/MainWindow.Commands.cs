@@ -64,7 +64,7 @@ public partial class MainWindow
             Log("Команды:\n" + string.Join("\n", _commands.Select(c => "  " + c.Usage.PadRight(22) + " — " + c.Help))));
         RegisterCommand("mesh", "mesh", "построить сетку", _ => BuildMesh());
         RegisterCommand("check", "check", "проверка сетки", _ => MeshCheck());
-        RegisterCommand("import-mesh", "import-mesh ФАЙЛ", "импорт сетки Gmsh (.msh), SU2 (.su2) или Plot3D", a =>
+        RegisterCommand("import-mesh", "import-mesh ФАЙЛ", "импорт сетки Gmsh (.msh), SU2 (.su2), CGNS (.cgns) или Plot3D", a =>
         {
             if (a.Length < 2) { Log("Укажите путь к файлу сетки."); return Task.CompletedTask; }
             return ImportMesh(Rest(a));
@@ -91,18 +91,21 @@ public partial class MainWindow
         }, refreshPage: true);
         RegisterCommand("export", "export vtk|csv|hist|wall|polar|series|sensitivity|optimization|msh|su2 ФАЙЛ", "экспорт полей, истории, распределения по стенке, поляры, серии, чувствительности, оптимизации или сетки", a =>
             a.Length < 3 ? Say("Укажите вид экспорта и файл: export vtk|csv|hist|wall|polar|series|sensitivity|optimization|msh|su2 ФАЙЛ") : ExportTo(a[1].ToLowerInvariant(), string.Join(' ', a.Skip(2))));
-        RegisterCommand("export-mesh", "export-mesh ФАЙЛ.msh|ФАЙЛ.su2", "записать сетку в формате Gmsh 2.2 или SU2 (по расширению)", a =>
-            a.Length < 2 ? Say("Укажите путь к файлу.") : ExportTo(Rest(a).EndsWith(".su2", StringComparison.OrdinalIgnoreCase) ? "su2" : "msh", Rest(a)));
+        RegisterCommand("export-mesh", "export-mesh ФАЙЛ.msh|ФАЙЛ.su2|ФАЙЛ.cgns", "записать сетку в формате Gmsh 2.2, SU2 или CGNS (по расширению; в CGNS — и поля решения)", a =>
+            a.Length < 2 ? Say("Укажите путь к файлу.") : ExportTo(Path.GetExtension(Rest(a)).ToLowerInvariant() switch { ".su2" => "su2", ".cgns" => "cgns", _ => "msh" }, Rest(a)));
         RegisterCommand("threads", "threads [N]", "число потоков решателя (0 — все ядра)", a =>
         {
             if (a.Length >= 2 && int.TryParse(a[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int t) && t >= 0)
                 _p.Setup.Controls.Threads = t;
             Log($"Потоков решателя: {Par.Resolve(_p.Setup.Controls.Threads)} (задано {_p.Setup.Controls.Threads}; логических ядер {Environment.ProcessorCount})");
         }, refreshPage: true);
-        RegisterCommand("adapt", "adapt [grad ПОЛЕ|shock|wall ЗОНА|region x0 y0 x1 y1] [доля]",
-            "адаптация сетки (по умолчанию — текущие параметры)", a =>
+        RegisterCommand("adapt", "adapt [grad ПОЛЕ|shock|wall ЗОНА|region x0 y0 x1 y1] [доля] [aniso|iso]",
+            "адаптация сетки (по умолчанию — текущие параметры; aniso — четырёхугольники пополам поперёк перепада)", a =>
         {
             var ad = _p.Adaptation;
+            if (a.Contains("aniso")) ad.Anisotropic = true;
+            if (a.Contains("iso")) ad.Anisotropic = false;
+            a = a.Where(x => x is not ("aniso" or "iso")).ToArray();
             int k = 1;
             if (a.Length > 1)
             {

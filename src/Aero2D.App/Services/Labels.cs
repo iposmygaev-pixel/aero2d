@@ -24,7 +24,7 @@ public static class Labels
         ["GradientMethod.Adjoint"] = "Сопряжённый метод", ["GradientMethod.FiniteDifferences"] = "Конечные разности",
         // Тело
         ["BodySpec.Name"] = "Имя", ["BodySpec.Zone"] = "Зона стенки", ["BodySpec.Source"] = "Источник геометрии",
-        ["BodySpec.NacaCode"] = "Профиль NACA (4/5 цифр)", ["BodySpec.PointsPerSide"] = "Точек на сторону",
+        ["BodySpec.NacaCode"] = "Профиль NACA (4/5 цифр, 6-я серия)", ["ContourEditSettings.Handles"] = "Опорных точек", ["ContourEditSettings.Influence"] = "Радиус влияния (доля периметра)", ["BodySpec.PointsPerSide"] = "Точек на сторону",
         ["BodySpec.Chord"] = "Хорда / диаметр, м", ["BodySpec.AspectRatio"] = "Отношение осей b/a",
         ["HighLiftSpec.Kind"] = "Закрылок", ["HighLiftSpec.Slat"] = "Предкрылок",
         ["HighLiftSpec.SlatNaca"] = "Предкрылок NACA", ["HighLiftSpec.SlatChord"] = "Хорда предкрылка, доля хорды",
@@ -93,7 +93,7 @@ public static class Labels
         ["AdaptSettings.MaxCells"] = "Макс. число ячеек", ["AdaptSettings.MaxAspectRatio"] = "Не дробить ячейки с удлинением более",
         ["AdaptSettings.RegionMin"] = "Область: мин. угол", ["AdaptSettings.RegionMax"] = "Область: макс. угол",
         ["AdaptSettings.Zone"] = "Граничная зона", ["AdaptSettings.ZoneLayers"] = "Слоёв ячеек от границы",
-        ["AdaptSettings.ProjectToGeometry"] = "Проецировать узлы на геометрию",
+        ["AdaptSettings.ProjectToGeometry"] = "Проецировать узлы на геометрию", ["AdaptSettings.Anisotropic"] = "Анизотропно (пополам поперёк перепада)",
         // Канал
         ["ChannelSpec.Length"] = "Длина, м", ["ChannelSpec.Height"] = "Высота, м", ["ChannelSpec.Nx"] = "Ячеек по X",
         ["ChannelSpec.Ny"] = "Ячеек по Y", ["ChannelSpec.WallGrowth"] = "Сгущение к нижней стенке",
@@ -161,7 +161,7 @@ public static class Labels
         ["PanelSettings.ForcedTransitionUpper"] = "Принуд. переход, верх (x/c)",
         ["PanelSettings.ForcedTransitionLower"] = "Принуд. переход, низ (x/c)",
         // Мастер новой задачи
-        ["WizardSettings.NacaCode"] = "Профиль NACA (4/5 цифр)", ["WizardSettings.Chord"] = "Хорда, м",
+        ["WizardSettings.NacaCode"] = "Профиль NACA (4/5 цифр, 6-я серия)", ["WizardSettings.Chord"] = "Хорда, м",
         ["WizardSettings.Mach"] = "Число Маха", ["WizardSettings.AlphaDeg"] = "Угол потока α, °",
         ["WizardSettings.Reynolds"] = "Число Рейнольдса по хорде", ["WizardSettings.Model"] = "Модель течения",
         ["WizardSettings.Density"] = "Густота сетки", ["WizardSettings.TargetYPlus"] = "y⁺ первой ячейки",
@@ -178,9 +178,9 @@ public static class Labels
         ["FlapKind.None"] = "Нет", ["FlapKind.SingleSlotted"] = "Однощелевой закрылок", ["FlapKind.DoubleSlotted"] = "Двухщелевой закрылок",
         ["MeshKind.OGrid"] = "Структурированная O-сетка", ["MeshKind.CGrid"] = "Структурированная C-сетка",
         ["MeshKind.Triangular"] = "Неструктурированная (треугольники)", ["MeshKind.Hybrid"] = "Гибридная (призм. слои + треугольники)",
-        ["MeshKind.Channel"] = "Канал (внутреннее течение)", ["MeshKind.Imported"] = "Импорт из файла (Gmsh, SU2, Plot3D)",
+        ["MeshKind.Channel"] = "Канал (внутреннее течение)", ["MeshKind.Imported"] = "Импорт из файла (Gmsh, SU2, CGNS, Plot3D)",
         ["MeshFileFormat.Auto"] = "По расширению", ["MeshFileFormat.Gmsh"] = "Gmsh (.msh, ASCII 2.2 / 4.1)",
-        ["MeshFileFormat.Plot3D"] = "Plot3D (ASCII, 2D/3D, многоблочный)", ["MeshFileFormat.Su2"] = "SU2 (.su2, ASCII, 2D)",
+        ["MeshFileFormat.Plot3D"] = "Plot3D (ASCII, 2D/3D, многоблочный)", ["MeshFileFormat.Su2"] = "SU2 (.su2, ASCII, 2D)", ["MeshFileFormat.Cgns"] = "CGNS (.cgns, HDF5, 2D)",
         ["ZoneNaming.FromFile"] = "Из файла (физ. группы / грани блоков)", ["ZoneNaming.ByLoops"] = "По контурам (farfield, wall, wall-2…)",
         ["AdaptCriterion.Gradient"] = "Градиент величины", ["AdaptCriterion.Shock"] = "Скачки уплотнения",
         ["AdaptCriterion.Region"] = "Область (прямоугольник)", ["AdaptCriterion.Boundary"] = "У граничной зоны",

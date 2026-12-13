@@ -70,6 +70,20 @@ public sealed class BodySpec
         OffsetX += le0.X - le2.X; OffsetY += le0.Y - le2.Y;
     }
 
+    /// <summary>
+    /// Задать контур точками в координатах области (после правки мышью): тело становится контуром из точек,
+    /// хорда, смещение и угол подбираются так, чтобы <see cref="Build"/> вернул эти точки без изменений.
+    /// </summary>
+    public void SetWorldContour(IReadOnlyList<Vec2> world)
+    {
+        if (world.Count < 3) throw new ArgumentException($"Тело «{Name}»: недостаточно точек контура");
+        double mnX = world.Min(p => p.X), mxX = world.Max(p => p.X);
+        Source = BodySource.Points;
+        Points = world.ToList();
+        Chord = Math.Max(mxX - mnX, 1e-12);
+        AngleDeg = 0; OffsetX = mnX; OffsetY = 0;
+    }
+
     public Polyline Build()
     {
         var baseShape = BaseShape();

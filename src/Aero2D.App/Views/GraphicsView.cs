@@ -58,6 +58,41 @@ public sealed class GraphicsView : Control
     /// <summary>Наибольшая длина «щетины», пикселей.</summary>
     public double HairLengthPx { get; set; } = 40;
 
+    /// <summary>Опорные точки для правки мышью (в координатах области) или null.</summary>
+    public IReadOnlyList<Vec2>? Handles { get; set; }
+    /// <summary>Опорная точка под указателем или перетаскиваемая (−1 — нет).</summary>
+    public int ActiveHandle { get; private set; } = -1;
+    /// <summary>Перетаскивание опорной точки: номер и новое положение; Dropped — по отпускании кнопки.</summary>
+    public event Action<int, Vec2>? HandleDragged;
+    public event Action<int, Vec2>? HandleDropped;
+    /// <summary>Радиус захвата опорной точки, логических пикселей.</summary>
+    public const double HandlePickRadius = 8;
+    private bool _dragHandle;
+
+    /// <summary>Опорная точка в пределах <see cref="HandlePickRadius"/> от точки экрана или −1.</summary>
+    public int HandleAt(Point p)
+    {
+        if (Handles == null) return -1;
+        int best = -1; double bd = HandlePickRadius * HandlePickRadius;
+        for (int i = 0; i < Handles.Count; i++)
+        {
+            var q = ToScreen(Handles[i]);
+            double d = (q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y);
+            if (d <= bd) { bd = d; best = i; }
+        }
+        return best;
+    }
+
+    /// <summary>Перетащить опорную точку из точки экрана <paramref name="from"/> в <paramref name="to"/> (как мышью).</summary>
+    public bool DragHandle(Point from, Point to)
+    {
+        int h = HandleAt(from);
+        if (h < 0) return false;
+        HandleDragged?.Invoke(h, ToWorld(to));
+        HandleDropped?.Invoke(h, ToWorld(to));
+        return true;
+    }
+
     /// <summary>Отрезок выборки для графика вдоль линии.</summary>
     public (Vec2 A, Vec2 B)? ProbeLine { get; set; }
 
@@ -168,6 +203,12 @@ public sealed class GraphicsView : Control
         Focus();
         var pt = e.GetCurrentPoint(this);
         if (e.ClickCount == 2) { Fit(); return; }
+        if (pt.Properties.IsLeftButtonPressed && HandleAt(pt.Position) is var h and >= 0)
+        {
+            ActiveHandle = h; _dragHandle = true;
+            e.Pointer.Capture(this);
+            return;
+        }
         if (pt.Properties.IsLeftButtonPressed || pt.Properties.IsMiddleButtonPressed)
         {
             _panStart = pt.Position; _panCenter = _center; _panMoved = false;
@@ -178,6 +219,13 @@ public sealed class GraphicsView : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_dragHandle)
+        {
+            _dragHandle = false;
+            e.Pointer.Capture(null);
+            HandleDropped?.Invoke(ActiveHandle, ToWorld(e.GetPosition(this)));
+            return;
+        }
         if (_panStart != null && !_panMoved && e.InitialPressMouseButton == MouseButton.Left)
             Clicked?.Invoke(ToWorld(e.GetPosition(this)));
         _panStart = null; e.Pointer.Capture(null);
@@ -187,6 +235,13 @@ public sealed class GraphicsView : Control
     {
         base.OnPointerMoved(e);
         var p = e.GetPosition(this);
+        if (_dragHandle) { HandleDragged?.Invoke(ActiveHandle, ToWorld(p)); return; }
+        if (Handles != null)
+        {
+            int h = HandleAt(p);
+            if (h != ActiveHandle) { ActiveHandle = h; InvalidateVisual(); }
+            Cursor = h >= 0 ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
+        }
         if (_panStart is { } s && (_panMoved || Math.Abs(p.X - s.X) + Math.Abs(p.Y - s.Y) > 3))
         {
             _panMoved = true;
@@ -517,6 +572,14 @@ public sealed class GraphicsView : Control
                     var s = ToScreen(p);
                     ctx.FillRectangle(Brushes.DarkRed, new Rect(s.X - 1.5, s.Y - 1.5, 3, 3));
                 }
+        }
+        if (Handles == null) return;
+        var hp = new Pen(Brushes.White, 1.2);
+        for (int i = 0; i < Handles.Count; i++)
+        {
+            var s = ToScreen(Handles[i]);
+            double r = i == ActiveHandle ? 6 : 4.5;
+            ctx.DrawRectangle(i == ActiveHandle ? Brushes.OrangeRed : Brushes.RoyalBlue, hp, new Rect(s.X - r, s.Y - r, 2 * r, 2 * r));
         }
     }
 

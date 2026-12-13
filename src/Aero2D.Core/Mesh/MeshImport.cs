@@ -4,7 +4,7 @@ using Aero2D.Core.Geometry;
 
 namespace Aero2D.Core.Mesh;
 
-public enum MeshFileFormat { Auto, Gmsh, Plot3D, Su2 }
+public enum MeshFileFormat { Auto, Gmsh, Plot3D, Su2, Cgns }
 
 /// <summary>Как назвать граничные зоны импортированной сетки.</summary>
 public enum ZoneNaming
@@ -28,7 +28,7 @@ public sealed class MeshImportSettings
     public double MergeTolerance { get; set; } = 1e-8;
 }
 
-/// <summary>Импорт сеток: Gmsh (.msh, ASCII версий 2.x и 4.1), SU2 (.su2, ASCII, 2D) и Plot3D (ASCII, одно- и многоблочные, 2D и 3D с k = 1).</summary>
+/// <summary>Импорт сеток: Gmsh (.msh, ASCII версий 2.x и 4.1), SU2 (.su2, ASCII, 2D), CGNS (.cgns, HDF5, см. <see cref="Cgns"/>) и Plot3D (ASCII, одно- и многоблочные, 2D и 3D с k = 1).</summary>
 public static class MeshImport
 {
     public static MeshFileFormat Detect(string path)
@@ -36,7 +36,13 @@ public static class MeshImport
         var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
         if (ext == ".msh") return MeshFileFormat.Gmsh;
         if (ext == ".su2") return MeshFileFormat.Su2;
+        if (ext is ".cgns" or ".hdf" or ".hdf5" or ".h5") return MeshFileFormat.Cgns;
         if (ext is ".x" or ".xyz" or ".p3d" or ".grd" or ".g" or ".fmt" or ".p2d") return MeshFileFormat.Plot3D;
+        using (var fs = File.OpenRead(path))
+        {
+            var sig = new byte[8];
+            if (fs.Read(sig, 0, 8) == 8 && sig.AsSpan().SequenceEqual(new byte[] { 0x89, (byte)'H', (byte)'D', (byte)'F', 0x0d, 0x0a, 0x1a, 0x0a })) return MeshFileFormat.Cgns;
+        }
         using var r = new StreamReader(path);
         string? line;
         while ((line = r.ReadLine()) != null)
@@ -55,13 +61,71 @@ public static class MeshImport
         if (string.IsNullOrWhiteSpace(s.Path)) throw new InvalidOperationException("Не указан файл сетки");
         if (!File.Exists(s.Path)) throw new FileNotFoundException($"Файл сетки не найден: {s.Path}");
         var fmt = s.Format == MeshFileFormat.Auto ? Detect(s.Path) : s.Format;
-        var text = File.ReadAllText(s.Path);
-        var raw = fmt switch { MeshFileFormat.Gmsh => ReadGmsh(text), MeshFileFormat.Su2 => ReadSu2(text), _ => ReadPlot3D(text) };
+        var raw = fmt == MeshFileFormat.Cgns ? Cgns.Read(s.Path) : ReadText(fmt, File.ReadAllText(s.Path));
         if (s.Scale != 1) for (int i = 0; i < raw.Nodes.Count; i++) raw.Nodes[i] *= s.Scale;
         return Build(raw, s.Naming, s.MergeTolerance);
     }
 
     /// <summary>Промежуточное представление: узлы, ячейки и именованные рёбра.</summary>
+    /// <summary>
+    /// Треугольники многоугольной ячейки (против часовой стрелки). Висячие узлы на сторонах (после адаптации) лежат
+    /// на прямой с соседями, и веер из произвольного узла может дать вырожденный треугольник: берётся веер из того
+    /// узла, при котором наименьший треугольник наибольший; если такого нет (невыпуклая ячейка) — отсечение «ушей».
+    /// </summary>
+    public static List<int[]> Triangulate(IReadOnlyList<Vec2> nodes, int[] cell)
+    {
+        var poly = new List<int>(cell);
+        double area = 0;
+        for (int k = 0; k < poly.Count; k++) area += Vec2.Cross(nodes[poly[k]], nodes[poly[(k + 1) % poly.Count]]);
+        if (area < 0) poly.Reverse();
+        int n = poly.Count, bestO = -1;
+        double bestMin = 0;
+        for (int o = 0; o < n; o++)
+        {
+            double min = double.MaxValue;
+            for (int k = 1; k < n - 1; k++)
+            {
+                Vec2 a = nodes[poly[o]], b = nodes[poly[(o + k) % n]], c = nodes[poly[(o + k + 1) % n]];
+                min = Math.Min(min, Vec2.Cross(b - a, c - a) / ((b - a).Length * (c - a).Length + 1e-300));
+            }
+            if (min > bestMin) { bestMin = min; bestO = o; }
+        }
+        var res = new List<int[]>();
+        if (bestMin > 1e-6)
+        {
+            for (int k = 1; k < n - 1; k++) res.Add(new[] { poly[bestO], poly[(bestO + k) % n], poly[(bestO + k + 1) % n] });
+            return res;
+        }
+        while (poly.Count > 3)
+        {
+            n = poly.Count;
+            int best = -1;
+            double bestA = 0;
+            for (int i = 0; i < n; i++)
+            {
+                Vec2 a = nodes[poly[(i + n - 1) % n]], b = nodes[poly[i]], c = nodes[poly[(i + 1) % n]];
+                double t = Vec2.Cross(b - a, c - b);
+                if (t <= 1e-6 * (b - a).Length * (c - b).Length) continue; // вогнутая или почти на прямой
+                bool empty = true;
+                for (int j = 0; j < n && empty; j++)
+                {
+                    if (j == i || j == (i + n - 1) % n || j == (i + 1) % n) continue;
+                    var pt = nodes[poly[j]];
+                    if (Vec2.Cross(b - a, pt - a) >= 0 && Vec2.Cross(c - b, pt - b) >= 0 && Vec2.Cross(a - c, pt - c) >= 0) empty = false;
+                }
+                if (empty && t > bestA) { bestA = t; best = i; }
+            }
+            if (best < 0) break;
+            res.Add(new[] { poly[(best + n - 1) % n], poly[best], poly[(best + 1) % n] });
+            poly.RemoveAt(best);
+        }
+        for (int k = 1; k < poly.Count - 1; k++) res.Add(new[] { poly[0], poly[k], poly[k + 1] });
+        return res;
+    }
+
+    private static RawMesh ReadText(MeshFileFormat fmt, string text) =>
+        fmt switch { MeshFileFormat.Gmsh => ReadGmsh(text), MeshFileFormat.Su2 => ReadSu2(text), _ => ReadPlot3D(text) };
+
     public sealed class RawMesh
     {
         public List<Vec2> Nodes = new();
@@ -239,10 +303,10 @@ public static class MeshImport
             }
             else
             {
-                // Многоугольник (висячие узлы после адаптации) — веером треугольников из первого узла
-                for (int k = 1; k < cell.Length - 1; k++)
+                // Многоугольник (висячие узлы после адаптации) — треугольниками
+                foreach (var t in Triangulate(m.Nodes, cell))
                     sb.Append(id++).Append(" 2 2 ").Append(fluid).Append(' ').Append(fluid).Append(' ')
-                      .Append(cell[0] + 1).Append(' ').Append(cell[k] + 1).Append(' ').Append(cell[k + 1] + 1).Append('\n');
+                      .Append(t[0] + 1).Append(' ').Append(t[1] + 1).Append(' ').Append(t[2] + 1).Append('\n');
             }
         }
         // Число элементов могло вырасти из-за разбиения многоугольников — заменить заголовок
@@ -326,7 +390,7 @@ public static class MeshImport
         return raw;
     }
 
-    /// <summary>Запись сетки в формате SU2 ASCII (многоугольники после адаптации — веером треугольников).</summary>
+    /// <summary>Запись сетки в формате SU2 ASCII (многоугольники после адаптации — треугольниками).</summary>
     public static void WriteSu2(string path, Mesh2D m)
     {
         var sb = new StringBuilder();
@@ -336,7 +400,7 @@ public static class MeshImport
         foreach (var cell in m.Cells)
         {
             if (cell.Length is 3 or 4) elems.Add(cell);
-            else for (int k = 1; k < cell.Length - 1; k++) elems.Add(new[] { cell[0], cell[k], cell[k + 1] });
+            else elems.AddRange(Triangulate(m.Nodes, cell));
         }
         sb.Append("NELEM= ").Append(elems.Count).Append('\n');
         for (int i = 0; i < elems.Count; i++)

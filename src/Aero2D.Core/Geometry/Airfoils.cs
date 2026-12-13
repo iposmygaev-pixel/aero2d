@@ -4,12 +4,13 @@ namespace Aero2D.Core.Geometry;
 public static class Airfoils
 {
     /// <summary>
-    /// Профиль NACA (4 или 5 цифр). Точки в порядке Selig: задняя кромка → верх → носок → низ → задняя кромка (обход против ч.с.),
+    /// Профиль NACA (4 или 5 цифр, 6-я серия и 6A — см. <see cref="Naca6"/>). Точки в порядке Selig: задняя кромка → верх → носок → низ → задняя кромка (обход против ч.с.),
     /// хорда = 1, носок в (0,0). При sharpTrailingEdge замыкающая точка не дублируется.
     /// </summary>
     public static Polyline Naca(string code, int pointsPerSide = 100, bool sharpTrailingEdge = true)
     {
         if (pointsPerSide < 4) throw new ArgumentException($"Точек на сторону профиля — не меньше 4 (задано {pointsPerSide})");
+        if (Naca6.IsSixSeries(code)) return Naca6.Build(code, pointsPerSide);
         code = (code ?? "").Trim().ToUpperInvariant().Replace("NACA", "").Trim();
         Func<double, (double yc, double dyc)> camber;
         double t;
@@ -25,7 +26,7 @@ public static class Airfoils
             t = int.Parse(code[3..], System.Globalization.CultureInfo.InvariantCulture) / 100.0;
             camber = Camber5(l, pp, q);
         }
-        else throw new ArgumentException($"Неизвестный код NACA: «{code}» (нужны 4 или 5 цифр)");
+        else throw new ArgumentException($"Неизвестный код NACA: «{code}» (4 или 5 цифр, 6-я серия — например 65-410 или 64A010)");
         if (t <= 0) throw new ArgumentException($"Профиль NACA {code}: толщина должна быть больше нуля");
 
         double a4 = sharpTrailingEdge ? -0.1036 : -0.1015;

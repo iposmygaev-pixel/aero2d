@@ -330,6 +330,7 @@ public partial class MainWindow
     {
         CommitHistory(); // правки кнопками на предыдущей странице
         if (tag != "animation" && _currentPage == "animation") EndAnimation(true);
+        if (_contourEdit != null && tag != "body:" + _contourEdit.Body) StopContourEdit();
         _currentPage = tag;
         TaskPanel.Children.Clear();
         try { BuildPage(tag); }

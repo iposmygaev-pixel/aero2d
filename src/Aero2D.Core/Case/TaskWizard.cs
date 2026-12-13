@@ -10,7 +10,7 @@ public enum MeshDensity { Coarse, Medium, Fine }
 /// <summary>Ответы мастера новой задачи: профиль, режим обтекания, модель и густота сетки.</summary>
 public sealed class WizardSettings
 {
-    /// <summary>Профиль NACA (4 или 5 цифр).</summary>
+    /// <summary>Профиль NACA (4 или 5 цифр, 6-я серия, 6A).</summary>
     public string NacaCode { get; set; } = "0012";
     /// <summary>Хорда, м.</summary>
     public double Chord { get; set; } = 1;
@@ -29,7 +29,7 @@ public sealed class WizardSettings
     {
         var e = new List<string>();
         var code = (NacaCode ?? "").Trim();
-        if (!(code.Length is 4 or 5) || !code.All(char.IsDigit)) e.Add("Код NACA — 4 или 5 цифр");
+        if (Geometry.Airfoils.CheckNaca(code) is { } err) e.Add(err);
         if (!(Chord > 0)) e.Add("Хорда должна быть больше нуля");
         if (!(Mach > 0) || Mach > 5) e.Add("Число Маха — от 0 до 5");
         if (!(Math.Abs(AlphaDeg) <= 30)) e.Add("Угол потока — от −30° до 30°");

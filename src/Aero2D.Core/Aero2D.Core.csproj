@@ -4,6 +4,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <!-- HDF5 без нативных библиотек (MIT) — для формата CGNS -->
+    <PackageReference Include="PureHDF" Version="2.2.0" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Aero2D.Tests" />
   </ItemGroup>
 </Project>

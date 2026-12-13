@@ -40,7 +40,7 @@ public partial class MainWindow
         var row = Row();
         row.Children.Add(MakeButton("Добавить тело", AddBody));
         row.Children.Add(MakeButton("Импорт .dat…", () => ImportDat(_p.Bodies.Count)));
-        Note("Профили задаются кодом NACA (4 или 5 цифр), параметрами CST или PARSEC, импортом координат в формате Selig/Lednicer. " +
+        Note("Профили задаются кодом NACA (4 или 5 цифр, 6-я серия: 65-410, 64(2)-415, 64-212 a=0.5, серия 6A: 64A010), параметрами CST или PARSEC, импортом координат в формате Selig/Lednicer. " +
              "Несколько тел (например, профиль с закрылком) поддерживаются треугольными и гибридными сетками.");
         HighLiftSection(tag);
         Button("Показать геометрию", () => { ShowGeometry(); Graphics.FitBodies(); });
@@ -110,8 +110,9 @@ public partial class MainWindow
     {
         var t = tag;
         int i = int.Parse(t[5..], Ci);
-        if (i >= _p.Bodies.Count) { ShowPage("geometry"); return; }
+        if (i >= _p.Bodies.Count) { StopContourEdit(); ShowPage("geometry"); return; }
         var b = _p.Bodies[i];
+        if (_contourEdit?.Body == i) RefreshContourEdit();
         TaskTitle.Text = "Тело: " + b.Name;
         var g = NewGrid();
         g.AddObject(b, "Name", "Zone", "Source");
@@ -153,6 +154,8 @@ public partial class MainWindow
         if (_p.Bodies.Count > 1)
             r.Children.Add(MakeButton("Удалить тело", () => { _p.Bodies.RemoveAt(i); GeometryChanged(); BuildOutline(); SelectPage("geometry"); }));
         Note("Угол установки — поворот вокруг четверти хорды (положительный — нос вверх). Смещение задаёт положение передней кромки.");
+        Header("Правка мышью");
+        ContourEditSection(i);
     }
 
     /// <summary>Заменить контур тела профилем CST по текущему контуру; отчёт — наибольшее отклонение.</summary>
@@ -216,7 +219,7 @@ public partial class MainWindow
                 g2.AddObject(_p.Import, "Path", "Format", "Scale", "Naming", "MergeTolerance");
                 Button("Выбрать файл…", () => _ = Safe(ImportMeshDialog));
                 Note("Gmsh: ASCII-формат 2.2 или 4.1 (треугольники, четырёхугольники; для элементов высокого порядка берутся угловые узлы). " +
-                     "Зоны границ — физические группы линий. SU2: ASCII, NDIME= 2, ячейки 5 и 9, зоны — маркеры (MARKER_TAG). Plot3D: текстовый формат, один или несколько блоков, 2D или 3D (берётся плоскость k = 1); " +
+                     "Зоны границ — физические группы линий. SU2: ASCII, NDIME= 2, ячейки 5 и 9, зоны — маркеры (MARKER_TAG). CGNS: файл HDF5, двумерная база; неструктурированные зоны (TRI, QUAD, MIXED; зоны границ — разделы BAR и ГУ ZoneBC) и структурированные (ГУ — диапазоны индексов). Plot3D: текстовый формат, один или несколько блоков, 2D или 3D (берётся плоскость k = 1); " +
                      "совпадающие узлы (разрезы O/C-сеток, стыки блоков) сливаются. В Plot3D нет имён границ — удобно называть зоны по контурам.");
                 break;
             case MeshKind.Channel:
@@ -278,8 +281,8 @@ public partial class MainWindow
         g.AddObject(a, "Criterion");
         switch (a.Criterion)
         {
-            case AdaptCriterion.Gradient: g.AddObject(a, "Field", "RefineFraction", "Threshold"); break;
-            case AdaptCriterion.Shock: g.AddObject(a, "RefineFraction", "Threshold"); break;
+            case AdaptCriterion.Gradient: g.AddObject(a, "Field", "RefineFraction", "Threshold", "Anisotropic"); break;
+            case AdaptCriterion.Shock: g.AddObject(a, "RefineFraction", "Threshold", "Anisotropic"); break;
             case AdaptCriterion.Region: g.AddObject(a, "RegionMin", "RegionMax"); break;
             case AdaptCriterion.Boundary: g.AddObject(a, "Zone", "ZoneLayers"); break;
         }
@@ -298,7 +301,9 @@ public partial class MainWindow
         r.Children.Add(b);
         Note("Отмеченные ячейки делятся на 4 (треугольники) или на четырёхугольники вокруг центра; у соседей появляются висячие узлы — " +
              "такие ячейки считаются многоугольниками. Уровни соседних ячеек отличаются не более чем на 1. Решение переносится " +
-             "консервативно (линейная реконструкция с ограничителем), расчёт продолжается с перенесённого поля.");
+             "консервативно (линейная реконструкция с ограничителем), расчёт продолжается с перенесённого поля. " +
+             "Анизотропно: четырёхугольник, у которого величина меняется в основном вдоль одной пары рёбер (скачок поперёк C-сетки), " +
+             "делится пополам поперёк скачка — ячеек вдвое меньше, чем при дроблении на четыре.");
         Note("Градиент: измельчаются ячейки с наибольшим перепадом величины между соседями. Скачки: перепад давления в зонах сжатия. " +
              "Вытянутые пристеночные ячейки по умолчанию не измельчаются. Чтобы вернуться к исходной сетке, постройте её заново (F5).");
     }

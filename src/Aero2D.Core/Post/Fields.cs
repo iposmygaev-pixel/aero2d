@@ -176,6 +176,54 @@ public static class Fields
         File.WriteAllText(path, sb.ToString());
     }
 
+    /// <summary>
+    /// CGNS/HDF5: сетка, зоны границ (тип ГУ — по настройке расчёта) и поля в центрах ячеек
+    /// (имена по стандарту SIDS: Density, VelocityX, Pressure, Mach, …; без решения — показатели качества сетки).
+    /// </summary>
+    public static void ExportCgns(string path, Mesh2D m, FvSolver? s, FlowSetup? setup = null)
+    {
+        var q = MeshQuality.Analyze(m);
+        var fields = new List<Cgns.CellField>();
+        foreach (var k in Enum.GetValues<FieldKind>())
+        {
+            bool quality = k is FieldKind.CellOrthogonalQuality or FieldKind.CellSkewness or FieldKind.CellAspectRatio;
+            if (s == null ? !quality : !Available(s, k)) continue;
+            fields.Add(new Cgns.CellField(SidsName(k), CellValues(m, s, k, q)));
+        }
+        Func<string, string>? bc = setup == null ? null : zone => setup.Bc(zone)?.Type switch
+        {
+            BcType.Wall => "BCWall",
+            BcType.PressureFarfield => "BCFarfield",
+            BcType.Symmetry => "BCSymmetryPlane",
+            BcType.PressureOutlet => "BCOutflow",
+            BcType.VelocityInlet or BcType.PressureInlet or BcType.MassFlowInlet => "BCInflow",
+            BcType.SupersonicInlet => "BCInflowSupersonic",
+            BcType.Interior => "BCGeneral",
+            _ => Cgns.GuessBcType(zone),
+        };
+        Cgns.Write(path, m, fields, bc);
+    }
+
+    /// <summary>Имя поля в CGNS: по стандарту SIDS, где он его задаёт.</summary>
+    public static string SidsName(FieldKind k) => k switch
+    {
+        FieldKind.StaticPressure => "Pressure",
+        FieldKind.PressureCoefficient => "CoefPressure",
+        FieldKind.TotalPressure => "PressureStagnation",
+        FieldKind.VelocityMagnitude => "VelocityMagnitude",
+        FieldKind.Density => "Density",
+        FieldKind.Temperature => "Temperature",
+        FieldKind.Mach => "Mach",
+        FieldKind.VelocityX => "VelocityX",
+        FieldKind.VelocityY => "VelocityY",
+        FieldKind.Vorticity => "VorticityZ",
+        FieldKind.TurbulentViscosityRatio => "ViscosityEddyRatio",
+        FieldKind.TurbulentKineticEnergy => "TurbulentEnergyKinetic",
+        FieldKind.SpecificDissipationRate => "TurbulentDissipationRate",
+        FieldKind.WallDistance => "WallDistance",
+        _ => k.ToString(),
+    };
+
     /// <summary>CSV с данными в центрах ячеек.</summary>
     public static void ExportCellCsv(string path, Mesh2D m, FvSolver s)
     {
