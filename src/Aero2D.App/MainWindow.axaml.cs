@@ -140,14 +140,21 @@ public partial class MainWindow : Window
     /// <summary>Перевести подписи, заданные в разметке окна (MainWindow.axaml).</summary>
     private void TranslateStatic()
     {
-        foreach (var c in this.GetLogicalDescendants())
+        TranslateTree(this);
+        if (ToolTip.GetTip(OutlineSplitter) is string tip) ToolTip.SetTip(OutlineSplitter, Loc.T(tip));
+    }
+
+    /// <summary>Перевести подписи элементов (текст, кнопки, флажки, вкладки) — для английского интерфейса.</summary>
+    private static void TranslateTree(Control root)
+    {
+        foreach (var c in root.GetLogicalDescendants())
             switch (c)
             {
                 case TextBlock tb when tb.Text != null: tb.Text = Loc.T(tb.Text); break;
-                case TabItem ti when ti.Header is string h: ti.Header = Loc.T(h); break;
+                case ContentControl { Content: string str } cc: cc.Content = Loc.T(str); break;
+                case Avalonia.Controls.Primitives.HeaderedContentControl { Header: string h } hc: hc.Header = Loc.T(h); break;
                 case TextBox box when box.Watermark != null: box.Watermark = Loc.T(box.Watermark); break;
             }
-        if (ToolTip.GetTip(OutlineSplitter) is string tip) ToolTip.SetTip(OutlineSplitter, Loc.T(tip));
     }
 
     /// <summary>Штатное закрытие: остановить расчёт и очередь, удалить автокопию.</summary>

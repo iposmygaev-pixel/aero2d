@@ -335,6 +335,7 @@ public partial class MainWindow
         try { BuildPage(tag); }
         catch (Exception ex) { Note("Ошибка построения страницы: " + ex.Message, false); }
         TaskTitle.Text = Loc.T(TaskTitle.Text ?? "");
+        if (Loc.English) TranslateTree(TaskPanel);
     }
 
     private void BuildPage(string tag)
