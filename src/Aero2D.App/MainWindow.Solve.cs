@@ -241,6 +241,8 @@ public partial class MainWindow
         XyPlot.Title = "Поляра: " + PlotData.PolarPlotNames[_polarPlot];
         (XyPlot.XLabel, XyPlot.YLabel) = PlotData.PolarAxes(kind);
         XyPlot.Series.Add(Series(new PlotLine(_p.Name, PlotData.Polar(points, kind)), 0, markers: true));
+        if (kind != PolarPlot.KAlpha)
+            AddExperimentSeries(kind switch { PolarPlot.ClAlpha => ExperimentTarget.ClAlpha, PolarPlot.CdAlpha => ExperimentTarget.CdAlpha, PolarPlot.CmAlpha => ExperimentTarget.CmAlpha, _ => ExperimentTarget.ClCd }, null);
         XyPlot.Refresh();
         ViewTabs.SelectedIndex = 2;
     }

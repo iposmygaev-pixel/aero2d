@@ -162,6 +162,7 @@ public partial class MainWindow
             bool panel = line.Name.StartsWith("Панельный", StringComparison.Ordinal);
             XyPlot.Series.Add(Series(line, panel ? 2 + (k++ % 2) : (line.Name.EndsWith("низ", StringComparison.Ordinal) ? 1 : 0), markers: !panel, drawLine: panel));
         }
+        AddWallOverlays(q);
         XyPlot.Refresh();
         ViewTabs.SelectedIndex = 2;
     }

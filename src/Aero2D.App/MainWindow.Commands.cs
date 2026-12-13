@@ -194,6 +194,44 @@ public partial class MainWindow
             }
             return RunOptimization();
         });
+        RegisterCommand("report", "report ФАЙЛ.html|ФАЙЛ.pdf", "отчёт по расчёту (PDF — печатью в браузере Chrome/Edge/Chromium)", a =>
+            a.Length < 2 ? Say("Укажите файл: report ФАЙЛ.html или ФАЙЛ.pdf") : SaveReportTo(Rest(a)));
+        RegisterCommand("compare", "compare ФАЙЛ.a2d | diff [поле] | cp | off", "сравнение с другим расчётом", a =>
+        {
+            if (a.Length < 2) return Say(_comparison != null ? _comparison.ForceTable() : "Сравнение не открыто: compare ФАЙЛ.a2d");
+            switch (a[1].ToLowerInvariant())
+            {
+                case "off": _comparison = null; BuildOutline(); return Say("Сравнение закрыто.");
+                case "diff":
+                    if (_comparison == null) return Say("Сначала откройте расчёт B: compare ФАЙЛ.a2d");
+                    if (a.Length > 2)
+                    {
+                        if (!ContourFields.TryGetValue(a[2].ToLowerInvariant(), out var fk)) return Say("Поле: " + string.Join(", ", ContourFields.Keys));
+                        _compareField = fk;
+                    }
+                    ShowDifference(); return Task.CompletedTask;
+                case "cp":
+                    if (_comparison == null) return Say("Сначала откройте расчёт B: compare ФАЙЛ.a2d");
+                    PlotWallIfOpen(); return Task.CompletedTask;
+                default:
+                    if (_p.Solver == null) return Say("Нет решения текущего проекта.");
+                    return OpenComparisonFile(Rest(a));
+            }
+        }, refreshPage: true);
+        RegisterCommand("exp|experiment", "exp ФАЙЛ [cp|cf|cl|cd|cm|clcd|series] | exp clear", "экспериментальные точки на графике", a =>
+        {
+            if (a.Length < 2) return Say($"Экспериментальных кривых: {_p.Experiments.Count}");
+            if (a[1].ToLowerInvariant() == "clear") { _p.Experiments.Clear(); CommitHistory(); BuildOutline(); return Say("Экспериментальные точки удалены."); }
+            var map = new Dictionary<string, ExperimentTarget>
+            {
+                ["cp"] = ExperimentTarget.Cp, ["cf"] = ExperimentTarget.Cf, ["cl"] = ExperimentTarget.ClAlpha, ["cd"] = ExperimentTarget.CdAlpha,
+                ["cm"] = ExperimentTarget.CmAlpha, ["clcd"] = ExperimentTarget.ClCd, ["series"] = ExperimentTarget.Series,
+            };
+            var t = _expTarget; var parts = a.Skip(1).ToList();
+            if (parts.Count > 1 && map.TryGetValue(parts[^1].ToLowerInvariant(), out var tt)) { t = tt; parts.RemoveAt(parts.Count - 1); }
+            AddExperimentFile(string.Join(' ', parts), t);
+            return Task.CompletedTask;
+        }, refreshPage: true);
         RegisterCommand("template", "template [имя]", "список шаблонов или новый проект из шаблона", async a =>
         {
             if (a.Length < 2)
@@ -336,13 +374,13 @@ public partial class MainWindow
         RegisterCommand("save", "save [файл]", "сохранить проект", a => a.Length > 1 ? SaveTo(Rest(a)) : Save());
         RegisterCommand("vtk", "vtk ФАЙЛ", "экспорт полей в VTK", a =>
             a.Length < 2 ? Say("Укажите путь к файлу.") : ExportTo("vtk", Rest(a)));
-        RegisterCommand("anim|animation", "anim [кадр N | gif ФАЙЛ | png ФАЙЛ | clear]", "кадры нестационарного расчёта: показ, экспорт, удаление", a =>
+        RegisterCommand("anim|animation", "anim [кадр N | gif ФАЙЛ | mp4 ФАЙЛ | png ФАЙЛ | clear]", "кадры нестационарного расчёта: показ, экспорт, удаление", a =>
         {
             int n; lock (_recorder) n = _recorder.Count;
             if (a.Length < 2) return Say($"Записано кадров: {n}" + (n > 0 ? $", через {_recorder.Every} шаг(а)" : ""));
             switch (a[1].ToLowerInvariant())
             {
-                case "gif" or "png" when a.Length > 2: return ExportAnimationTo(string.Join(' ', a.Skip(2)), a[1].ToLowerInvariant() == "gif");
+                case "gif" or "png" or "mp4" when a.Length > 2: return ExportAnimationTo(string.Join(' ', a.Skip(2)), a[1].ToLowerInvariant());
                 case "clear": EndAnimation(true); lock (_recorder) _recorder.Clear(); _animRange = null; return Say("Кадры удалены.");
                 default:
                     if (n == 0) return Say("Нет записанных кадров.");

@@ -411,6 +411,16 @@ public sealed class IconView : Control
                 Airfoil(3, 18, 26, 0.18, 0, Color.FromRgb(0xD8, 0xF0, 0xDD), Green, 1.4);
                 Arrow(Orange, 1.6, 20, 9, 27, 3, 2.5);
                 break;
+            case "compare":
+                Axes();
+                Curve(Blue, 2, 6, 22, 11, 10, 18, 10, 28, 16);
+                Line(Red, 1.6, 6, 24, 9, 17); Line(Red, 1.6, 11, 13, 15, 12); Line(Red, 1.6, 19, 13, 23, 15); Line(Red, 1.6, 25, 17, 28, 19);
+                break;
+            case "experiment":
+                Axes();
+                Curve(Blue, 1.8, 6, 26, 10, 12, 18, 8, 28, 9);
+                foreach (var (x, y) in new[] { (8.0, 20.0), (12, 13), (17, 10), (22, 8.5), (27, 10) }) Circle(Paper, Dark, x, y, 1.8, 1.2);
+                break;
             case "panel":
                 Airfoil(3, 16, 26, 0.16, 0, Color.FromRgb(0xE7, 0xEC, 0xF2), Dark, 1.2);
                 for (int i = 0; i <= 6; i++)

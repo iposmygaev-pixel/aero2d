@@ -91,6 +91,9 @@ public partial class MainWindow
         RegisterPage(PageResiduals, "residuals");
         RegisterPage(PageForces, "reports", "forces");
         RegisterPage(PageExport, "export");
+        RegisterPage(PageReport, "report");
+        RegisterPage(PageCompare, "compare");
+        RegisterPage(PageExperiments, "experiments");
     }
 
     /// <summary>
@@ -153,6 +156,9 @@ public partial class MainWindow
                 new OutlineNode("Невязки", "residuals")),
             new OutlineNode("Отчёты", "reports",
                 new OutlineNode("Силы и моменты", "forces"),
+                new OutlineNode("Отчёт HTML/PDF", "report"),
+                new OutlineNode("Сравнение", "compare") { Info = _comparison != null ? "B" : null },
+                new OutlineNode("Эксперимент", "experiments") { Info = _p.Experiments.Count > 0 ? $"{_p.Experiments.Count} кр." : null },
                 new OutlineNode("Экспорт", "export")));
     }
 

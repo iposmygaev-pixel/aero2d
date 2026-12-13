@@ -98,6 +98,7 @@ public partial class MainWindow
     internal Task<int> AskAsync(string title, string text, params string[] buttons) => Ask(title, text, buttons);
     internal Task<bool> ConfirmDiscardAsync() => ConfirmDiscard();
     internal Views.GraphicsView GraphicsControl => Graphics;
+    internal Views.PlotView XyPlotControl => XyPlot;
     internal string CursorText => StatusCursor.Text ?? "";
     internal int ViewTab { get => ViewTabs.SelectedIndex; set => ViewTabs.SelectedIndex = value; }
     internal void SaveImageTo(string path) => SaveControlPng(Graphics, path, 1);
