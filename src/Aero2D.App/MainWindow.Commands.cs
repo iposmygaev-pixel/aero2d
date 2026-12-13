@@ -196,6 +196,21 @@ public partial class MainWindow
                 if (!CommandSyntax.ApplyOptimizeOption(o, x)) return Say("Неизвестный параметр: " + x);
             return RunOptimization();
         });
+        RegisterCommand("optimize-flap", "optimize-flap [расчётов] [cl|ld|cd] [lift] [flap] [gap] [overlap] [slat] [slatgap]", "оптимизация положения закрылка и предкрылка", a =>
+        {
+            try { CommandSyntax.ApplyFlapOptimizeOptions(_p.HighLiftOptimizationSettings, a.Skip(1)); }
+            catch (ArgumentException ex) { return Say(ex.Message); }
+            return RunHighLiftOptimization();
+        });
+        RegisterCommand("apply-shape", "apply-shape [cst [степень]]", "перенести оптимизированную форму в геометрию (точками или профилем CST)", a =>
+        {
+            int order = 0;
+            if (a.Length > 1 && (!a[1].Equals("cst", StringComparison.OrdinalIgnoreCase)
+                || a.Length > 2 && !int.TryParse(a[2], NumberStyles.Integer, Ci, out order))) return Say("Формат: apply-shape [cst [степень]].");
+            if (a.Length == 2) order = 8;
+            ApplyOptimizedShape(order);
+            return Task.CompletedTask;
+        });
         RegisterCommand("wizard", "wizard [naca=…] [mach=…] [alpha=…] [re=…] [model=…] [mesh=coarse|medium|fine]", "мастер новой задачи (без ключей — страница мастера)", async a =>
         {
             if (a.Length < 2) { SelectPage("wizard"); return; }

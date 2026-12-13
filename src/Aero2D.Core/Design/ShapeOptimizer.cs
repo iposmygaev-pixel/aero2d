@@ -210,6 +210,39 @@ public static class ShapeOptimizer
         finally { s.Controls.FirstOrderIterations = savedFirst; }
     }
 
+    /// <summary>
+    /// Перенести итоговую форму в геометрию проекта: тело с зоной оптимизации задаётся точками контура в координатах
+    /// области (положение и угол сохраняются), при <paramref name="cstOrder"/> &gt; 0 — подгоняется профилем CST этой
+    /// степени (гладкая форма, которую удобно менять весами). У профиля с механизацией элементы переводятся в явные
+    /// тела (закрылок и предкрылок перестают строиться по параметрам). Возвращает сообщение для журнала.
+    /// </summary>
+    public static string ApplyToGeometry(Project p, OptimizationResult r, int cstOrder = 0)
+    {
+        if (r.FinalWall.Length <= 3) throw new InvalidOperationException("Нет итоговой формы");
+        if (cstOrder is < 0 or > 15) throw new ArgumentException("Степень CST — от 1 до 15 (0 — точки контура)");
+        string note = "";
+        if (p.HighLift.Enabled)
+        {
+            p.HighLift.Apply(p);
+            p.HighLift.Kind = FlapKind.None;
+            p.HighLift.Slat = false;
+            note = " Механизация переведена в явные тела: положение элементов теперь задаётся на их страницах.";
+        }
+        var body = p.Bodies.FirstOrDefault(b => b.Zone == r.Zone) ?? throw new InvalidOperationException($"Нет тела с зоной «{r.Zone}»");
+        var before = body.Build();
+        body.SetWorldContour(r.FinalWall);
+        string how = $"точками оптимизированного контура ({r.FinalWall.Length} точек)";
+        if (cstOrder > 0)
+        {
+            body.ConvertToCst(cstOrder);
+            double err = r.FinalWall.Max(q => HighLiftSpec.Distance(body.Build(), q)) / Math.Max(body.Chord, 1e-12);
+            how = string.Create(CultureInfo.InvariantCulture, $"профилем CST степени {cstOrder}, отклонение от оптимизированного контура до {err:G2} хорды");
+        }
+        double moved = before.Points.Max(q => HighLiftSpec.Distance(body.Build(), q));
+        p.Mesh = null; p.Solver = null;
+        return string.Create(CultureInfo.InvariantCulture, $"Тело «{body.Name}» задано {how}; наибольшее отличие от прежнего контура {moved:G3} м.{note} Постройте сетку заново.");
+    }
+
     public static double Goal(OptimizationGoal g, ForceCoefficients f) => g switch
     {
         OptimizationGoal.MinimizeDrag => f.Cd,

@@ -81,6 +81,7 @@ public partial class MainWindow
         RegisterPage(PageSeries, "series");
         RegisterPage(PageSensitivity, "sensitivity");
         RegisterPage(PageOptimize, "optimize");
+        RegisterPage(PageFlapOptimize, "flap-optimize");
         // Результаты
         RegisterPage(PageGraphics, "results", "graphics", "show-mesh");
         RegisterPage(PageContours, "contours");
@@ -147,6 +148,7 @@ public partial class MainWindow
             new OutlineNode("Серия расчётов", "series") { Info = _p.SeriesResult.Count > 0 ? $"{_p.SeriesResult.Count} т." : null },
             new OutlineNode("Чувствительность", "sensitivity") { Info = _p.Sensitivity != null ? "есть" : null },
             new OutlineNode("Оптимизация формы", "optimize") { Info = _p.Optimization is { } opt ? $"{opt.History.Count - 1} ш." : null },
+            new OutlineNode("Оптимизация механизации", "flap-optimize") { Info = _p.HighLiftOptimization is { } ho ? $"{ho.Evaluations.Count} р." : null },
             new OutlineNode("Панельный метод", "panel"),
             new OutlineNode("Очередь заданий", "queue") { Info = QueueInfo() is { Length: > 0 } qi ? qi : null });
         yield return new OutlineNode("Результаты", "results",

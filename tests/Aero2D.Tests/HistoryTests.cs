@@ -19,8 +19,13 @@ public class HistoryTests
         p.Bodies[0].NacaCode = "2412";          // правка без явной фиксации тоже отменяется
         Assert.True(h.IsDirty(p));
 
+        p.Optimization = new Aero2D.Core.Design.OptimizationResult();
+        p.HighLiftOptimization = new Aero2D.Core.Design.HighLiftOptimizationResult();
         var u1 = h.Undo(p)!;
         Assert.Equal("0012", u1.Bodies[0].NacaCode);
+        // результаты сеанса переходят в восстановленный проект
+        Assert.Same(p.Optimization, u1.Optimization);
+        Assert.Same(p.HighLiftOptimization, u1.HighLiftOptimization);
         Assert.Equal(0.7, u1.Setup.Boundaries[0].Mach);
         Assert.Same(p.Mesh, u1.Mesh);
 

@@ -411,6 +411,12 @@ public sealed class IconView : Control
                 Airfoil(3, 18, 26, 0.18, 0, Color.FromRgb(0xD8, 0xF0, 0xDD), Green, 1.4);
                 Arrow(Orange, 1.6, 20, 9, 27, 3, 2.5);
                 break;
+            case "flap-optimize":
+                Airfoil(2, 15, 20, 0.16, 0, Color.FromRgb(0xE7, 0xEC, 0xF2), Dark, 1.2);
+                Line(Gray, 2.6, 22, 17, 29, 20);
+                Line(Green, 3, 22, 18, 28, 25);
+                Arrow(Orange, 1.6, 26, 6, 26, 13, 2.5);
+                break;
             case "compare":
                 Axes();
                 Curve(Blue, 2, 6, 22, 11, 10, 18, 10, 28, 16);

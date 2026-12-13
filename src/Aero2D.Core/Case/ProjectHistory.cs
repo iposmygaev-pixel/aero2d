@@ -65,7 +65,9 @@ public sealed class ProjectHistory
         _current = from[^1];
         from.RemoveAt(from.Count - 1);
         var r = JsonSerializer.Deserialize<Project>(_current, CaseIO.Options)!;
+        // результаты сеанса (не входят в снимок) отмена не трогает
         r.Mesh = p.Mesh; r.Solver = p.Solver; r.PanelResult = p.PanelResult;
+        r.Optimization = p.Optimization; r.HighLiftOptimization = p.HighLiftOptimization; r.Sensitivity = p.Sensitivity;
         return r;
     }
 }

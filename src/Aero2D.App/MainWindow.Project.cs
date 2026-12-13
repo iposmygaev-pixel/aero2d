@@ -171,6 +171,7 @@ public partial class MainWindow
         ["msh"] = ("Экспорт сетки Gmsh", "", "msh"),
         ["su2"] = ("Экспорт сетки SU2", "", "su2"),
         ["cgns"] = ("Экспорт CGNS (сетка и поля)", "", "cgns"),
+        ["flapopt"] = ("Экспорт оптимизации механизации", "_flapopt", "csv"),
     };
 
     /// <summary>Экспорт с выбором файла в диалоге.</summary>
@@ -190,6 +191,7 @@ public partial class MainWindow
         if (what == "series") return _p.SeriesResult.Count == 0 ? "Серия ещё не рассчитана." : null;
         if (what == "sensitivity") return _p.Sensitivity == null ? "Чувствительность ещё не рассчитана." : null;
         if (what == "optimization") return _p.Optimization == null ? "Оптимизация ещё не выполнялась." : null;
+        if (what == "flapopt") return _p.HighLiftOptimization == null ? "Оптимизация механизации ещё не выполнялась." : null;
         if (_p.Mesh == null) return "Нет сетки.";
         if (what is "msh" or "su2" or "vtk" or "cgns") return null;
         if (_p.Solver == null) return "Нет решения.";
@@ -207,6 +209,7 @@ public partial class MainWindow
             case "series": await File.WriteAllTextAsync(path, ParameterSeries.ToCsv(_p.SeriesResultParameter, _p.SeriesResult), utf8); break;
             case "sensitivity": await File.WriteAllTextAsync(path, _p.Sensitivity!.ToCsv(), utf8); break;
             case "optimization": await File.WriteAllTextAsync(path, _p.Optimization!.ToCsv(), utf8); break;
+            case "flapopt": await File.WriteAllTextAsync(path, _p.HighLiftOptimization!.ToCsv(), utf8); break;
             case "msh": MeshImport.WriteGmsh(path, _p.Mesh!); break;
             case "su2": MeshImport.WriteSu2(path, _p.Mesh!); break;
             case "vtk": Fields.ExportVtk(path, _p.Mesh!, _p.Solver); break;

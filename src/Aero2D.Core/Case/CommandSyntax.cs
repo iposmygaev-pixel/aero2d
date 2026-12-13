@@ -102,6 +102,33 @@ public static class CommandSyntax
         }
     }
 
+    /// <summary>
+    /// Ключи оптимизации механизации: число расчётов, цель (cl, ld, cd), lift (Cl не ниже исходного), параметры
+    /// (flap — угол закрылка, gap, overlap, slat — угол предкрылка, slatgap). Если параметры названы — меняются только они.
+    /// </summary>
+    public static void ApplyFlapOptimizeOptions(HighLiftOptimizationSettings o, IEnumerable<string> keys)
+    {
+        var named = new List<SeriesParameter>();
+        foreach (var x in keys)
+        {
+            if (int.TryParse(x, NumberStyles.Integer, Ci, out int n)) { o.MaxEvaluations = n; continue; }
+            switch (x.ToLowerInvariant())
+            {
+                case "cd": o.Goal = OptimizationGoal.MinimizeDrag; break;
+                case "ld": o.Goal = OptimizationGoal.MaximizeLiftToDrag; break;
+                case "cl": o.Goal = OptimizationGoal.MaximizeLift; break;
+                case "lift": o.KeepLift = true; break;
+                case "flap": named.Add(SeriesParameter.FlapDeflection); break;
+                case "gap": named.Add(SeriesParameter.FlapGap); break;
+                case "overlap": named.Add(SeriesParameter.FlapOverlap); break;
+                case "slat": named.Add(SeriesParameter.SlatDeflection); break;
+                case "slatgap": named.Add(SeriesParameter.SlatGap); break;
+                default: throw new ArgumentException("Неизвестный параметр оптимизации механизации: " + x);
+            }
+        }
+        if (named.Count > 0) foreach (var v in o.Variables) v.Enabled = named.Contains(v.Parameter);
+    }
+
     /// <summary>Ключи мастера «naca=2412 mach=0.3 alpha=4 re=3e6 model=sa mesh=coarse yplus=1 chord=1».</summary>
     public static WizardSettings ParseWizard(IEnumerable<string> keys)
     {

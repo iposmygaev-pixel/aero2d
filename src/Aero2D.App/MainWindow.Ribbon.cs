@@ -146,6 +146,7 @@ public partial class MainWindow
         g = t.Group("Проектирование");
         g.Large("sensitivity", "Чувствительность", "Производные Cl, Cd, Cm по форме стенки (сопряжённый метод)", () => SelectPage("sensitivity"));
         g.Large("optimize", "Оптимизация", "Оптимизация формы профиля: минимум Cd или максимум Cl/Cd при ограничениях", () => SelectPage("optimize"));
+        g.Large("flap-optimize", "Механизация", "Оптимизация механизации: углы, зазоры и перекрытия закрылка и предкрылка", () => SelectPage("flap-optimize"));
 
         // ---- Результаты ----
         t = r.Tab("Результаты");
