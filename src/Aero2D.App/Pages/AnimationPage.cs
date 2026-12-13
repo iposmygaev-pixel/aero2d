@@ -243,7 +243,9 @@ public partial class MainWindow
     {
         var size = new PixelSize(Math.Max(1, (int)view.Bounds.Width), Math.Max(1, (int)view.Bounds.Height));
         using var bmp = new Avalonia.Media.Imaging.RenderTargetBitmap(size);
-        bmp.Render(view);
+        ViewPalette.ForceLight = true;
+        try { bmp.Render(view); }
+        finally { ViewPalette.ForceLight = false; if (view is GraphicsView gv) gv.Refresh(); else view.InvalidateVisual(); }
         var px = new byte[size.Width * size.Height * 4];
         var hnd = GCHandle.Alloc(px, GCHandleType.Pinned);
         try { bmp.CopyPixels(new PixelRect(size), hnd.AddrOfPinnedObject(), px.Length, size.Width * 4); }

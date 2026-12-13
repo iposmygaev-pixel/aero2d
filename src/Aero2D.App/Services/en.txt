@@ -1,0 +1,1678 @@
+# Английский интерфейс: строка на русском, под ней «= перевод». {0}, {1}… — подстановки (переводятся рекурсивно).
+# Записи без подстановок — точные строки; составные строки дополнительно разбираются по « — », «; », «. », «: », «, ».
+
+# ---------- консоль: команды ----------
+список команд
+= list of commands
+Команды:
+= Commands:
+построить сетку
+= build the mesh
+проверка сетки
+= mesh check
+импорт сетки Gmsh (.msh), SU2 (.su2), CGNS (.cgns) или Plot3D
+= import a Gmsh (.msh), SU2 (.su2), CGNS (.cgns) or Plot3D mesh
+Укажите путь к файлу сетки.
+= Specify the mesh file path.
+контур первого тела из файла координат (Selig/Lednicer)
+= contour of the first body from a coordinate file (Selig/Lednicer)
+Укажите путь к файлу координат.
+= Specify the coordinate file path.
+заменить контур тела (по умолчанию первого) профилем CST
+= replace a body contour (the first by default) with a CST airfoil
+Степень CST — целое число от 1 до 15.
+= The CST order is an integer from 1 to 15.
+Номер тела — от 1 до {0}.
+= Body number: 1 to {0}.
+В проекте нет тел.
+= The project has no bodies.
+правка контура тела мышью: опорные точки в окне геометрии (off — закончить)
+= edit a body contour with the mouse: control points in the geometry view (off — finish)
+Правка контура закончена.
+= Contour editing finished.
+сдвинуть опорную точку N правки контура на (DX, DY), м — то же, что перетаскивание мышью
+= move control point N by (DX, DY), m — same as dragging with the mouse
+Сначала включите правку контура: edit-contour.
+= Turn on contour editing first: edit-contour.
+Формат: drag-point N DX DY (номер опорной точки с 1, сдвиг в метрах).
+= Format: drag-point N DX DY (control point number from 1, offset in metres).
+Номер опорной точки — от 1 до {0}.
+= Control point number: 1 to {0}.
+предкрылок перед основным профилем (раздел «Механизация»)
+= slat ahead of the main airfoil («High lift» section)
+Укажите on или off.
+= Specify on or off.
+экспорт полей, истории, распределения по стенке, поляры, серии, чувствительности, оптимизации или сетки
+= export fields, history, wall distribution, polar, series, sensitivity, optimization or mesh
+Укажите вид экспорта и файл: export vtk|csv|hist|wall|polar|series|sensitivity|optimization|msh|su2 ФАЙЛ
+= Specify the export kind and file: export vtk|csv|hist|wall|polar|series|sensitivity|optimization|msh|su2 FILE
+записать сетку в формате Gmsh 2.2, SU2 или CGNS (по расширению; в CGNS — и поля решения)
+= write the mesh as Gmsh 2.2, SU2 or CGNS (by extension; CGNS also gets the solution fields)
+Укажите путь к файлу.
+= Specify the file path.
+число потоков решателя (0 — все ядра)
+= number of solver threads (0 — all cores)
+Потоков решателя: {0} (задано {1}; логических ядер {2})
+= Solver threads: {0} (set {1}; logical cores {2})
+адаптация сетки (по умолчанию — текущие параметры; aniso — четырёхугольники пополам поперёк перепада)
+= mesh adaptation (default — current settings; aniso — split quads in half across the gradient)
+инициализация (potential — поле панельного метода)
+= initialization (potential — panel-method field)
+выполнить N итераций
+= run N iterations
+поляра по углу потока
+= polar over flow angle
+серия расчётов по параметру
+= parameter series
+чувствительность к форме стенки (сопряжённый метод)
+= wall shape sensitivity (adjoint method)
+оптимизация формы профиля
+= airfoil shape optimization
+Неизвестный параметр: {0}
+= Unknown parameter: {0}
+оптимизация положения закрылка и предкрылка
+= flap and slat position optimization
+перенести оптимизированную форму в геометрию (точками или профилем CST)
+= transfer the optimized shape to the geometry (as points or a CST airfoil)
+Формат: apply-shape [cst [степень]].
+= Format: apply-shape [cst [order]].
+мастер новой задачи (без ключей — страница мастера)
+= new task wizard (no keys — wizard page)
+Проект мастера: {0}
+= Wizard project: {0}
+очередь фоновых заданий
+= background job queue
+Нет файла {0}
+= No file {0}
+Нет задания #{0}
+= No job #{0}
+автосохранение: записать копию сейчас или задать интервал (0 — выкл.)
+= autosave: write a copy now or set the interval (0 — off)
+Автосохранение: каждые {0} мин, папка {1}
+= Autosave: every {0} min, folder {1}
+Автосохранение: выключено
+= Autosave: off
+Копия записана: {0}
+= Copy written: {0}
+Копия не нужна (проект не изменён) или идёт расчёт.
+= No copy needed (project unchanged) or a calculation is running.
+отчёт по расчёту (PDF — печатью в браузере Chrome/Edge/Chromium)
+= calculation report (PDF — printed by Chrome/Edge/Chromium)
+Укажите файл: report ФАЙЛ.html или ФАЙЛ.pdf
+= Specify the file: report FILE.html or FILE.pdf
+сравнение с другим расчётом
+= compare with another run
+Сравнение не открыто: compare ФАЙЛ.a2d
+= No comparison open: compare FILE.a2d
+Сравнение закрыто.
+= Comparison closed.
+Сначала откройте расчёт B: compare ФАЙЛ.a2d
+= Open run B first: compare FILE.a2d
+Поле: {0}
+= Field: {0}
+Нет решения текущего проекта.
+= The current project has no solution.
+экспериментальные точки на графике
+= experimental points on plots
+Экспериментальных кривых: {0}
+= Experimental curves: {0}
+Экспериментальные точки удалены.
+= Experimental points removed.
+список шаблонов или новый проект из шаблона
+= list templates or create a project from a template
+Нет шаблона «{0}». Список: template
+= No template «{0}». List: template
+список готовых примеров или открыть пример (с сеткой и решением)
+= list ready-made examples or open one (with mesh and solution)
+Папка примеров не найдена.
+= Examples folder not found.
+Нет примера «{0}». Список: example
+= No example «{0}». List: example
+линии тока с гребёнки перед телом
+= streamlines from a rake ahead of the body
+график текущей величины контуров вдоль отрезка
+= plot of the current contour quantity along a segment
+нестационарный расчёт (двойной шаг по времени)
+= unsteady calculation (dual time stepping)
+Нестационарный расчёт: Δt = {0} с, {1} шагов, до {2} внутр. итераций
+= Unsteady calculation: Δt = {0} s, {1} steps, up to {2} inner iterations
+Стационарный расчёт
+= Steady calculation
+массовый расход через граничные зоны, кг/с на 1 м размаха
+= mass flow through boundary zones, kg/s per 1 m of span
+Нет решения.
+= No solution.
+{0} кг/с
+= {0} kg/s
+{0} Вт/м размаха
+= {0} W/m of span
+баланс{0}
+= balance{0}
+качание тела: амплитуда (°), частота (Гц), ось, верт. колебания (м)
+= body pitching: amplitude (°), frequency (Hz), axis, plunge (m)
+Движение тела: θ₀ = {0}°, f = {1} Гц (k = {2}), ось x = {3}, h₀ = {4} м
+= Body motion: θ₀ = {0}°, f = {1} Hz (k = {2}), axis x = {3}, h₀ = {4} m
+Движение тела выключено
+= Body motion off
+схема невязких потоков
+= inviscid flux scheme
+Схема потоков: {0}
+= Flux scheme: {0}
+отменить изменение параметров
+= undo a parameter change
+повторить отменённое изменение
+= redo an undone change
+остановить расчёт
+= stop the calculation
+отчёт по силам
+= force report
+панельный метод
+= panel method
+контуры: {0}
+= contours: {0}
+Укажите поле: {0}
+= Specify the field: {0}
+векторы скорости
+= velocity vectors
+распределение Cp по стенке
+= Cp distribution along the wall
+тепловой поток из стенок в газ; с зоной — распределение q по стенке
+= heat flux from walls into the gas; with a zone — q along the wall
+Теплообмен считается только для сжимаемого вязкого течения.
+= Heat transfer is computed only for compressible viscous flow.
+угол потока во всех зонах дальнего поля и входа
+= flow angle in all far-field and inlet zones
+Угол потока = {0}°
+= Flow angle = {0}°
+число Маха во входных зонах и дальнем поле
+= Mach number in inlet and far-field zones
+число Рейнольдса по опорной длине (меняет давление или вязкость)
+= Reynolds number based on reference length (changes pressure or viscosity)
+профиль NACA первого тела
+= NACA airfoil of the first body
+Профиль NACA {0}. Перестройте сетку.
+= NACA {0} airfoil. Rebuild the mesh.
+модель течения
+= flow model
+Модель: {0}
+= Model: {0}
+любой параметр проекта по пути: set structured.surfacepoints 80, set setup.controls.cflmax 200
+= any project parameter by path: set structured.surfacepoints 80, set setup.controls.cflmax 200
+значение параметра проекта по пути
+= value of a project parameter by path
+числа Куранта
+= Courant numbers
+CFL изменено.
+= CFL changed.
+открыть проект
+= open a project
+сохранить проект
+= save the project
+экспорт полей в VTK
+= export fields to VTK
+кадры нестационарного расчёта: показ, экспорт, удаление
+= unsteady frames: show, export, delete
+Записано кадров: {0}, через {1} шаг(а)
+= Frames recorded: {0}, every {1} step(s)
+Записано кадров: {0}
+= Frames recorded: {0}
+Кадры удалены.
+= Frames deleted.
+Нет записанных кадров.
+= No recorded frames.
+вписать изображение
+= fit the view
+очистить консоль
+= clear the console
+Неизвестная команда. help — список команд.
+= Unknown command. help — list of commands.
+Не хватает аргументов: {0}
+= Missing arguments: {0}
+Неверный аргумент: {0}
+= Invalid argument: {0}
+список шаблонов
+= list of templates
+
+# ---------- использование команд: слова-заполнители ----------
+usage:ФАЙЛ
+= FILE
+usage:ГРАД
+= DEG
+usage:ЧИСЛО
+= NUMBER
+usage:НАЧ
+= START
+usage:МАКС
+= MAX
+usage:ПУТЬ
+= PATH
+usage:ЗНАЧЕНИЕ
+= VALUE
+usage:КОД
+= CODE
+usage:ТЕЛО
+= BODY
+usage:СТЕПЕНЬ
+= ORDER
+usage:степень
+= order
+usage:МИНУТ
+= MINUTES
+usage:ПОЛЕ
+= FIELD
+usage:ЗОНА
+= ZONE
+usage:шагов
+= steps
+usage:расчётов
+= evaluations
+usage:имя
+= name
+usage:файл
+= file
+usage:зона
+= zone
+usage:поле
+= field
+usage:от
+= from
+usage:до
+= to
+usage:шаг
+= step
+usage:кадр
+= frame
+usage:команды
+= commands
+usage:внутр.
+= inner
+usage:ось_
+= axis_
+usage:доля
+= fraction
+
+# ---------- сетка ----------
+Импорт сетки
+= Import mesh
+Сетки Gmsh, SU2, CGNS и Plot3D
+= Gmsh, SU2, CGNS and Plot3D meshes
+Сначала постройте сетку.
+= Build the mesh first.
+Для этого критерия нужно решение: выполните расчёт.
+= This criterion needs a solution: run the calculation.
+Отмечено для измельчения: {0} из {1} ячеек (без учёта баланса 2:1).
+= Marked for refinement: {0} of {1} cells (before 2:1 balancing).
+Постановка изменена — решение переносится как есть, новые параметры применятся при запуске.
+= The setup has changed — the solution is carried over as is; new settings apply at the next run.
+Адаптация сетки…
+= Adapting mesh…
+Адаптация: отмечено {0}, разбито {1} (с балансом 2:1), ячеек {2} → {3}, макс. уровень {4}; решение перенесено ({5} с).
+= Adaptation: marked {0}, split {1} (with 2:1 balancing), cells {2} → {3}, max level {4}; solution transferred ({5} s).
+Адаптация: отмечено {0}, разбито {1} (с балансом 2:1), поделено пополам {2}, ячеек {3} → {4}, макс. уровень {5}; решение перенесено ({6} с).
+= Adaptation: marked {0}, split {1} (with 2:1 balancing), halved {2}, cells {3} → {4}, max level {5}; solution transferred ({6} s).
+Качество: мин. ортогональное {0}, многоугольных ячеек (висячие узлы) {1}.
+= Quality: min orthogonal {0}, polygonal cells (hanging nodes) {1}.
+Качество: мин. ортогональное {0}, макс. скошенность {1}, мин. площадь {2} м²
+= Quality: min orthogonal {0}, max skewness {1}, min area {2} m²
+Сетка адаптирована
+= Mesh adapted
+Перестроение сетки сбросит текущее решение.
+= Rebuilding the mesh resets the current solution.
+Построение сетки…
+= Building mesh…
+Построение сетки: {0}…
+= Building mesh: {0}…
+Сетка построена
+= Mesh built
+Сетки нет.
+= No mesh.
+Сетка построена за {0} с: ячеек {1} (треуг. {2}, четырёхуг. {3}, прочих {4}), граней {5}, узлов {6}.
+= Mesh built in {0} s: {1} cells ({2} tri, {3} quad, {4} other), {5} faces, {6} nodes.
+Сетка: {0} ячеек, максимальный уровень измельчения {1}.
+= Mesh: {0} cells, max refinement level {1}.
+Сетка: {0} ячеек
+= Mesh: {0} cells
+{0} ячеек, область {1}
+= {0} cells, domain {1}
+Ячеек: {0}  Граней: {1}  Узлов: {2}
+= Cells: {0}  Faces: {1}  Nodes: {2}
+Зоны: {0}
+= Zones: {0}
+{0} граней — {1}
+= {0} faces — {1}
+{0} граней — нет условия
+= {0} faces — no condition
+Ячеек с ортогональным качеством < {0}: {1}
+= Cells with orthogonal quality < {0}: {1}
+{0} м
+= {0} m
+Adaptation — ур. {0}
+= Adaptation — level {0}
+ур. {0}
+= level {0}
+
+# ---------- проект ----------
+Проект из шаблона «{0}»: {1}
+= Project from template «{0}»: {1}
+Дальше: Сетка → Инициализация → Расчёт (или команды mesh, init, it).
+= Next: Mesh → Initialization → Run (or the commands mesh, init, it).
+Создан новый проект: профиль NACA 0012, C-сетка, невязкое течение M = 0.5, α = 2°.
+= New project: NACA 0012 airfoil, C-grid, inviscid flow M = 0.5, α = 2°.
+Открыть проект
+= Open project
+Проект Aero2D
+= Aero2D project
+Чтение {0}
+= Reading {0}
+Открыт проект {0}: сетка {1} ячеек, есть данные решения
+= Opened project {0}: mesh {1} cells, solution data present
+Открыт проект {0}: сетка {1} ячеек
+= Opened project {0}: mesh {1} cells
+Открыт проект {0}
+= Opened project {0}
+Проект открыт
+= Project opened
+Пример «{0}». Сохранить свою копию — «Сохранить как…».
+= Example «{0}». To keep your own copy use «Save as…».
+Сохранить проект
+= Save project
+Дождитесь окончания расчёта перед сохранением.
+= Wait for the calculation to finish before saving.
+Сохранение…
+= Saving…
+Проект сохранён: {0} (с данными решения)
+= Project saved: {0} (with solution data)
+Проект сохранён: {0}
+= Project saved: {0}
+Сохранено
+= Saved
+Импорт координат профиля (Selig/Lednicer)
+= Import airfoil coordinates (Selig/Lednicer)
+Координаты
+= Coordinates
+Импортирован контур «{0}»: {1} точек.
+= Imported contour «{0}»: {1} points.
+Импортировано точек: {0}
+= Points imported: {0}
+Экспорт VTK
+= Export VTK
+Экспорт CSV (ячейки)
+= Export CSV (cells)
+Экспорт истории
+= Export history
+Распределение по стенке
+= Wall distribution
+Экспорт поляры
+= Export polar
+Экспорт серии расчётов
+= Export parameter series
+Экспорт чувствительности
+= Export sensitivity
+Экспорт истории оптимизации
+= Export optimization history
+Экспорт сетки Gmsh
+= Export Gmsh mesh
+Экспорт сетки SU2
+= Export SU2 mesh
+Экспорт CGNS (сетка и поля)
+= Export CGNS (mesh and fields)
+Экспорт оптимизации механизации
+= Export high-lift optimization
+Неизвестный вид экспорта: {0}
+= Unknown export kind: {0}
+Поляра ещё не рассчитана.
+= The polar has not been calculated yet.
+Серия ещё не рассчитана.
+= The series has not been calculated yet.
+Чувствительность ещё не рассчитана.
+= Sensitivity has not been calculated yet.
+Оптимизация ещё не выполнялась.
+= No optimization has been run yet.
+Оптимизация механизации ещё не выполнялась.
+= No high-lift optimization has been run yet.
+Оптимизация формы ещё не выполнялась.
+= No shape optimization has been run yet.
+Нет сетки.
+= No mesh.
+Дождитесь окончания расчёта.
+= Wait for the calculation to finish.
+Записан {0}
+= Written {0}
+Сохранить изображение
+= Save image
+Руководство не найдено рядом с программой; онлайн-версия: {0}
+= The manual was not found next to the program; online version: {0}
+Aero2D — руководство пользователя
+= Aero2D — user manual
+Руководство: {0}
+= Manual: {0}
+Не удалось открыть {0}
+= Could not open {0}
+Версия {0}
+= Version {0}
+Численное решение двумерных задач аэродинамики: построение геометрии и сеток (O/C, треугольные, гибридные), панельный метод с пограничным слоем, метод конечных объёмов (Эйлер, Навье–Стокс, RANS Спаларта–Аллмараса и k-ω SST, несжимаемый вариант), постобработка и экспорт в VTK/CSV.
+= Numerical solution of two-dimensional aerodynamics problems: geometry and meshes (O/C, triangular, hybrid), panel method with boundary layer, finite-volume method (Euler, Navier–Stokes, RANS Spalart–Allmaras and k-ω SST, incompressible variant), post-processing and export to VTK/CSV.
+Нечего повторять
+= Nothing to redo
+Нечего отменять
+= Nothing to undo
+Повторено
+= Redone
+Отменено
+= Undone
+Повтор изменения параметров.
+= Parameter change redone.
+Отмена изменения параметров. Сетка и решение не изменяются: после отмены правок геометрии перестройте сетку.
+= Parameter change undone. Mesh and solution are unchanged: after undoing geometry edits, rebuild the mesh.
+Проект «{0}» изменён. Сохранить изменения?
+= Project «{0}» has been modified. Save changes?
+Геометрия изменена — перестройте сетку
+= Geometry changed — rebuild the mesh
+Тело «{0}»: {1}
+= Body «{0}»: {1}
+
+# ---------- лента: подсказки ----------
+Новый проект (Ctrl+N)
+= New project (Ctrl+N)
+Открыть проект (Ctrl+O)
+= Open project (Ctrl+O)
+Сохранить (Ctrl+S)
+= Save (Ctrl+S)
+Отменить (Ctrl+Z)
+= Undo (Ctrl+Z)
+Повторить (Ctrl+Y)
+= Redo (Ctrl+Y)
+Запуск расчёта (F6)
+= Run calculation (F6)
+Остановить расчёт
+= Stop calculation
+Новый проект из шаблона типовой задачи
+= New project from a typical-problem template
+Мастер новой задачи: профиль, режим, модель и сетка за несколько шагов
+= New task wizard: airfoil, flow conditions, model and mesh in a few steps
+Открыть проект *.a2d (Ctrl+O)
+= Open a *.a2d project (Ctrl+O)
+Недавно открытые и сохранённые проекты
+= Recently opened and saved projects
+Открыть готовый пример: проект с сеткой и решением
+= Open a ready-made example: project with mesh and solution
+Сохранить проект с сеткой и решением (Ctrl+S)
+= Save the project with mesh and solution (Ctrl+S)
+Сохранить под другим именем
+= Save under another name
+Импорт координат профиля (Selig/Lednicer, .dat) в первое тело
+= Import airfoil coordinates (Selig/Lednicer, .dat) into the first body
+Импорт сетки Gmsh (.msh), SU2 (.su2), CGNS (.cgns) или Plot3D (.x, .xyz, .p3d)
+= Import a Gmsh (.msh), SU2 (.su2), CGNS (.cgns) or Plot3D (.x, .xyz, .p3d) mesh
+Поля решения для ParaView (*.vtk)
+= Solution fields for ParaView (*.vtk)
+Значения в центрах ячеек
+= Cell-centre values
+История невязок и сил
+= Residual and force history
+Распределение Cp и Cf по стенке
+= Cp and Cf along the wall
+Таблица поляры
+= Polar table
+Сетка в формате Gmsh 2.2 (*.msh) с зонами границ
+= Mesh in Gmsh 2.2 format (*.msh) with boundary zones
+Сетка в формате SU2 (*.su2) с зонами границ
+= Mesh in SU2 format (*.su2) with boundary zones
+Сетка, зоны границ и поля решения в формате CGNS/HDF5 (*.cgns)
+= Mesh, boundary zones and solution fields in CGNS/HDF5 format (*.cgns)
+Сохранить текущий вид в PNG (Ctrl+P)
+= Save the current view as PNG (Ctrl+P)
+Отчёт по расчёту одним файлом: HTML или PDF
+= Single-file calculation report: HTML or PDF
+Сравнить с другим расчётом: силы, Cp, разность полей
+= Compare with another run: forces, Cp, field difference
+Экспериментальные точки из CSV на графиках
+= Experimental points from CSV on plots
+Язык интерфейса, автосохранение
+= Interface language, autosave
+Фоновые расчёты проектов и сценариев по очереди
+= Background calculations of projects and scripts, one by one
+Код NACA, хорда, угол установки, положение
+= NACA code, chord, incidence, position
+Добавить второе тело (например, закрылок)
+= Add a second body (for example, a flap)
+Добавить тело из файла координат
+= Add a body from a coordinate file
+Приблизить к телу
+= Zoom to body
+Структурированная O-сетка вокруг тела
+= Structured O-grid around the body
+Структурированная C-сетка со следом — для профилей с острой кромкой
+= Structured C-grid with wake — for airfoils with a sharp trailing edge
+Неструктурированная треугольная сетка, несколько тел
+= Unstructured triangular mesh, several bodies
+Призматические слои у стенки + треугольники
+= Prism layers at the wall + triangles
+Канал с бугорком — внутренняя задача
+= Channel with a bump — internal flow
+Сетка из файла Gmsh (.msh), SU2 (.su2), CGNS (.cgns) или Plot3D
+= Mesh from a Gmsh (.msh), SU2 (.su2), CGNS (.cgns) or Plot3D file
+Параметры сетки выбранного типа
+= Settings of the selected mesh type
+Построить сетку (F5)
+= Build mesh (F5)
+Сетка в формате Gmsh 2.2 с зонами границ
+= Mesh in Gmsh 2.2 format with boundary zones
+Сетка в формате SU2 с зонами границ
+= Mesh in SU2 format with boundary zones
+Сетка в формате CGNS/HDF5 с зонами границ (и поля, если есть решение)
+= Mesh in CGNS/HDF5 format with boundary zones (and fields, if solved)
+Критерий адаптации: градиент, скачки, область, граница
+= Adaptation criterion: gradient, shocks, region, boundary
+Измельчить сетку по критерию и перенести решение
+= Refine the mesh by the criterion and transfer the solution
+Показать ячейки, которые будут измельчены
+= Show the cells that will be refined
+Проверка сетки: объёмы, замкнутость ячеек
+= Mesh check: volumes, closed cells
+Метрики качества и подсветка плохих ячеек
+= Quality metrics and poor-cell highlighting
+Список и переименование граничных зон
+= List and rename boundary zones
+Тип решателя: на основе плотности или несжимаемый
+= Solver type: density based or incompressible
+Невязкая, ламинарная, турбулентная (SA, k-ω SST)
+= Inviscid, laminar, turbulent (SA, k-ω SST)
+Свойства газа или жидкости
+= Gas or liquid properties
+Условия на зонах границы
+= Conditions on boundary zones
+Опорные величины для коэффициентов
+= Reference values for coefficients
+Качание и вертикальные колебания тела (нестационарный расчёт)
+= Body pitching and plunging (unsteady calculation)
+Схема потоков, порядок, ограничитель
+= Flux scheme, order, limiter
+CFL, схема по времени, линейный решатель
+= CFL, time scheme, linear solver
+Критерии сходимости по невязкам и по силам
+= Convergence criteria on residuals and forces
+Стационарный или нестационарный расчёт (двойной шаг по времени)
+= Steady or unsteady calculation (dual time stepping)
+Начальное поле по граничным условиям
+= Initial field from boundary conditions
+Запустить итерации (F6)
+= Run iterations (F6)
+Прервать расчёт
+= Abort the calculation
+Число итераций, обновление графики
+= Number of iterations, graphics update
+Серия расчётов по углу потока
+= Series over flow angle
+Серия расчётов по числу Маха, Рейнольдса, параметрам закрылка и предкрылка
+= Series over Mach, Reynolds, flap and slat parameters
+Быстрая оценка: панельный метод с пограничным слоем
+= Quick estimate: panel method with boundary layer
+Очередь заданий: расчёты проектов и сценариев в фоне
+= Job queue: projects and scripts in the background
+Производные Cl, Cd, Cm по форме стенки (сопряжённый метод)
+= Derivatives of Cl, Cd, Cm with respect to wall shape (adjoint method)
+Оптимизация формы профиля: минимум Cd или максимум Cl/Cd при ограничениях
+= Airfoil shape optimization: minimum Cd or maximum Cl/Cd with constraints
+Оптимизация механизации: углы, зазоры и перекрытия закрылка и предкрылка
+= High-lift optimization: flap and slat angles, gaps and overlaps
+Заливка поля величины
+= Filled field contours
+Линии тока от гребёнки
+= Streamlines from a rake
+Кадры нестационарного расчёта: просмотр, GIF, MP4, PNG
+= Unsteady frames: playback, GIF, MP4, PNG
+Cp, Cf, y+ по стенке
+= Cp, Cf, y+ along the wall
+Величина вдоль произвольного отрезка
+= Quantity along an arbitrary segment
+Cl, Cd, Cm, составляющие давления и трения
+= Cl, Cd, Cm, pressure and friction parts
+Вся расчётная область (двойной щелчок по графике)
+= Whole domain (double-click on the view)
+Рёбра сетки поверх заливки
+= Mesh edges over the fill
+Граничные зоны разными цветами
+= Boundary zones in different colours
+Руководство пользователя (F1)
+= User manual (F1)
+Список команд консоли
+= List of console commands
+Структурированные O/C-сетки строятся для одного тела — для нескольких тел выберите треугольную или гибридную.
+= Structured O/C-grids are built for one body — for several bodies choose triangular or hybrid.
+Тип сетки: {0}
+= Mesh type: {0}
+Тип сетки: {0} — постройте сетку (F5)
+= Mesh type: {0} — build the mesh (F5)
+постройте сетку (F5)
+= build the mesh (F5)
+Демо-задача: {0}
+= Demo task: {0}
+
+# ---------- расчёт ----------
+Начальное поле — потенциальное течение (панельный метод).
+= Initial field — potential flow (panel method).
+Решение инициализировано ({0} с): {1} уравнений, {2} ячеек. Решатель: {3}, {4}.
+= Solution initialized ({0} s): {1} equations, {2} cells. Solver: {3}, {4}.
+Опорные: V = {0} м/с, ρ = {1} кг/м³, p = {2} Па, L = {3} м
+= Reference: V = {0} m/s, ρ = {1} kg/m³, p = {2} Pa, L = {3} m
+Опорные: q∞ = {0} Па, S = {1} м², L = {2} м
+= Reference: q∞ = {0} Pa, S = {1} m², L = {2} m
+Инициализировано
+= Initialized
+Параметры постановки изменены — расчёт продолжается с текущего поля.
+= Setup parameters changed — the calculation continues from the current field.
+Изменён набор уравнений — решение инициализировано заново.
+= The set of equations has changed — the solution was re-initialized.
+Расчёт…
+= Calculating…
+Расчёт: до {0} итераций, критерий сходимости {1}, потоков {2}
+= Run: up to {0} iterations, convergence criterion {1}, {2} threads
+итер  {0}         Cl         Cd    CFL  лин.ит  с/итер
+= iter  {0}         Cl         Cd    CFL  lin.it  s/iter
+Итерация {0}, невязка {1}
+= Iteration {0}, residual {1}
+Решение сошлось за {0} итераций ({1} с).
+= Converged in {0} iterations ({1} s).
+Расчёт остановлен пользователем на итерации {0}.
+= Calculation stopped by the user at iteration {0}.
+Выполнено {0} итераций ({1} с), критерий сходимости не достигнут.
+= {0} iterations done ({1} s), convergence criterion not reached.
+Отклонено шагов: {0} (невязка после шага росла более чем в {1} раза — шаг повторён с меньшим CFL).
+= Rejected steps: {0} (the residual grew more than {1}× after the step — the step was repeated with a smaller CFL).
+Откатов к лучшему состоянию: {0} (невязка превысила наименьшую более чем в {1} раз — расчёт продолжен с него с меньшим CFL).
+= Rollbacks to the best state: {0} (the residual exceeded its minimum more than {1}× — the run continued from it with a smaller CFL).
+Ограничитель заморожен на итерации {0}: невязка перестала снижаться из-за его переключений у скачков; позже снова пересчитывался.
+= Limiter frozen at iteration {0}: the residual stalled because of its switching at shocks; it was recomputed again later.
+Ограничитель заморожен на итерации {0}: невязка перестала снижаться из-за его переключений у скачков.
+= Limiter frozen at iteration {0}: the residual stalled because of its switching at shocks.
+Cl = {0}  Cd = {1} (давл. {2}, трение {3})  Cm = {4}
+= Cl = {0}  Cd = {1} (pressure {2}, friction {3})  Cm = {4}
+Решение сошлось
+= Converged
+Расчёт завершён
+= Calculation finished
+Нестационарный расчёт…
+= Unsteady calculation…
+Нестационарный расчёт: {0} шагов по {1} с, до {2} внутренних итераций (снижение невязки в {3} раз), {4}
+= Unsteady calculation: {0} steps of {1} s, up to {2} inner iterations (residual reduction {3}×), {4}
+Движение тела: качание θ₀ = {0}° вокруг ({1}; {2}), h₀ = {3} м, f = {4} Гц, k = {5}, {6} шагов на период
+= Body motion: pitching θ₀ = {0}° about ({1}; {2}), h₀ = {3} m, f = {4} Hz, k = {5}, {6} steps per period
+шаг    время, с  внутр.         Cl         Cd
+= step    time, s   inner         Cl         Cd
+Шаг {0}, t = {1} с
+= Step {0}, t = {1} s
+Выполнено шагов: {0}, t = {1} с ({2} с).
+= Steps done: {0}, t = {1} s ({2} s).
+Выполнено шагов: {0}, t = {1} с. Запуск продолжает расчёт с текущего момента.
+= Steps done: {0}, t = {1} s. Run continues from the current time.
+Нестационарный расчёт завершён
+= Unsteady calculation finished
+Поляра…
+= Polar…
+Поляра: {0} точек, α от {1} до {2}° с шагом {3}°, до {4} итераций на точку.
+= Polar: {0} points, α from {1} to {2}° in steps of {3}°, up to {4} iterations per point.
+Поляра: α = {0}°, итерация {1}, невязка {2}
+= Polar: α = {0}°, iteration {1}, residual {2}
+α = {0}°  Cl = {1}  Cd = {2}  Cm = {3}  итераций {4} — не сошлась
+= α = {0}°  Cl = {1}  Cd = {2}  Cm = {3}  iterations {4} — not converged
+α = {0}°  Cl = {1}  Cd = {2}  Cm = {3}  итераций {4} (сходимость: {5})
+= α = {0}°  Cl = {1}  Cd = {2}  Cm = {3}  iterations {4} (convergence: {5})
+{0}  Cl = {1}  Cd = {2}  Cm = {3}  итераций {4} — не сошлась
+= {0}  Cl = {1}  Cd = {2}  Cm = {3}  iterations {4} — not converged
+{0}  Cl = {1}  Cd = {2}  Cm = {3}  итераций {4} (сходимость: {5})
+= {0}  Cl = {1}  Cd = {2}  Cm = {3}  iterations {4} (convergence: {5})
+невязки
+= residuals
+силы
+= forces
+Поляра остановлена пользователем.
+= Polar stopped by the user.
+Поляра: рассчитано {0} точек за {1} с. Поле решения — для последней точки.
+= Polar: {0} points calculated in {1} s. The solution field is for the last point.
+Поляра рассчитана
+= Polar calculated
+Поляра: {0}
+= Polar: {0}
+Остановка…
+= Stopping…
+Панельный метод ({0} мс):
+= Panel method ({0} ms):
+Панельный метод: α = {0}°, M = {1}, Re = {2}
+= Panel method: α = {0}°, M = {1}, Re = {2}
+Панельный метод: Cp, α = {0}°
+= Panel method: Cp, α = {0}°
+Верх
+= Upper
+Низ
+= Lower
+верх
+= upper
+низ
+= lower
+{0} — итерация {1}
+= {0} — iteration {1}
+Невязки (нормированные)
+= Residuals (normalized)
+Итерация
+= Iteration
+Невязка
+= Residual
+Петля гистерезиса
+= Hysteresis loop
+Добавка к углу атаки Δα, °
+= Angle-of-attack increment Δα, °
+Коэффициент
+= Coefficient
+Время, с
+= Time, s
+Распределение по стенке: {0}
+= Wall distribution: {0}
+x, м
+= x, m
+Панельный
+= Panel
+Aero2D {0} — двумерная аэродинамика: панельный метод, Эйлер, Навье–Стокс, RANS (SA).
+= Aero2D {0} — two-dimensional aerodynamics: panel method, Euler, Navier–Stokes, RANS (SA).
+Порядок работы: Геометрия → Сетка → Постановка → Решение → Результаты. Команда help — список команд консоли.
+= Workflow: Geometry → Mesh → Setup → Solution → Results. The help command lists console commands.
+Выбор отрезка отменён
+= Segment selection cancelled
+ОШИБКА: {0}
+= ERROR: {0}
+Ошибка: {0}
+= Error: {0}
+ячейка {0}
+= cell {0}
+
+# ---------- анимация, правка контура ----------
+{0} — t = {1} с, шаг {2}, кадр {3} из {4}
+= {0} — t = {1} s, step {2}, frame {3} of {4}
+Кадры записываются во время нестационарного расчёта (страница «Время»): поле решения через каждые несколько шагов. Когда кадров становится больше заданного числа, запись прореживается вдвое — кадры всегда охватывают весь расчёт с постоянным интервалом.
+= Frames are recorded during an unsteady calculation («Time» page): the solution field every few steps. When the number of frames exceeds the limit, recording is thinned by half — the frames always cover the whole run at a constant interval.
+Кадров пока нет.
+= No frames yet.
+Кадров: {0}, через {1} шаг(а); t = {2} … {3} с; память {4} МБ.
+= Frames: {0}, every {1} step(s); t = {2} … {3} s; memory {4} MB.
+Показывается величина, выбранная на странице «Контуры» (или векторы скорости). При уходе со страницы и перед расчётом восстанавливается текущее решение.
+= Shows the quantity selected on the «Contours» page (or velocity vectors). Leaving the page or starting a run restores the current solution.
+Кадр {0} из {1}
+= Frame {0} of {1}
+Для MP4 нужна программа ffmpeg (https://ffmpeg.org) в PATH или в переменной AERO2D_FFMPEG. Без неё анимацию можно сохранить в GIF.
+= MP4 needs ffmpeg (https://ffmpeg.org) in PATH or in the AERO2D_FFMPEG variable. Without it the animation can be saved as GIF.
+Сохранить кадры (к имени добавится номер)
+= Save frames (a number is appended to the name)
+Сохранить анимацию
+= Save animation
+Запись анимации…
+= Writing animation…
+Записан {0} ({1} кадров, {2}×{3}, {4} кадр/с)
+= Written {0} ({1} frames, {2}×{3}, {4} fps)
+MP4 не записан: {0}
+= MP4 not written: {0}
+Записан {0} ({1} кадров, {2}×{3})
+= Written {0} ({1} frames, {2}×{3})
+Записано {0} кадров PNG: {1}
+= Written {0} PNG frames: {1}
+Правка контура «{0}» мышью: перетаскивайте синие квадраты. Двойной щелчок по пустому месту — вписать вид.
+= Editing contour «{0}» with the mouse: drag the blue squares. Double-click an empty spot to fit the view.
+Контур после правки пересекает сам себя — правка отменена. Уменьшите сдвиг или радиус влияния.
+= The edited contour intersects itself — the edit was undone. Reduce the offset or the radius of influence.
+Правка отменена: самопересечение контура
+= Edit undone: contour self-intersection
+Контур «{0}» изменён — перестройте сетку
+= Contour «{0}» changed — rebuild the mesh
+Контур «{0}» изменён
+= Contour «{0}» changed
+
+# ---------- шаблоны задач ----------
+Профиль, дозвуковое невязкое течение
+= Airfoil, subsonic inviscid flow
+NACA 0012, M = 0.5, α = 2°, уравнения Эйлера, C-сетка. Быстрая проверка: сходится за ~150 итераций.
+= NACA 0012, M = 0.5, α = 2°, Euler equations, C-grid. Quick check: converges in ~150 iterations.
+Профиль, трансзвуковое невязкое течение
+= Airfoil, transonic inviscid flow
+NACA 0012, M = 0.8, α = 1.25° (AGARD-AR-211), уравнения Эйлера, C-сетка. Скачок на верхней стороне x/c ≈ 0.62.
+= NACA 0012, M = 0.8, α = 1.25° (AGARD-AR-211), Euler equations, C-grid. Shock on the upper side at x/c ≈ 0.62.
+Профиль, турбулентное течение (RANS SA)
+= Airfoil, turbulent flow (RANS SA)
+NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, модель Спаларта–Аллмараса (NASA TMR). Сетка со сгущением к стенке, y⁺ ≈ 1. Расчёт длительный.
+= NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, Spalart–Allmaras model (NASA TMR). Mesh clustered to the wall, y⁺ ≈ 1. Long calculation.
+Профиль, турбулентное течение (RANS k-ω SST)
+= Airfoil, turbulent flow (RANS k-ω SST)
+NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, модель k-ω SST (Ментер, 2003; NASA TMR). Сетка со сгущением к стенке, y⁺ ≈ 1. Расчёт длительный.
+= NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, k-ω SST model (Menter, 2003; NASA TMR). Mesh clustered to the wall, y⁺ ≈ 1. Long calculation.
+Цилиндр, ламинарное несжимаемое течение
+= Cylinder, laminar incompressible flow
+Круговой цилиндр, Re = 40, несжимаемый решатель, гибридная сетка. Эталон: Cd ≈ 1.5–1.6, длина зоны возврата L/D ≈ 2.2.
+= Circular cylinder, Re = 40, incompressible solver, hybrid mesh. Reference: Cd ≈ 1.5–1.6, recirculation length L/D ≈ 2.2.
+Нагретый цилиндр, теплообмен
+= Heated cylinder, heat transfer
+Круговой цилиндр D = 1 м с температурой стенки 330 К в потоке воздуха 300 К, M = 0.1, Re = 40, сжимаемый ламинарный расчёт, гибридная сетка. Эталон — среднее число Нуссельта: корреляции Хилперта и Черчилля–Бернштейна дают 3.4 (±10 %), численные расчёты — около 3.2.
+= Circular cylinder D = 1 m with wall temperature 330 K in a 300 K air stream, M = 0.1, Re = 40, compressible laminar calculation, hybrid mesh. Reference — mean Nusselt number: the Hilpert and Churchill–Bernstein correlations give 3.4 (±10 %), numerical studies about 3.2.
+Шар, осесимметричное течение
+= Sphere, axisymmetric flow
+Шар D = 1 м, M = 0.1, Re = 100, сжимаемый ламинарный расчёт в осесимметричной постановке: считается полуплоскость над осью, грани на оси — условие симметрии. O-сетка. Эталон: Cd ≈ 1.09 (Клифт, Грейс, Вебер).
+= Sphere D = 1 m, M = 0.1, Re = 100, compressible laminar axisymmetric calculation: the half-plane above the axis is solved, faces on the axis are symmetry. O-grid. Reference: Cd ≈ 1.09 (Clift, Grace, Weber).
+Течение в круглой трубе
+= Flow in a circular pipe
+Труба радиусом 0.5 м и длиной 10 м, Re = 50 по диаметру, сжимаемый ламинарный расчёт в осесимметричной постановке. Эталон — течение Пуазейля: скорость на оси 2U, профиль u = 2U(1 − r²/R²).
+= Pipe of radius 0.5 m and length 10 m, Re = 50 based on diameter, compressible laminar axisymmetric calculation. Reference — Poiseuille flow: centreline velocity 2U, profile u = 2U(1 − r²/R²).
+Пластина, ламинарно-турбулентный переход
+= Flat plate, laminar–turbulent transition
+Плоская пластина длиной 1 м, M = 0.1, Re = 6·10⁵ на длину, Tu = 3.3 %, μt/μ = 12 (опыт ERCOFTAC T3A). Модель k-ω SST с переходом γ–Re_θt. Эталон: Cf идёт по Блазиусу 0.664/√Re_x, минимум около Re_x ≈ 10⁵, далее — турбулентная ветвь 0.0576·Re_x^−0.2.
+= Flat plate 1 m long, M = 0.1, Re = 6·10⁵ based on length, Tu = 3.3 %, μt/μ = 12 (ERCOFTAC T3A experiment). k-ω SST model with γ–Re_θt transition. Reference: Cf follows Blasius 0.664/√Re_x, minimum near Re_x ≈ 10⁵, then the turbulent branch 0.0576·Re_x^−0.2.
+Цилиндр, вихревая дорожка (нестационарный)
+= Cylinder, vortex street (unsteady)
+Круговой цилиндр, Re = 100, несжимаемый ламинарный нестационарный расчёт (BDF2). Эталон: число Струхаля St ≈ 0.165, Cd ≈ 1.33.
+= Circular cylinder, Re = 100, incompressible laminar unsteady calculation (BDF2). Reference: Strouhal number St ≈ 0.165, Cd ≈ 1.33.
+Качающийся профиль (нестационарный)
+= Pitching airfoil (unsteady)
+NACA 0012, M = 0.3, качание ±2° вокруг четверти хорды с приведённой частотой k = 0.1, уравнения Эйлера. Петля гистерезиса Cl(α), сравнение с теорией Теодорсена. 48 шагов на период, 3 периода.
+= NACA 0012, M = 0.3, pitching ±2° about the quarter chord at reduced frequency k = 0.1, Euler equations. Hysteresis loop Cl(α), comparison with Theodorsen theory. 48 steps per period, 3 periods.
+Каверна с подвижной крышкой, Re = 100
+= Lid-driven cavity, Re = 100
+Квадратная каверна, крышка движется со скоростью 1 м/с, несжимаемый ламинарный решатель. Эталон: профили скорости Ghia et al. (1982).
+= Square cavity, the lid moves at 1 m/s, incompressible laminar solver. Reference: velocity profiles of Ghia et al. (1982).
+Два тела, неструктурированная сетка
+= Two bodies, unstructured mesh
+Профиль NACA 4412 и закрылок NACA 0012 за ним, M = 0.3, α = 4°, уравнения Эйлера, треугольная сетка.
+= NACA 4412 airfoil with a NACA 0012 flap behind it, M = 0.3, α = 4°, Euler equations, triangular mesh.
+Профиль с однощелевым закрылком
+= Airfoil with a single-slotted flap
+NACA 4412 с закрылком NACA 4415 (хорда 0.4, как в опытах Адэра и Хорна), отклонение 20°, зазор 2 %, перекрытие 1 %, угол установки 4°. M = 0.2, уравнения Эйлера, треугольная сетка. Зазор, перекрытие и углы меняются в узле «Геометрия».
+= NACA 4412 with a NACA 4415 flap (chord 0.4, as in the Adair and Horne experiments), deflection 20°, gap 2 %, overlap 1 %, incidence 4°. M = 0.2, Euler equations, triangular mesh. Gap, overlap and angles are changed in the «Geometry» node.
+Профиль с однощелевым закрылком, RANS SA
+= Airfoil with a single-slotted flap, RANS SA
+Тот же профиль с закрылком, что в шаблоне «flap1», в вязком турбулентном течении: M = 0.15, Re = 1.8·10⁶, модель Спаларта–Аллмараса, гибридная сетка с призматическим слоем (y⁺ ≈ 1). Сходится по силам за ~350 итераций (~2 мин). Невязкий расчёт завышает Cl: 3.25 против 2.69 с вязкостью.
+= The same flapped airfoil as in template «flap1», in viscous turbulent flow: M = 0.15, Re = 1.8·10⁶, Spalart–Allmaras model, hybrid mesh with a prism layer (y⁺ ≈ 1). Forces converge in ~350 iterations (~2 min). The inviscid calculation overpredicts Cl: 3.25 versus 2.69 with viscosity.
+Профиль с двухщелевым закрылком
+= Airfoil with a double-slotted flap
+NACA 4412, дефлектор NACA 4412 (хорда 0.15, 15°) и закрылок NACA 4415 (хорда 0.3, 35°), зазоры 1.5 и 2 %, угол установки 4°. M = 0.2, уравнения Эйлера, треугольная сетка. Зазоры, перекрытия и углы меняются в узле «Геометрия».
+= NACA 4412, NACA 4412 vane (chord 0.15, 15°) and NACA 4415 flap (chord 0.3, 35°), gaps 1.5 and 2 %, incidence 4°. M = 0.2, Euler equations, triangular mesh. Gaps, overlaps and angles are changed in the «Geometry» node.
+Профиль с двухщелевым закрылком (решение Эйлера)
+= Airfoil with a double-slotted flap (Euler solution)
+Профиль с предкрылком и закрылком
+= Airfoil with a slat and a flap
+Трёхэлементный профиль: предкрылок NACA 4412 (хорда 0.15, носок вниз на 25°, зазор и перекрытие 2 %), основной NACA 4412 и однощелевой закрылок NACA 4415 (хорда 0.3, 30°), угол установки 4°. M = 0.2, уравнения Эйлера, треугольная сетка. Предкрылок снимает пик разрежения у носка основного профиля.
+= Three-element airfoil: NACA 4412 slat (chord 0.15, nose down 25°, gap and overlap 2 %), NACA 4412 main element and NACA 4415 single-slotted flap (chord 0.3, 30°), incidence 4°. M = 0.2, Euler equations, triangular mesh. The slat removes the suction peak at the main-element nose.
+
+# ---------- пояснения страниц ----------
+Перетаскивайте синие квадраты в окне «Геометрия»; соседние точки контура сдвигаются плавно в пределах радиуса влияния (доля периметра). Каждая правка — шаг отмены (Ctrl+Z). После правки тело хранится точками в координатах области: хорда — его длина по x, угол установки 0.
+= Drag the blue squares in the «Geometry» view; neighbouring contour points move smoothly within the radius of influence (fraction of the perimeter). Each edit is one undo step (Ctrl+Z). After an edit the body is stored as points in domain coordinates: the chord is its length in x, incidence 0.
+Серия расчётов по числу Маха, Рейнольдса, углу потока или параметрам механизации. Параметры потока меняются во всех зонах входа и дальнего поля, и каждая точка продолжает решение предыдущей. Параметры закрылка и предкрылка меняют геометрию: для каждой точки сетка строится заново.
+= A series of calculations over Mach number, Reynolds number, flow angle or high-lift parameters. Flow parameters are changed in all inlet and farfield zones, and each point continues from the previous solution. Flap and slat parameters change the geometry: the mesh is rebuilt for every point.
+Точек: {0}. Текущее значение: {1}. Число Рейнольдса задаётся по опорной длине; у сжимаемого решателя оно меняется давлением набегающего потока (M и T сохраняются).
+= Points: {0}. Current value: {1}. The Reynolds number is based on the reference length; for the compressible solver it is changed through the freestream pressure (M and T are kept).
+Серия: {0}, {1} точек ({2}), до {3} итераций на точку.
+= Series: {0}, {1} points ({2}), up to {3} iterations per point.
+Серия: {0}, итерация {1}, невязка {2}
+= Series: {0}, iteration {1}, residual {2}
+Серия остановлена пользователем.
+= Series stopped by the user.
+Серия: рассчитано {0} точек за {1} с. Поле решения и сетка — для последней точки.
+= Series: {0} points calculated in {1} s. The solution field and mesh are for the last point.
+Серия рассчитана
+= Series calculated
+Серия расчётов…
+= Series of calculations…
+Дискретный сопряжённый метод: одна дополнительная линейная задача даёт производные Cl, Cd или Cm по смещению каждой точки стенки. Красные штрихи — смещение стенки наружу (в поток) увеличивает величину, синие — уменьшает; длина пропорциональна чувствительности. Нужно сошедшееся стационарное решение.
+= Discrete adjoint method: one extra linear problem gives the derivatives of Cl, Cd or Cm with respect to the displacement of every wall point. Red ticks — moving the wall outward (into the flow) increases the quantity, blue — decreases it; the length is proportional to the sensitivity. A converged steady solution is required.
+{0}, зона «{1}», {2} точек. Наибольшая по модулю: {3} при x/c = {4} ({5}).
+= {0}, zone «{1}», {2} points. Largest magnitude: {3} at x/c = {4} ({5}).
+Нет решения: сначала выполните расчёт.
+= No solution: run the calculation first.
+Нет решения: сначала выполните расчёт
+= No solution: run the calculation first
+Сопряжённая задача…
+= Adjoint problem…
+Чувствительность: {0}.
+= Sensitivity: {0}.
+Чувствительность: узел {0} из {1}
+= Sensitivity: node {0} of {1}
+Расчёт чувствительности остановлен.
+= Sensitivity calculation stopped.
+Чувствительность рассчитана
+= Sensitivity calculated
+Чувствительность: {0} (красный — рост при смещении наружу)
+= Sensitivity: {0} (red — increase when moved outward)
+Форма меняется горбами Хикса–Хенна на верхней и нижней сторонах (носок и задняя кромка неподвижны), сетка деформируется без перестроения, расчёт на каждом шаге продолжается с предыдущего решения. Градиенты — сопряжённым методом (два решения сопряжённой задачи на шаг, независимо от числа параметров) или конечными разностями (расчёт течения на каждый параметр). Ограничения: Cl не ниже исходного, толщина не меньше исходной.
+= The shape is changed by Hicks–Henne bumps on the upper and lower sides (the nose and trailing edge are fixed), the mesh is deformed without rebuilding, and each step continues from the previous solution. Gradients come from the adjoint method (two adjoint solutions per step, regardless of the number of parameters) or from finite differences (one flow calculation per parameter). Constraints: Cl not below the initial value, thickness not below the initial value.
+Форма переносится в тело с зоной оптимизации: точками контура или профилем CST степени 8 (гладкая форма, её удобно менять весами). У профиля с механизацией элементы становятся явными телами. Затем сетка строится заново.
+= The shape is transferred to the body of the optimization zone: as contour points or as a CST airfoil of degree 8 (a smooth shape that is easy to change via weights). For a high-lift airfoil the elements become explicit bodies. The mesh is then rebuilt.
+Оптимизация формы…
+= Shape optimization…
+Оптимизация: шаг {0}
+= Optimization: step {0}
+Оптимизация остановлена пользователем.
+= Optimization stopped by the user.
+Оптимизация: {0} шагов за {1} с. Сетка и решение — для итоговой формы.
+= Optimization: {0} steps in {1} s. The mesh and solution are for the final shape.
+Оптимизация завершена
+= Optimization finished
+Пунктир — исходная форма, красная линия — оптимизированная
+= Dashed — initial shape, red line — optimized
+Оптимизация: Cd и Cl по шагам (принятые шаги)
+= Optimization: Cd and Cl per step (accepted steps)
+шаг
+= step
+Линии тока строятся через точки, равномерно расположенные на отрезке (гребёнке), в обе стороны по потоку. Поле скорости интерполируется в узлы сетки; линия заканчивается у стенки, на внешней границе или в точке застоя.
+= Streamlines pass through points evenly spaced on a segment (rake), upstream and downstream. The velocity field is interpolated to mesh nodes; a line ends at a wall, at the outer boundary or at a stagnation point.
+Линии тока: {0} из {1} (точки старта вне области пропущены).
+= Streamlines: {0} of {1} (start points outside the domain are skipped).
+Значения интерполируются из узлов сетки; точки внутри тел и вне области пропускаются. По оси X — расстояние от начала отрезка.
+= Values are interpolated from mesh nodes; points inside bodies and outside the domain are skipped. The X axis is the distance from the segment start.
+{0} вдоль линии
+= {0} along the line
+Расстояние от начала, м
+= Distance from start, m
+График вдоль линии: {0} из {1} точек в расчётной области.
+= Line plot: {0} of {1} points inside the domain.
+Щёлкните начало отрезка в графическом окне (Esc — отмена)
+= Click the segment start in the view (Esc — cancel)
+Щёлкните конец отрезка
+= Click the segment end
+Отрезок задан
+= Segment set
+{0}, хорда {1} м, зона «{2}»
+= {0}, chord {1} m, zone «{2}»
+Профили задаются кодом NACA (4 или 5 цифр, 6-я серия: 65-410, 64(2)-415, 64-212 a=0.5, серия 6A: 64A010), параметрами CST или PARSEC, импортом координат в формате Selig/Lednicer. Несколько тел (например, профиль с закрылком) поддерживаются треугольными и гибридными сетками.
+= Airfoils are defined by a NACA code (4 or 5 digits, 6-series: 65-410, 64(2)-415, 64-212 a=0.5, 6A-series: 64A010), by CST or PARSEC parameters, or by importing Selig/Lednicer coordinates. Several bodies (for example, an airfoil with a flap) are supported by triangular and hybrid meshes.
+Механизация (закрылок, предкрылок)
+= High lift (flap, slat)
+Дефлектор (передний элемент)
+= Vane (front element)
+Закрылок (задний элемент)
+= Flap (rear element)
+Сетка переключена на треугольную: структурированная O/C-сетка строится только для одного тела.
+= Mesh switched to triangular: a structured O/C-grid is built only for one body.
+Предкрылок ставится над носком основного профиля: зазор — расстояние от его задней кромки до контура основного профиля, перекрытие — на сколько эта кромка заходит за носок (вдоль хорды), угол — носком вниз.
+= The slat is placed over the nose of the main airfoil: gap — distance from its trailing edge to the main-airfoil contour, overlap — how far that edge extends past the nose (along the chord), angle — nose down.
+Выберите вид закрылка или включите предкрылок — тела проекта заменятся элементами, заданными параметрами щелей.
+= Choose a flap type or enable the slat — the project bodies will be replaced by elements defined by the slot parameters.
+Зазор — наименьшее расстояние от задней кромки переднего элемента до следующего; перекрытие — на сколько носок следующего элемента выдвинут вперёд кромки (отрицательное — щель позади). Углы закрылка и дефлектора отсчитываются от хорды основного профиля (вниз — положительные), угол установки поворачивает всю систему вокруг 1/4 хорды. Размеры — в долях хорды. Тела «main», «vane», «flap» перестраиваются при каждом изменении; ручные правки тел заменяются.
+= Gap — the smallest distance from the trailing edge of the front element to the next one; overlap — how far the nose of the next element extends forward of that edge (negative — the slot is behind). Flap and vane angles are measured from the main-airfoil chord (down is positive); incidence rotates the whole system about 1/4 chord. Sizes are fractions of chord. Bodies «main», «vane», «flap» are rebuilt on every change; manual body edits are replaced.
+Механизация отключена: тела не изменены
+= High lift disabled: bodies unchanged
+Тела механизации перестроены
+= High-lift bodies rebuilt
+Каждая сторона: y = √x·(1 − x)·Σ wᵢ·Bᵢ(x) + x·Δ/2, Bᵢ — многочлены Бернштейна; веса — числа через пробел (их число задаёт степень, до 16), у нижней стороны обычно отрицательные. Δ — толщина задней кромки.
+= Each side: y = √x·(1 − x)·Σ wᵢ·Bᵢ(x) + x·Δ/2, Bᵢ — Bernstein polynomials; weights are space-separated numbers (their count sets the degree, up to 16), usually negative for the lower side. Δ — trailing-edge thickness.
+PARSEC: радиус носка, положение (x, y) и кривизна y'' верхней и нижней точек сторон, ордината и толщина задней кромки, её направление и угол клина. Размеры — в долях хорды.
+= PARSEC: leading-edge radius, position (x, y) and curvature y'' of the upper and lower crests, trailing-edge ordinate and thickness, its direction and wedge angle. Sizes are fractions of chord.
+Угол установки — поворот вокруг четверти хорды (положительный — нос вверх). Смещение задаёт положение передней кромки.
+= Incidence — rotation about the quarter chord (positive — nose up). The offset sets the leading-edge position.
+Тело «{0}»: профиль CST степени {1} ({2} весов на сторону), отклонение от прежнего контура до {3} хорды.
+= Body «{0}»: CST airfoil of degree {1} ({2} weights per side), deviation from the previous contour up to {3} chord.
+O-сетка: слои маршем по нормали и эллиптическое сглаживание (Уинслоу). Высоты заданы в хордах.
+= O-grid: layers marched along the normal with elliptic smoothing (Winslow). Heights are given in chords.
+C-сетка с разрезом по следу за задней кромкой. Для RANS берите высоту 1-й ячейки ~1e-5 хорды (y+ ≈ 1 при Re ~ 10⁶).
+= C-grid with a cut along the wake behind the trailing edge. For RANS use a first-cell height of ~1e-5 chord (y+ ≈ 1 at Re ~ 10⁶).
+Триангуляция Делоне с улучшением Рупперта; размер ячейки растёт от тел к внешней границе.
+= Delaunay triangulation with Ruppert refinement; cell size grows from the bodies to the outer boundary.
+Автоматическое число слоёв: верхний слой по высоте близок к шагу по поверхности — плавный переход к треугольникам. В узких зазорах (между телами, у закрылка) толщина слоёв уменьшается до 40 % зазора, чтобы слои не пересекались.
+= Automatic number of layers: the top layer height is close to the surface spacing — a smooth transition to triangles. In narrow gaps (between bodies, at the flap) the layer thickness is reduced to 40 % of the gap so that layers do not intersect.
+Gmsh: ASCII-формат 2.2 или 4.1 (треугольники, четырёхугольники; для элементов высокого порядка берутся угловые узлы). Зоны границ — физические группы линий. SU2: ASCII, NDIME= 2, ячейки 5 и 9, зоны — маркеры (MARKER_TAG). CGNS: файл HDF5, двумерная база; неструктурированные зоны (TRI, QUAD, MIXED; зоны границ — разделы BAR и ГУ ZoneBC) и структурированные (ГУ — диапазоны индексов). Plot3D: текстовый формат, один или несколько блоков, 2D или 3D (берётся плоскость k = 1); совпадающие узлы (разрезы O/C-сеток, стыки блоков) сливаются. В Plot3D нет имён границ — удобно называть зоны по контурам.
+= Gmsh: ASCII format 2.2 or 4.1 (triangles, quadrilaterals; corner nodes are taken for high-order elements). Boundary zones are physical line groups. SU2: ASCII, NDIME= 2, cells 5 and 9, zones are markers (MARKER_TAG). CGNS: HDF5 file, two-dimensional base; unstructured zones (TRI, QUAD, MIXED; boundary zones are BAR sections and ZoneBC) and structured ones (BCs are index ranges). Plot3D: text format, one or several blocks, 2D or 3D (plane k = 1 is taken); coincident nodes (O/C-grid cuts, block interfaces) are merged. Plot3D has no boundary names — it is convenient to name zones after contours.
+Прямоугольный канал (вход слева, выход справа) с бугорком на нижней стенке — для внутренних задач и проверки решателя.
+= Rectangular channel (inlet on the left, outlet on the right) with a bump on the lower wall — for internal flows and solver verification.
+Сетка ещё не построена.
+= The mesh has not been built yet.
+Ортогональное качество
+= Orthogonal quality
+Ортогональное качество ячеек
+= Cell orthogonal quality
+Скошенность
+= Skewness
+Скошенность ячеек
+= Cell skewness
+Удлинение
+= Aspect ratio
+Удлинение ячеек
+= Cell aspect ratio
+Площадь
+= Area
+Площадь ячеек, м²
+= Cell area, m²
+Подсветить ОК ниже
+= Highlight OQ below
+Ортогональное качество: 0 — плохо, 1 — идеально (рекомендуется > 0.1). Скошенность: 0 — идеально, > 0.9 — плохо.
+= Orthogonal quality: 0 — poor, 1 — ideal (> 0.1 recommended). Skewness: 0 — ideal, > 0.9 — poor.
+Re по хорде ≈ {0}: для y+ = 1 высота 1-го слоя ≈ {1} м (оценка по трению пластины).
+= Chord Re ≈ {0}: for y+ = 1 the first-layer height ≈ {1} m (flat-plate friction estimate).
+Re по хорде ≈ {0}: для y+ = 1 высота 1-го слоя ≈ {1} м (оценка по трению пластины). Будет использовано {2} м.
+= Chord Re ≈ {0}: for y+ = 1 the first-layer height ≈ {1} m (flat-plate friction estimate). {2} m will be used.
+Отмеченные ячейки делятся на 4 (треугольники) или на четырёхугольники вокруг центра; у соседей появляются висячие узлы — такие ячейки считаются многоугольниками. Уровни соседних ячеек отличаются не более чем на 1. Решение переносится консервативно (линейная реконструкция с ограничителем), расчёт продолжается с перенесённого поля. Анизотропно: четырёхугольник, у которого величина меняется в основном вдоль одной пары рёбер (скачок поперёк C-сетки), делится пополам поперёк скачка — ячеек вдвое меньше, чем при дроблении на четыре.
+= Marked cells are split into 4 (triangles) or into quadrilaterals around the centre; neighbours get hanging nodes — such cells are treated as polygons. Levels of neighbouring cells differ by at most 1. The solution is transferred conservatively (linear reconstruction with a limiter), and the run continues from the transferred field. Anisotropic: a quadrilateral whose quantity changes mainly across one pair of edges (a shock across a C-grid) is split in half across the shock — half as many cells as with splitting into four.
+Градиент: измельчаются ячейки с наибольшим перепадом величины между соседями. Скачки: перепад давления в зонах сжатия. Вытянутые пристеночные ячейки по умолчанию не измельчаются. Чтобы вернуться к исходной сетке, постройте её заново (F5).
+= Gradient: cells with the largest jump of the quantity between neighbours are refined. Shocks: pressure jump in compression zones. Stretched near-wall cells are not refined by default. To return to the original mesh, rebuild it (F5).
+Цвета зон на графике: стенка — чёрный, далее синий, красный, зелёный…
+= Zone colours in the view: wall — black, then blue, red, green…
+Подбираются углы отклонения, зазоры и перекрытия закрылка и предкрылка. Каждая конфигурация — новая геометрия и сетка, поэтому используется поиск по образцу без производных: из лучшей точки пробуются шаги ± по каждому параметру, удачный шаг повторяется, а если ни один не улучшил цель — шаги уменьшаются вдвое. Поиск заканчивается, когда шаги уменьшились в 8 раз или исчерпано число расчётов. В невязком расчёте нет отрыва, и Cl растёт с углом закрылка до верхней границы — для подбора по Cl используйте вязкий расчёт (шаблон «flap1-sa»).
+= Flap and slat deflections, gaps and overlaps are tuned. Each configuration is a new geometry and mesh, so a derivative-free pattern search is used: steps ± in every parameter are tried from the best point, a successful step is repeated, and if none improves the objective the steps are halved. The search ends when the steps have shrunk 8 times or the number of calculations is exhausted. An inviscid calculation has no separation, and Cl grows with flap angle up to the upper bound — to tune for Cl use a viscous calculation (template «flap1-sa»).
+Оптимизация механизации…
+= High-lift optimization…
+Оптимизация механизации: расчёт {0}
+= High-lift optimization: calculation {0}
+Оптимизация механизации остановлена — восстановлена исходная конфигурация.
+= High-lift optimization stopped — the initial configuration was restored.
+Оптимизация механизации: {0} расчётов за {1} с. В проекте — лучшая конфигурация с сеткой и решением.
+= High-lift optimization: {0} calculations in {1} s. The project holds the best configuration with its mesh and solution.
+Оптимизация механизации завершена
+= High-lift optimization finished
+Оптимизация механизации: Cl и Cl/Cd по расчётам (маркеры — улучшения)
+= High-lift optimization: Cl and Cl/Cd per calculation (markers — improvements)
+расчёт
+= calculation
+лучшие
+= best
+Оптимизация механизации не выполнялась.
+= High-lift optimization has not been run.
+Ошибка построения страницы: {0}
+= Page build error: {0}
+Cp по стенке
+= Cp along the wall
+Cf по стенке
+= Cf along the wall
+Поляра Cl(α)
+= Polar Cl(α)
+Поляра Cd(α)
+= Polar Cd(α)
+Поляра Cm(α)
+= Polar Cm(α)
+Поляра Cl(Cd)
+= Polar Cl(Cd)
+Серия (Cl)
+= Series (Cl)
+Отчёт одним файлом: постановка, сетка, сходимость, силы, распределения по стенке, поляра, серия, оптимизация, сравнение и экспериментальные точки. Графики — векторные (SVG), снимки окон встроены в файл. PDF печатается из HTML браузером Chrome, Edge или Chromium без окна; если браузер не найден, откройте HTML и напечатайте в PDF.
+= Single-file report: setup, mesh, convergence, forces, wall distributions, polar, series, optimization, comparison and experimental points. Plots are vector (SVG), view snapshots are embedded in the file. PDF is printed from the HTML by a headless Chrome, Edge or Chromium; if no browser is found, open the HTML and print it to PDF.
+Графика (контуры, сетка)
+= Graphics (contours, mesh)
+Браузер для PDF: {0}
+= Browser for PDF: {0}
+Браузер для PDF не найден: доступен только HTML.
+= No browser for PDF found: only HTML is available.
+Сохранить отчёт PDF
+= Save PDF report
+Сохранить отчёт
+= Save report
+Снимок «{0}» не добавлен: {1}
+= Snapshot «{0}» not added: {1}
+Отчёт…
+= Report…
+Записан отчёт {0}
+= Report written {0}
+PDF не создан: {0}
+= PDF not created: {0}
+Записан HTML: {0}
+= HTML written: {0}
+Текущий расчёт (A) сравнивается с другим проектом с решением (B, файл *.a2d): таблица сил, распределения по стенке на одном графике (B — пунктиром) и разность полей B − A на сетке A. Если сетки разные, поле B интерполируется в центры ячеек A; вне области B разность не определена.
+= The current run (A) is compared with another project with a solution (B, a *.a2d file): force table, wall distributions on one plot (B dashed) and the field difference B − A on mesh A. If the meshes differ, field B is interpolated to the cell centres of A; outside domain B the difference is undefined.
+Сначала получите решение текущего проекта.
+= Obtain a solution of the current project first.
+Расчёт для сравнения
+= Run to compare with
+Сравнение с «{0}»
+= Comparison with «{0}»
+Сравнение невозможно: {0}
+= Comparison not possible: {0}
+Разность B − A: {0}
+= Difference B − A: {0}
+Точки из файла CSV или текста (два столбца: x и y; разделители «;», табуляция, запятая или пробелы; заголовки и комментарии пропускаются; дополнительные столбцы — ещё кривые с тем же x) накладываются чёрными кружками на график выбранного вида и попадают в отчёт. Для Cp и Cf x — в долях хорды. Точки сохраняются в проекте.
+= Points from a CSV or text file (two columns: x and y; separators «;», tab, comma or spaces; headers and comments are skipped; extra columns are more curves with the same x) are drawn as black circles on the plot of the selected kind and go into the report. For Cp and Cf, x is a fraction of chord. Points are saved in the project.
+{0} — {1}, {2} точек
+= {0} — {1}, {2} points
+Таблица
+= Table
+Загружено {0} кривых ({1} точек) для графика «{2}» из {3}
+= Loaded {0} curves ({1} points) for plot «{2}» from {3}
+Файл не прочитан: {0}
+= File not read: {0}
+{0} (эксперимент)
+= {0} (experiment)
+Нет решения — доступны только метрики сетки.
+= No solution — only mesh metrics are available.
+Шаг, пикселей
+= Spacing, pixels
+Контуры текущей величины под векторами
+= Contours of the current quantity under the vectors
+Фон
+= Background
+Векторы прорежены по экранной сетке; длина пропорциональна модулю скорости.
+= Vectors are thinned on a screen grid; length is proportional to velocity magnitude.
+Коэффициент давления Cp
+= Pressure coefficient Cp
+Коэффициент трения Cf
+= Skin-friction coefficient Cf
+Давление, Па
+= Pressure, Pa
+Тепловой поток q, Вт/м²
+= Heat flux q, W/m²
+Температура стенки, К
+= Wall temperature, K
+Число Стантона St
+= Stanton number St
+Число Нуссельта Nu
+= Nusselt number Nu
+Ось Cp направлена вниз (как принято для профилей). Если есть результат панельного метода, он добавляется для сравнения.
+= The Cp axis points down (as usual for airfoils). If a panel-method result exists, it is added for comparison.
+Тепловой поток q — из стенки в газ. St = q/(ρ·U·cp·(T_w − T_ref)), Nu = q·L/(λ·(T_w − T_ref)) по опорным величинам (T_ref = {0} К, L = {1} м).
+= Heat flux q — from the wall into the gas. St = q/(ρ·U·cp·(T_w − T_ref)), Nu = q·L/(λ·(T_w − T_ref)) using reference values (T_ref = {0} K, L = {1} m).
+График невязок обновляется во время расчёта.
+= The residual plot is updated during the calculation.
+История невязок и сил (CSV)…
+= Residual and force history (CSV)…
+Распределение по стенке (CSV)…
+= Wall distribution (CSV)…
+Постановка изменена — перестройте сетку (ось симметрии)
+= Setup changed — rebuild the mesh (symmetry axis)
+Сжимаемый решатель на основе плотности: консервативные переменные, схема Роу/Русанова, неявное интегрирование по псевдовремени. Подходит для дозвуковых и трансзвуковых течений.
+= Density-based compressible solver: conservative variables, Roe/Rusanov scheme, implicit pseudo-time integration. Suitable for subsonic and transonic flows.
+Несжимаемый решатель (метод искусственной сжимаемости Чорина): переменные p/ρ, u, v. Граничные условия задаются скоростью, плотность постоянна.
+= Incompressible solver (Chorin artificial compressibility): variables p/ρ, u, v. Boundary conditions are set by velocity, density is constant.
+Осесимметричная постановка: ось x — ось вращения, y — радиус. Считается полуплоскость y ≥ 0; сетка вокруг тела обрезается по оси автоматически (зона «axis», условие симметрии), у канала нижняя сторона становится осью трубы. Силы, расходы и тепловые потоки — на полный оборот, площадь отсчёта — миделево сечение πr².
+= Axisymmetric setup: the x axis is the axis of rotation, y is the radius. The half-plane y ≥ 0 is solved; a mesh around a body is clipped at the axis automatically (zone «axis», symmetry condition), for a channel the lower side becomes the pipe axis. Forces, mass flows and heat fluxes are for the full revolution, the reference area is the frontal area πr².
+Решение не инициализировано.
+= The solution is not initialized.
+Выполнено итераций: {0}
+= Iterations done: {0}
+Уравнения Эйлера: вязкость не учитывается, на стенке — условие непротекания.
+= Euler equations: viscosity is ignored, slip condition on the wall.
+Ламинарные уравнения Навье–Стокса. Нужна сетка, разрешающая пограничный слой.
+= Laminar Navier–Stokes equations. Needs a mesh that resolves the boundary layer.
+RANS с двухпараметрической моделью k-ω SST (Ментер, 2003): k-ω у стенки, k-ε во внешнем потоке. Лучше предсказывает отрыв при положительном градиенте давления. Сетка у стенки — y+ ≈ 1.
+= RANS with the two-equation k-ω SST model (Menter, 2003): k-ω near the wall, k-ε in the outer flow. Better predicts separation in adverse pressure gradients. Near-wall mesh — y+ ≈ 1.
+k-ω SST с моделью ламинарно-турбулентного перехода γ–Re_θt (Лэнгтри–Ментер, 2009): ещё два уравнения — перемежаемость γ и число Рейнольдса начала перехода Re_θt. Положение перехода зависит от интенсивности турбулентности набегающего потока Tu и градиента давления; учитывается отрывной переход. Нужна сетка с y+ ≈ 1 и достаточным сгущением вдоль стенки в зоне перехода. Tu на входе задаётся в граничных условиях; чтобы Tu не затухала до тела, включите поддерживающие члены (Решение → Методы).
+= k-ω SST with the γ–Re_θt laminar–turbulent transition model (Langtry–Menter, 2009): two more equations — intermittency γ and the transition-onset Reynolds number Re_θt. The transition location depends on the freestream turbulence intensity Tu and the pressure gradient; separation-induced transition is included. Needs a mesh with y+ ≈ 1 and enough streamwise clustering in the transition region. Inlet Tu is set in the boundary conditions; to keep Tu from decaying before the body, enable the sustaining terms (Solution → Methods).
+RANS с однопараметрической моделью Спаларта–Аллмараса. Сетка у стенки — y+ ≈ 1 (высота 1-й ячейки ~1e-5…1e-6 хорды).
+= RANS with the one-equation Spalart–Allmaras model. Near-wall mesh — y+ ≈ 1 (first-cell height ~1e-5…1e-6 chord).
+SA-neg: ν̃ может быть отрицательной, уравнение остаётся устойчивым на грубых сетках и при больших CFL.
+= SA-neg: ν̃ may be negative, the equation stays stable on coarse meshes and at large CFL.
+SA-RC: порождение умножается на f_r1 — μt снижается в вихрях и на выпуклых стенках, растёт на вогнутых.
+= SA-RC: production is multiplied by f_r1 — μt decreases in vortices and on convex walls, increases on concave ones.
+Скопировать параметры дальнего поля во все зоны дальнего поля
+= Copy farfield parameters to all farfield zones
+Параметры зоны «{0}» скопированы во все зоны дальнего поля.
+= Parameters of zone «{0}» copied to all farfield zones.
+Граничное условие
+= Boundary condition
+Вход по расходу: задана нормальная к границе плотность потока массы G = ρ·Vn
+= Mass-flow inlet: the mass flux normal to the boundary G = ρ·Vn is set
+и полная температура T0
+= and the total temperature T0
+; статическое давление берётся из потока, модуль скорости подбирается так, чтобы расход был равен заданному. «Статическое давление» — только для начального поля и опорных величин.
+= ; static pressure is taken from the flow, the velocity magnitude is adjusted so that the mass flow equals the given one. «Static pressure» is only for the initial field and reference values.
+Длина зоны {0} м, расход на 1 м размаха {1} кг/с.
+= Zone length {0} m, mass flow per 1 m span {1} kg/s.
+Текущий расход через зону: {0} кг/с на 1 м размаха (положительный — из области).
+= Current mass flow through the zone: {0} kg/s per 1 m span (positive — out of the domain).
+Сверхзвуковой вход доступен только для сжимаемого решателя.
+= Supersonic inlet is available only for the compressible solver.
+Теплоизолированная стенка: тепловой поток равен нулю, температура поверхности — восстановления.
+= Adiabatic wall: zero heat flux, the surface temperature is the recovery temperature.
+Изотермическая стенка: задана температура поверхности.
+= Isothermal wall: the surface temperature is set.
+Заданный тепловой поток из стенки в газ (отрицательный — стенка охлаждает газ).
+= Prescribed heat flux from the wall into the gas (negative — the wall cools the gas).
+Теплоотдача наружу через стенку: q = (T_внеш − T_w)/(1/h + δ/λ). Это сопряжённый теплообмен в приближении тонкой стенки: теплопроводность вдоль стенки не учитывается. При δ = 0 — только теплоотдача с внешней стороны.
+= Heat transfer outward through the wall: q = (T_ext − T_w)/(1/h + δ/λ). This is conjugate heat transfer in the thin-wall approximation: conduction along the wall is ignored. With δ = 0 — only the outer-side heat transfer.
+Тепловой поток из зоны в газ: {0} Вт на 1 м размаха.
+= Heat flux from the zone into the gas: {0} W per 1 m span.
+Подвижная стенка: учитывается касательная к стенке составляющая скорости; трение считается по относительной скорости.
+= Moving wall: the tangential velocity component of the wall is taken into account; friction is based on the relative velocity.
+V∞ = {0} м/с, ρ∞ = {1} кг/м³
+= V∞ = {0} m/s, ρ∞ = {1} kg/m³
+V∞ = {0} м/с, ρ∞ = {1} кг/м³, Re (по опорной длине) = {2}
+= V∞ = {0} m/s, ρ∞ = {1} kg/m³, Re (reference length) = {2}
+Дальнее поле: характеристическое условие (инварианты Римана) — направление потока задаётся углом (угол атаки).
+= Farfield: characteristic condition (Riemann invariants) — the flow direction is set by an angle (angle of attack).
+Вычислять по дальнему полю / входу автоматически
+= Compute from farfield / inlet automatically
+Используются для коэффициентов Cp, Cl, Cd, Cm. Площадь для 2D — хорда × 1 м.
+= Used for the coefficients Cp, Cl, Cd, Cm. Area for 2D — chord × 1 m.
+Гармоническое движение тела как целого: качание θ(t) = θₘ + θ₀·sin ωt вокруг оси и вертикальные колебания h(t) = h₀·sin(ωt + φ). Расчёт ведётся в системе координат, связанной с телом: сетка не деформируется, потоки через грани считаются по скорости относительно сетки, в уравнение импульса добавляется источник −Ω×ρu, направление набегающего потока поворачивается вместе с телом. Положительный угол — нос вверх (рост угла атаки).
+= Harmonic rigid-body motion: pitching θ(t) = θₘ + θ₀·sin ωt about an axis and plunging h(t) = h₀·sin(ωt + φ). The calculation is done in a body-fixed frame: the mesh is not deformed, face fluxes use the velocity relative to the mesh, a source −Ω×ρu is added to the momentum equation, and the freestream direction rotates with the body. Positive angle — nose up (increasing angle of attack).
+Приведённая частота k = ωL/(2U) = {0}; период {1} с = {2} L/U. Квазистационарный режим — k < 0.05, сильная нестационарность — k > 0.2.
+= Reduced frequency k = ωL/(2U) = {0}; period {1} s = {2} L/U. Quasi-steady regime — k < 0.05, strongly unsteady — k > 0.2.
+Приведённая частота k = ωL/(2U) = {0}; период {1} с = {2} L/U.
+= Reduced frequency k = ωL/(2U) = {0}; period {1} s = {2} L/U.
+нужен решатель на основе плотности (сжимаемый)
+= requires the density-based (compressible) solver
+допустимы только стенка, дальнее поле и симметрия (зоны: {0})
+= only wall, farfield and symmetry are allowed (zones: {0})
+включите нестационарный расчёт (страница «Время»)
+= enable the unsteady calculation («Time» page)
+Требуется: {0}
+= Required: {0}
+Шаг: 48 на период
+= Step: 48 per period
+Шаг по времени {0} с (48 шагов на период), {1} шагов за запуск.
+= Time step {0} s (48 steps per period), {1} steps per run.
+Начинать удобно со стационарного решения в среднем положении: первый период — переходный, петлю гистерезиса и гармоники Cl оценивают по последующим периодам (отчёт в консоли после расчёта).
+= It is convenient to start from a steady solution at the mean position: the first period is transient, the hysteresis loop and Cl harmonics are evaluated over the following periods (report in the console after the run).
+Градиенты — взвешенный МНК. Шаблон «авто»: у треугольников — все ячейки с общим узлом (кроме лежащих за стенкой), у четырёхугольников — соседи по граням. Второй порядок — MUSCL-реконструкция с ограничителем. Первые итерации выполняются с первым порядком (см. «Управление»).
+= Gradients — weighted least squares. «Auto» stencil: for triangles — all cells sharing a node (except those behind a wall), for quadrilaterals — face neighbours. Second order — MUSCL reconstruction with a limiter. The first iterations run at first order (see «Controls»).
+Роу: точное разрешение контактных разрывов и пограничного слоя; поправка для малых чисел Маха.
+= Roe: sharp resolution of contact discontinuities and boundary layers; low-Mach correction.
+HLLC: приближённый решатель Римана с контактной волной; надёжен на сильных скачках, сохраняет положительность давления и плотности.
+= HLLC: approximate Riemann solver with a contact wave; robust on strong shocks, preserves positivity of pressure and density.
+AUSM+-up: расщепление на конвективный поток и давление, пригоден от малых до гиперзвуковых чисел Маха. Мало диссипирует на скачках: на трансзвуке используйте ограничитель Венкатакришнана с K ≈ 5 и остановку по силам.
+= AUSM+-up: splitting into convective and pressure fluxes, suitable from low to hypersonic Mach numbers. Low dissipation at shocks: in transonic flow use the Venkatakrishnan limiter with K ≈ 5 and stopping on forces.
+Русанов: самая диссипативная и самая надёжная схема; размывает пограничный слой и скачки.
+= Rusanov: the most dissipative and most robust scheme; smears boundary layers and shocks.
+Для несжимаемого решателя схемы AUSM+-up и HLLC заменяются схемой Роу для искусственной сжимаемости.
+= For the incompressible solver, AUSM+-up and HLLC are replaced by the artificial-compressibility Roe scheme.
+Ньютон–Крылов: GMRES с ILU(0) якобиана первого порядка; в безматричном режиме GMRES работает с точным якобианом второго порядка (устойчивее, особенно на треугольных сетках, но итерация дороже). CFL растёт до максимального — сходимость за десятки–сотни итераций. Ускорение: ILU(0) исключает ячейки по линиям пограничного слоя и по направлению потока; предобусловливание малых M (Вайсс–Смит, только в псевдовремени, решение не меняется) допускает CFL до ~1000 при M < 0.3. Многосеточный предобуславливатель — экспериментальный.
+= Newton–Krylov: GMRES with ILU(0) of the first-order Jacobian; in matrix-free mode GMRES works with the exact second-order Jacobian (more robust, especially on triangular meshes, but each iteration costs more). CFL grows to the maximum — convergence in tens to hundreds of iterations. Acceleration: ILU(0) eliminates cells along boundary-layer lines and along the flow; low-Mach preconditioning (Weiss–Smith, pseudo-time only, the solution is unchanged) allows CFL up to ~1000 at M < 0.3. The multigrid preconditioner is experimental.
+LU-SGS: дешёвая неявная схема, CFL до ~10–50.
+= LU-SGS: cheap implicit scheme, CFL up to ~10–50.
+Явная схема Рунге–Кутты: CFL ≤ 2, медленная сходимость; для проверки и отладки.
+= Explicit Runge–Kutta scheme: CFL ≤ 2, slow convergence; for verification and debugging.
+Параллельный счёт: невязка, сборка якобиана, ILU(0) (по подобластям сетки) и GMRES выполняются на {0} из {1} логических ядер. Результат не зависит от числа потоков. Сетка крупнее ~5 тыс. ячеек разбивается на подобласти для параллельного ILU(0).
+= Parallel computing: residual, Jacobian assembly, ILU(0) (by mesh subdomains) and GMRES run on {0} of {1} logical cores. The result does not depend on the number of threads. Meshes larger than ~5 thousand cells are split into subdomains for parallel ILU(0).
+Стационарный расчёт: итерации по псевдовремени до сходимости.
+= Steady calculation: pseudo-time iterations until convergence.
+Двойной шаг по времени: производная по физическому времени аппроксимируется неявно (BDF2 — второй порядок, первый шаг — BDF1), на каждом шаге решатель выполняет внутренние итерации по псевдовремени. Внутренние итерации прекращаются, когда сумма нормированных невязок уменьшилась в 1/«допуск» раз. Шаг выбирают так, чтобы на период процесса приходилось 30–100 шагов.
+= Dual time stepping: the physical-time derivative is discretized implicitly (BDF2 — second order, the first step — BDF1), and at each step the solver performs inner pseudo-time iterations. Inner iterations stop when the sum of normalized residuals has dropped 1/«tolerance» times. Choose the step so that a period of the process takes 30–100 steps.
+Безразмерный шаг Δt·U/L = {0}; время одного запуска {1} с = {2} L/U.
+= Non-dimensional step Δt·U/L = {0}; one run covers {1} s = {2} L/U.
+Невязки нормируются на максимум первых пяти итераций; расчёт останавливается, когда все невязки ниже критерия сходимости или (если задано) когда Cl и Cd перестали меняться: размах за окно итераций меньше заданной доли их величины.
+= Residuals are normalized by the maximum of the first five iterations; the calculation stops when all residuals are below the convergence criterion or (if set) when Cl and Cd have stopped changing: their range over the iteration window is smaller than the given fraction of their value.
+Силы считаются по зонам
+= Forces are computed over zones
+Стандартная инициализация задаёт во всех ячейках параметры дальнего поля (или входа).
+= Standard initialization sets farfield (or inlet) values in all cells.
+Гибридная инициализация
+= Hybrid initialization
+Поле скорости потенциального обтекания из панельного метода — ускоряет установление, особенно для несжимаемого решателя.
+= Potential-flow velocity field from the panel method — speeds up convergence, especially for the incompressible solver.
+Инициализировать потенциальным течением
+= Initialize with potential flow
+Обновлять графику каждые N итераций (0 — нет)
+= Update graphics every N iterations (0 — never)
+Решение будет инициализировано автоматически.
+= The solution will be initialized automatically.
+Текущая итерация: {0}. Расчёт продолжится с текущего поля.
+= Current iteration: {0}. The calculation will continue from the current field.
+Время по этапам (с): сборка якобиана {0}, ILU(0) {1}, GMRES {2}, невязка {3}; потоков {4}
+= Time by stage (s): Jacobian assembly {0}, ILU(0) {1}, GMRES {2}, residual {3}; threads {4}
+Метод Хесса–Смита (источники + вихрь, условие Кутты) с поправкой Кармана–Цяня; пограничный слой: Туэйтс → переход по Мишелю → турбулентный слой Хеда; сопротивление по Сквайру–Янгу. Расчёт занимает доли секунды. Угол атаки отсчитывается от хорды профиля «Тело 1» без угла установки.
+= Hess–Smith method (sources + vortex, Kutta condition) with the Kármán–Tsien correction; boundary layer: Thwaites → Michel transition → Head turbulent layer; drag by Squire–Young. The calculation takes a fraction of a second. The angle of attack is measured from the chord of airfoil «Body 1» without incidence.
+Взять α, M, Re из постановки
+= Take α, M, Re from the setup
+Серия расчётов по углу потока во всех зонах дальнего поля и входа. Каждая точка стартует с решения предыдущей; точка считается сошедшейся по невязкам или по установлению сил.
+= A series over flow angle in all farfield and inlet zones. Each point starts from the previous solution; a point is converged by residuals or by settled forces.
+Точек: {0}. Угол отсчитывается от оси x; при угле установки тела θ угол атаки = угол потока + θ.
+= Points: {0}. The angle is measured from the x axis; with body incidence θ the angle of attack = flow angle + θ.
+Обтекание профиля NACA за несколько шагов: задайте профиль, режим и модель течения — мастер подберёт C-сетку (высоту первой ячейки — по числу Рейнольдса и y⁺), граничные условия и число итераций. Затем постройте сетку и запустите расчёт.
+= Flow around a NACA airfoil in a few steps: set the airfoil, conditions and flow model — the wizard chooses a C-grid (first-cell height from the Reynolds number and y⁺), boundary conditions and the number of iterations. Then build the mesh and run the calculation.
+Проект: {0}. Высота первой ячейки {1} м
+= Project: {0}. First-cell height {1} m
+(Re не используется).
+= (Re is not used).
+Очередь: {0} — {1}
+= Queue: {0} — {1}
+ждёт
+= waiting
+идёт
+= running
+готово
+= done
+ошибка
+= error
+отменено
+= cancelled
+{0} в работе
+= {0} in progress
+{0} гот.
+= {0} done
+Расчёты в фоне по одному: проект *.a2d (открыть, построить сетку, если её нет, рассчитать заданное число итераций и сохранить в тот же файл) или сценарий пакетного режима *.txt. Пока идёт очередь, можно работать с другим проектом.
+= Background calculations one at a time: a *.a2d project (open, build the mesh if missing, run the given number of iterations and save to the same file) or a *.txt batch script. While the queue runs, you can work on another project.
+Сначала сохраните проект
+= Save the project first
+Сохранить и поставить в очередь
+= Save and queue
+(журнал пуст)
+= (log empty)
+Проект в очередь
+= Queue project
+Сценарий в очередь
+= Queue script
+Сценарий
+= Script
+В очередь: {0}
+= Queued: {0}
+Автосохранение {0}
+= Autosave {0}
+Автосохранение не удалось: {0}
+= Autosave failed: {0}
+Восстановлен проект «{0}» из автокопии {1}. Сохраните его (Ctrl+S).
+= Project «{0}» restored from the autosave of {1}. Save it (Ctrl+S).
+(список пуст)
+= (list empty)
+Русский
+= Russian
+Язык сменится после перезапуска программы.
+= The language changes after the program restarts.
+Язык: лента, дерево проекта, заголовки страниц и подписи параметров. Пояснения и журнал остаются на русском.
+= Language of the whole interface: ribbon, project tree, pages, hints and log.
+Файл настроек: {0}
+= Settings file: {0}
+Нет данных
+= No data
+
+# ---------- Core: отчёты, оптимизация ----------
+Силы (на единицу размаха)
+= Forces (per unit span)
+Fx = {0} Н/м
+= Fx = {0} N/m
+Fy = {0} Н/м
+= Fy = {0} N/m
+Коэффициенты (в осях потока)
+= Coefficients (flow axes)
+давления = {0}
+= pressure = {0}
+трения   = {0}
+= friction = {0}
+Cm  = {0}  (отн. ({1}; {2}))
+= Cm  = {0}  (about ({1}; {2}))
+Cm = {0}  (отн. 1/4 хорды)
+= Cm = {0}  (about 1/4 chord)
+Cd = {0}  (трение {1}, давление {2})
+= Cd = {0}  (friction {1}, pressure {2})
+переход: верх x/c = {0}, низ x/c = {1}
+= transition: upper x/c = {0}, lower x/c = {1}
+отрыв: верх x/c = {0}, низ x/c = {1}
+= separation: upper x/c = {0}, lower x/c = {1}
+нет
+= none
+Итераций: {0}
+= Iterations: {0}
+Обнаружен отрыв пограничного слоя — оценка сопротивления неточна, используйте решатель НС/RANS.
+= Boundary-layer separation detected — the drag estimate is inaccurate, use the NS/RANS solver.
+шаг       Cl          Cd       Cl/Cd   толщина   принят  примечание
+= step      Cl          Cd       Cl/Cd   thickness accepted note
+{0}   да
+= {0}   yes
+{0}   нет
+= {0}   no
+{0}   да     {1}
+= {0}   yes    {1}
+{0}   нет    {1}
+= {0}   no     {1}
+исходная форма
+= initial shape
+вывернутые ячейки — шаг уменьшен
+= inverted cells — step reduced
+штрафная функция не уменьшилась — шаг отклонён
+= penalty function did not decrease — step rejected
+Итог: Cd {0} → {1} ({2} %), Cl {3} → {4}, Cl/Cd {5} → {6}
+= Result: Cd {0} → {1} ({2} %), Cl {3} → {4}, Cl/Cd {5} → {6}
+Исходная форма: Cl = {0}, Cd = {1}, толщина {2}; параметров {3}, зона «{4}»
+= Initial shape: Cl = {0}, Cd = {1}, thickness {2}; {3} parameters, zone «{4}»
+Шаг {0}: Cl = {1}, Cd = {2}, Cl/Cd = {3}, толщина {4}
+= Step {0}: Cl = {1}, Cd = {2}, Cl/Cd = {3}, thickness {4}
+Шаг {0}: Cl = {1}, Cd = {2}, Cl/Cd = {3}, толщина {4} — отклонён
+= Step {0}: Cl = {1}, Cd = {2}, Cl/Cd = {3}, thickness {4} — rejected
+Шаг {0}: сетка не деформируется ({1}), радиус {2}
+= Step {0}: mesh deformation failed ({1}), radius {2}
+Радиус доверия стал меньше 10⁻⁵ — оптимизация завершена.
+= Trust radius dropped below 10⁻⁵ — optimization finished.
+Якобиан: {0} цветов, {1} вычислений невязки, {2} с
+= Jacobian: {0} colours, {1} residual evaluations, {2} s
+Сопряжённая задача: {0} итераций GMRES, невязка {1}, {2} с
+= Adjoint problem: {0} GMRES iterations, residual {1}, {2} s
+Чувствительность по {0} узлам стенки «{1}»: {2} с
+= Sensitivity over {0} nodes of wall «{1}»: {2} s
+Тело «{0}» задано точками оптимизированного контура ({1} точек); наибольшее отличие от прежнего контура {2} м. Постройте сетку заново.
+= Body «{0}» is now defined by the points of the optimized contour ({1} points); largest difference from the previous contour {2} m. Rebuild the mesh.
+Тело «{0}» задано точками оптимизированного контура ({1} точек); наибольшее отличие от прежнего контура {2} м. Механизация переведена в явные тела: положение элементов теперь задаётся на их страницах. Постройте сетку заново.
+= Body «{0}» is now defined by the points of the optimized contour ({1} points); largest difference from the previous contour {2} m. High-lift elements were converted to explicit bodies: their positions are now set on their pages. Rebuild the mesh.
+Тело «{0}» задано профилем CST степени {1}, отклонение от оптимизированного контура до {2} хорды; наибольшее отличие от прежнего контура {3} м. Постройте сетку заново.
+= Body «{0}» is now defined by a CST airfoil of degree {1}, deviation from the optimized contour up to {2} chord; largest difference from the previous contour {3} m. Rebuild the mesh.
+Тело «{0}» задано профилем CST степени {1}, отклонение от оптимизированного контура до {2} хорды; наибольшее отличие от прежнего контура {3} м. Механизация переведена в явные тела: положение элементов теперь задаётся на их страницах. Постройте сетку заново.
+= Body «{0}» is now defined by a CST airfoil of degree {1}, deviation from the optimized contour up to {2} chord; largest difference from the previous contour {3} m. High-lift elements were converted to explicit bodies: their positions are now set on their pages. Rebuild the mesh.
+механизация не задана (узел «Механизация»: закрылок или предкрылок)
+= high lift is not defined («High lift» node: flap or slat)
+не выбран ни один параметр
+= no parameter selected
+{0}: не параметр механизации
+= {0}: not a high-lift parameter
+{0}: в проекте нет предкрылка
+= {0}: the project has no slat
+{0}: в проекте нет закрылка
+= {0}: the project has no flap
+{0}: верхняя граница должна быть больше нижней
+= {0}: the upper bound must be greater than the lower one
+{0}: шаг должен быть положительным
+= {0}: the step must be positive
+расчётов должно быть не меньше 2
+= at least 2 calculations are required
+итераций на расчёт должно быть не меньше 1
+= at least 1 iteration per calculation is required
+Оптимизация механизации: {0}
+= High-lift optimization: {0}
+Расчётов течения: {0}; {1}
+= Flow calculations: {0}; {1}
+Исходная конфигурация недопустима
+= The initial configuration is invalid
+достигнуто наибольшее число расчётов
+= maximum number of calculations reached
+шаг поиска уменьшен в 8 раз — точка найдена
+= search step reduced 8 times — point found
+Оптимизация — только для стационарного расчёта без движения тела
+= Optimization is only for a steady calculation without body motion
+геометрия недопустима: {0}
+= geometry is invalid: {0}
+Расчёт {0}: {1} — {2}
+= Calculation {0}: {1} — {2}
+Расчёт исходной конфигурации разошёлся
+= The calculation of the initial configuration diverged
+силы не установились
+= forces did not settle
+расчёт разошёлся
+= calculation diverged
+Расчёт {0}: {1} — Cl = {2}, Cd = {3}, итераций {4}
+= Calculation {0}: {1} — Cl = {2}, Cd = {3}, iterations {4}
+Расчёт {0}: {1} — Cl = {2}, Cd = {3}, итераций {4} ({5})
+= Calculation {0}: {1} — Cl = {2}, Cd = {3}, iterations {4} ({5})
+δз
+= δf
+зазор
+= gap
+перекрытие
+= overlap
+δп
+= δs
+зазор предкрылка
+= slat gap
+Сопряжённый метод — только для стационарного расчёта
+= The adjoint method is only for a steady calculation
+Сопряжённый метод не поддерживает движение тела
+= The adjoint method does not support body motion
+Сопряжённая система не решена: невязка GMRES {0}. Доведите расчёт течения до сходимости.
+= Adjoint system not solved: GMRES residual {0}. Converge the flow calculation first.
+Горбов на сторону — от 1 до 30
+= Bumps per side — from 1 to 30
+Шагов оптимизации должно быть не меньше 1
+= At least 1 optimization step is required
+Итераций течения на шаг — не меньше 10
+= Flow iterations per step — at least 10
+Радиус доверия — от 0 до 0.05 хорды
+= Trust radius — from 0 to 0.05 chord
+Наибольшая амплитуда горба — от 0 до 0.2 хорды
+= Maximum bump amplitude — from 0 to 0.2 chord
+Наименьший Cl должен быть числом
+= Minimum Cl must be a number
+Наименьшая толщина — от 0 до 1
+= Minimum thickness — from 0 to 1
+Сначала постройте сетку
+= Build the mesh first
+Нет итоговой формы
+= No final shape
+Степень CST — от 1 до 15 (0 — точки контура)
+= CST degree — from 1 to 15 (0 — contour points)
+Нет тела с зоной «{0}»
+= No body with zone «{0}»
+Число Маха меняется только в сжимаемом расчёте
+= The Mach number changes only in a compressible calculation
+Качество K(α) = Cl/Cd
+= Lift-to-drag K(α) = Cl/Cd
+Зазор закрылка, доли хорды
+= Flap gap, fraction of chord
+Зазор предкрылка, доли хорды
+= Slat gap, fraction of chord
+Перекрытие закрылка, доли хорды
+= Flap overlap, fraction of chord
+Отклонение закрылка, °
+= Flap deflection, °
+Отклонение предкрылка, °
+= Slat deflection, °
+Число Маха
+= Mach number
+Завихренность, 1/с
+= Vorticity, 1/s
+Модуль скорости, м/с
+= Velocity magnitude, m/s
+Отношение μt/μ
+= Ratio μt/μ
+Плотность, кг/м³
+= Density, kg/m³
+Полное давление, Па
+= Total pressure, Pa
+Статическое давление, Па
+= Static pressure, Pa
+Расстояние до стенки, м
+= Wall distance, m
+Скорость u, м/с
+= Velocity u, m/s
+Скорость v, м/с
+= Velocity v, m/s
+Температура, К
+= Temperature, K
+Тело
+= Body
+кадр
+= frame
+
+# ---------- имена проектов из шаблонов ----------
+Новый проект
+= New project
+NACA 0012, M = 0.5, α = 2° (Эйлер)
+= NACA 0012, M = 0.5, α = 2° (Euler)
+NACA 0012, M = 0.8, α = 1.25° (трансзвук)
+= NACA 0012, M = 0.8, α = 1.25° (transonic)
+NACA 0012, качание ±2°, k = 0.1
+= NACA 0012, pitching ±2°, k = 0.1
+Каверна, Re = {0}
+= Cavity, Re = {0}
+Нагретый цилиндр, Re = 40
+= Heated cylinder, Re = 40
+Пластина, Tu = {0} %
+= Flat plate, Tu = {0} %
+Профиль с закрылком
+= Airfoil with a flap
+Труба, Re = 50 (осесимметрично)
+= Pipe, Re = 50 (axisymmetric)
+Цилиндр, Re = 100, нестационарный
+= Cylinder, Re = 100, unsteady
+Цилиндр, Re = 40
+= Cylinder, Re = 40
+Шар, Re = {0} (осесимметрично)
+= Sphere, Re = {0} (axisymmetric)
+Профиль с однощелевым закрылком (SA)
+= Airfoil with a single-slotted flap (SA)
+
+# ---------- этап 24: тема, клавиши, справка ----------
+Построить сетку
+= Build mesh
+Запуск расчёта
+= Run calculation
+Справка по текущей странице
+= Help for the current page
+Руководство пользователя
+= User manual
+Отменить
+= Undo
+Повторить
+= Redo
+Вписать вид
+= Fit view
+Светлая / тёмная тема
+= Light / dark theme
+Тема
+= Theme
+Светлая
+= Light
+Тёмная
+= Dark
+Как в системе
+= As in the system
+Тёмная тема
+= Dark theme
+Светлая тема
+= Light theme
+Тема как в системе
+= Theme as in the system
+Сочетания клавиш
+= Keyboard shortcuts
+Сочетания клавиш:
+= Keyboard shortcuts:
+Например: F5, Ctrl+Shift+S; пусто — без клавиши. По умолчанию: {0}
+= For example: F5, Ctrl+Shift+S; empty — no shortcut. Default: {0}
+Клавиша не изменена: {0}
+= Shortcut not changed: {0}
+Клавиши сохранены
+= Shortcuts saved
+Одна клавиша у двух действий: {0} и {1} ({2})
+= One shortcut for two actions: {0} and {1} ({2})
+Клавиши — по умолчанию.
+= Shortcuts reset to defaults.
+Клавиши — по умолчанию
+= Shortcuts reset to defaults
+Нет действия «{0}». Список: hotkey
+= No action «{0}». List: hotkey
+нет действия «{0}»
+= no action «{0}»
+не указана клавиша
+= no key given
+не удалось разобрать «{0}»
+= could not parse «{0}»
+Клавиша сохраняется при выходе из поля или по Enter. Ctrl и ⌘ (macOS) равноценны; Ctrl+Shift+Z — тоже повтор. Пустое поле — действие без клавиши. Команда консоли hotkey показывает и меняет клавиши.
+= A shortcut is saved when you leave the field or press Enter. Ctrl and ⌘ (macOS) are equivalent; Ctrl+Shift+Z also redoes. An empty field means no shortcut. The console command hotkey lists and changes shortcuts.
+Клавиши по умолчанию
+= Default shortcuts
+Язык всего интерфейса: лента, дерево проекта, страницы, пояснения, журнал и графики. Руководство — на русском.
+= Language of the whole interface: ribbon, project tree, pages, hints, log and plots. The manual is in Russian.
+Автосохранение пишет копию несохранённого проекта в {0}. После сбоя программа предложит восстановить проект при следующем запуске. Копия удаляется при сохранении и при закрытии.
+= Autosave writes a copy of the unsaved project to {0}. After a crash the program offers to restore the project at the next start. The copy is deleted on save and on close.
+Параметры программы
+= Program settings
+Справка по этой странице
+= Help for this page
+Справка
+= Help
+Клавиши
+= Shortcuts
+Справка по текущей странице (F1)
+= Help for the current page (F1)
+Руководство пользователя (Shift+F1)
+= User manual (Shift+F1)
+Сочетания клавиш и тема: Параметры программы
+= Keyboard shortcuts and theme: Program settings
+сочетания клавиш: список, изменить (пусто — без клавиши, default — по умолчанию)
+= keyboard shortcuts: list, change (empty — no shortcut, default — reset)
+тема оформления: светлая, тёмная или как в системе
+= colour theme: light, dark or as in the system
+Тема: light, dark или system. Сейчас: {0}
+= Theme: light, dark or system. Current: {0}
+руководство: целиком или раздел по заголовку; без раздела на странице — справка по ней
+= manual: whole or a section by heading; without a section — help for the current page
+Справка: раздел «{0}» — {1}
+= Help: section «{0}» — {1}
+usage:ДЕЙСТВИЕ
+= ACTION
+usage:КЛАВИША
+= KEY
+usage:РАЗДЕЛ
+= SECTION

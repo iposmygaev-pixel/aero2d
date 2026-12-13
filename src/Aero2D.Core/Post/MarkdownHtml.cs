@@ -136,6 +136,9 @@ public static partial class MarkdownHtml
         return Regex.Split(t, @"(?<!\\)\|").Select(c => c.Replace("\\|", "|")).ToArray();
     }
 
+    /// <summary>Якорь заголовка в HTML (id), как его строит <see cref="Convert"/> для первого заголовка с этим текстом.</summary>
+    public static string Anchor(string headingText) => Slug(headingText, new HashSet<string>());
+
     private static string Slug(string text, HashSet<string> used)
     {
         var s = Regex.Replace(text.ToLowerInvariant(), @"[^\p{L}\p{Nd}]+", "-").Trim('-');

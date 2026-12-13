@@ -91,10 +91,12 @@ public partial class MainWindow : Window
         };
         Log("Aero2D " + AppVersion + " — двумерная аэродинамика: панельный метод, Эйлер, Навье–Стокс, RANS (SA).");
         Log("Порядок работы: Геометрия → Сетка → Постановка → Решение → Результаты. Команда help — список команд консоли.");
+        AddHelpButton();
         RegisterPages();
         _outlineReady = true;
         RegisterCommands();
         InitQueue();
+        ApplyTheme();
         NewProject();
         if (Program.PersistSettings) StartAutosaveTimer();
         Opened += async (_, _) =>
@@ -124,17 +126,14 @@ public partial class MainWindow : Window
 
     private async void OnKey(object? sender, KeyEventArgs e)
     {
-        bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
         if (e.Key == Key.Escape && _pickStep != 0) { _pickStep = 0; SetStatus("Выбор отрезка отменён"); e.Handled = true; return; }
-        if (e.Key == Key.F5) { e.Handled = true; await Safe(BuildMesh); }
-        else if (e.Key == Key.F6) { e.Handled = true; await Safe(() => RunSolver()); }
-        else if (e.Key == Key.F1) { e.Handled = true; await Safe(ShowManual); }
-        else if (ctrl && e.Key == Key.S) { e.Handled = true; await Safe(Save); }
-        else if (ctrl && e.Key == Key.O) { e.Handled = true; await Safe(OpenDialog); }
-        else if (ctrl && e.Key == Key.N) { e.Handled = true; if (!_busy && await ConfirmDiscard()) NewProject(); }
-        else if (ctrl && e.Key == Key.Z && !e.KeyModifiers.HasFlag(KeyModifiers.Shift)) { e.Handled = true; UndoRedo(false); }
-        else if (ctrl && (e.Key == Key.Y || e.Key == Key.Z)) { e.Handled = true; UndoRedo(true); }
-        else if (ctrl && e.Key == Key.P) { e.Handled = true; await Safe(SaveImage); }
+        // клавиша без модификаторов в поле ввода — это ввод текста, а не команда
+        if (e.Source is TextBox && e.KeyModifiers == KeyModifiers.None && e.Key is not (>= Key.F1 and <= Key.F24)) return;
+        if (Hotkeys.Match(AppSettings.Current, e.Key, e.KeyModifiers) is { } id)
+        {
+            e.Handled = true;
+            await RunHotkey(id);
+        }
     }
 
     /// <summary>Перевести подписи, заданные в разметке окна (MainWindow.axaml).</summary>
@@ -187,13 +186,13 @@ public partial class MainWindow : Window
     public void Log(string s)
     {
         if (!Dispatcher.UIThread.CheckAccess()) { Dispatcher.UIThread.Post(() => Log(s)); return; }
-        _log.AppendLine(s);
+        _log.AppendLine(Loc.Lines(s));
         if (_log.Length > 400_000) _log.Remove(0, _log.Length - 300_000);
         ConsoleText.Text = _log.ToString();
         ConsoleText.CaretIndex = ConsoleText.Text.Length;
     }
 
-    private void SetStatus(string s) => StatusText.Text = s;
+    private void SetStatus(string s) => StatusText.Text = Loc.T(s);
 
     private void SetBusy(bool busy, string? status = null)
     {
@@ -209,7 +208,7 @@ public partial class MainWindow : Window
     {
         var m = _p.Mesh;
         StatusMesh.Text = m == null ? Loc.T("Сетки нет")
-            : $"Ячеек: {m.CellCount}  Граней: {m.FaceCount}  Узлов: {m.NodeCount}";
+            : Loc.T($"Ячеек: {m.CellCount}  Граней: {m.FaceCount}  Узлов: {m.NodeCount}");
         UpdateTitle();
         SyncRibbon();
     }

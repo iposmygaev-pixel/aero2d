@@ -100,6 +100,7 @@ public sealed class GraphicsView : Control
     private Vec2 _center = new(0.5, 0);
     private double _scale = 300; // пикселей (логических) на метр
     private bool _dirty = true;
+    private bool _darkDrawn;
     private WriteableBitmap? _bmp;
     private int[] _pix = Array.Empty<int>();
     private int[] _cellId = Array.Empty<int>();
@@ -293,7 +294,8 @@ public sealed class GraphicsView : Control
     public override void Render(DrawingContext ctx)
     {
         var b = Bounds;
-        ctx.FillRectangle(Brushes.White, new Rect(b.Size));
+        ctx.FillRectangle(ViewPalette.Paper, new Rect(b.Size));
+        if (_darkDrawn != ViewPalette.Dark) { _darkDrawn = ViewPalette.Dark; _dirty = true; }
         if (b.Width < 2 || b.Height < 2) return;
         _rs = VisualRoot?.RenderScaling ?? 1;
         int w = Math.Max(1, (int)(b.Width * _rs)), h = Math.Max(1, (int)(b.Height * _rs));
@@ -320,7 +322,7 @@ public sealed class GraphicsView : Control
 
     private void Rasterize()
     {
-        Array.Fill(_pix, unchecked((int)0xFFFFFFFF));
+        Array.Fill(_pix, unchecked((int)ViewPalette.PaperArgb));
         Array.Fill(_cellId, -1);
         var m = Mesh;
         if (m != null)
@@ -335,7 +337,7 @@ public sealed class GraphicsView : Control
             var highlight = HighlightCells?.Length == m.CellCount ? HighlightCells : null;
             var lut = BuildLut();
             double lo = RangeMin, inv = 1.0 / (RangeMax - RangeMin);
-            uint fillPlain = 0xFFF4F6F9;
+            uint fillPlain = ViewPalette.PlainCellArgb;
             for (int c = 0; c < m.CellCount; c++)
             {
                 var cell = m.Cells[c];
@@ -357,7 +359,7 @@ public sealed class GraphicsView : Control
             // рёбра сетки
             if (ShowMesh)
             {
-                uint col = contours ? 0x60000000u : 0xFF5A6270u;
+                uint col = ViewPalette.MeshEdgeArgb(contours);
                 double minLen = 0;
                 for (int f = 0; f < m.InternalFaceCount; f++)
                 {
@@ -370,7 +372,8 @@ public sealed class GraphicsView : Control
             for (int f = m.InternalFaceCount; f < m.FaceCount; f++)
             {
                 int a = m.FaceN0[f], bb = m.FaceN1[f];
-                uint col = ShowZones ? ZoneColors[m.FaceZoneId[f] % ZoneColors.Length] : 0xFF000000;
+                int zi = m.FaceZoneId[f] % ZoneColors.Length;
+                uint col = ShowZones && zi > 0 ? ZoneColors[zi] : ViewPalette.WallArgb;
                 Line(sx[a], sy[a], sx[bb], sy[bb], col, Math.Max(1, (int)Math.Round(1.5 * _rs)));
             }
         }
@@ -481,7 +484,7 @@ public sealed class GraphicsView : Control
     private void DrawStreamlines(DrawingContext ctx)
     {
         if (Streamlines == null) return;
-        var pen = new Pen(new SolidColorBrush(Color.FromRgb(0x10, 0x10, 0x10)), 1.0);
+        var pen = new Pen(ViewPalette.Ink, 1.0);
         foreach (var line in Streamlines)
         {
             if (line.Length < 2) continue;
@@ -554,8 +557,8 @@ public sealed class GraphicsView : Control
     private void DrawBodies(DrawingContext ctx)
     {
         if (Bodies.Count == 0) return;
-        var pen = new Pen(Brushes.Black, Mesh == null ? 1.6 : 1.0);
-        var fill = Mesh == null ? new SolidColorBrush(Color.FromRgb(0xC8, 0xD2, 0xE0)) : new SolidColorBrush(Color.FromRgb(0x9A, 0xA4, 0xB2));
+        var pen = new Pen(ViewPalette.Ink, Mesh == null ? 1.6 : 1.0);
+        var fill = ViewPalette.Body(Mesh != null);
         foreach (var b in Bodies)
         {
             var g = new StreamGeometry();
@@ -603,7 +606,7 @@ public sealed class GraphicsView : Control
             vmax = Math.Max(vmax, V[c].Length);
         }
         if (vmax <= 0) return;
-        var pen = new Pen(ShowContours ? Brushes.Black : Brushes.Black, 1);
+        var pen = new Pen(ViewPalette.Ink, 1);
         foreach (int c in pick)
         {
             if (c < 0) continue;
@@ -612,7 +615,7 @@ public sealed class GraphicsView : Control
             var dir = v / v.Length;
             var a = ToScreen(m.CellCenter[c]);
             var e = new Point(a.X + dir.X * len, a.Y - dir.Y * len);
-            IBrush br = ShowContours ? Brushes.Black : new SolidColorBrush(Color.FromUInt32(ColorMap(v.Length / vmax)));
+            IBrush br = ShowContours ? ViewPalette.Ink : new SolidColorBrush(Color.FromUInt32(ColorMap(v.Length / vmax)));
             var p = ShowContours ? pen : new Pen(br, 1.2);
             ctx.DrawLine(p, a, e);
             double hs = Math.Min(4, 0.35 * len);
@@ -626,15 +629,15 @@ public sealed class GraphicsView : Control
     private static readonly Typeface Face = new(FontFamily.Default);
 
     private static FormattedText Text(string s, double size, IBrush? brush = null, bool bold = false) =>
-        new(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            bold ? new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold) : Face, size, brush ?? Brushes.Black);
+        new(Aero2D.App.Services.Loc.T(s), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            bold ? new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold) : Face, size, brush ?? ViewPalette.Ink);
 
     private void DrawLegend(DrawingContext ctx)
     {
         double x = 12, top = 40, hgt = Math.Min(320, Bounds.Height - 80), wid = 18;
         if (hgt < 60) return;
         int L = Banded ? Math.Max(2, Levels) : 128;
-        ctx.FillRectangle(new SolidColorBrush(Color.FromArgb(220, 255, 255, 255)), new Rect(x - 6, top - 22, 120, hgt + 34));
+        ctx.FillRectangle(ViewPalette.Veil, new Rect(x - 6, top - 22, 120, hgt + 34));
         for (int i = 0; i < L; i++)
         {
             double t0 = (double)i / L;
@@ -643,14 +646,14 @@ public sealed class GraphicsView : Control
             var y0 = top + hgt * (1 - (double)(i + 1) / L);
             ctx.FillRectangle(new SolidColorBrush(Color.FromUInt32(ColorMap(t))), new Rect(x, y0, wid, y1 - y0 + 0.5));
         }
-        ctx.DrawRectangle(new Pen(Brushes.Black, 0.8), new Rect(x, top, wid, hgt));
+        ctx.DrawRectangle(new Pen(ViewPalette.Ink, 0.8), new Rect(x, top, wid, hgt));
         int ticks = 10;
         for (int i = 0; i <= ticks; i++)
         {
             double t = (double)i / ticks;
             double v = RangeMin + t * (RangeMax - RangeMin);
             double y = top + hgt * (1 - t);
-            ctx.DrawLine(new Pen(Brushes.Black, 0.8), new Point(x + wid, y), new Point(x + wid + 4, y));
+            ctx.DrawLine(new Pen(ViewPalette.Ink, 0.8), new Point(x + wid, y), new Point(x + wid + 4, y));
             var ft = Text(FormatNum(v), 10.5);
             ctx.DrawText(ft, new Point(x + wid + 6, y - ft.Height / 2));
         }
@@ -672,7 +675,7 @@ public sealed class GraphicsView : Control
         }
         if (!string.IsNullOrEmpty(Subtitle))
         {
-            var ft = Text(Subtitle, 11, Brushes.DimGray);
+            var ft = Text(Subtitle, 11, ViewPalette.Dim);
             ctx.DrawText(ft, new Point(Bounds.Width - ft.Width - 10, Bounds.Height - ft.Height - 6));
         }
     }
@@ -681,7 +684,7 @@ public sealed class GraphicsView : Control
     private void DrawAxes(DrawingContext ctx)
     {
         var o = new Point(20, Bounds.Height - 20);
-        var pen = new Pen(Brushes.Black, 1.2);
+        var pen = new Pen(ViewPalette.Ink, 1.2);
         ctx.DrawLine(pen, o, new Point(o.X + 28, o.Y));
         ctx.DrawLine(pen, o, new Point(o.X, o.Y - 28));
         ctx.DrawText(Text("X", 10), new Point(o.X + 30, o.Y - 7));

@@ -24,6 +24,13 @@ internal static class Helpers
         p.Unstructured.MaxCellSize = Math.Max(p.Unstructured.MaxCellSize, 4);
     }
 
+    /// <summary>Дождаться конца фоновой операции окна (расчёт, сетка), обрабатывая очередь интерфейса.</summary>
+    public static async Task WaitIdle(MainWindow w)
+    {
+        for (int i = 0; i < 4000 && w.IsBusy; i++) { Avalonia.Threading.Dispatcher.UIThread.RunJobs(); await Task.Delay(5); }
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+    }
+
     /// <summary>Выполнить команды консоли по очереди.</summary>
     public static async Task Run(MainWindow w, params string[] lines)
     {

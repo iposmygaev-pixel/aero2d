@@ -13,6 +13,10 @@ public sealed class AppSettings
     public string Language { get; set; } = "ru";
     /// <summary>Интервал автосохранения, мин (0 — выключено).</summary>
     public double AutosaveMinutes { get; set; } = 5;
+    /// <summary>Тема оформления: «light», «dark» или «system» (как в системе).</summary>
+    public string Theme { get; set; } = "light";
+    /// <summary>Переопределённые сочетания клавиш: действие → клавиша (см. <see cref="Hotkeys"/>).</summary>
+    public Dictionary<string, string> Hotkeys { get; set; } = new();
     /// <summary>Последние открытые проекты, новые сначала.</summary>
     public List<string> RecentFiles { get; set; } = new();
 
@@ -43,6 +47,8 @@ public sealed class AppSettings
                 s.Language = s.Language == "en" ? "en" : "ru";
                 s.AutosaveMinutes = double.IsFinite(s.AutosaveMinutes) ? Math.Clamp(s.AutosaveMinutes, 0, 120) : 5;
                 s.RecentFiles ??= new();
+                s.Theme = s.Theme is "dark" or "system" ? s.Theme : "light";
+                s.Hotkeys = s.Hotkeys == null ? new() : new(s.Hotkeys.Where(kv => Services.Hotkeys.Find(kv.Key) != null && kv.Value != null), StringComparer.OrdinalIgnoreCase);
                 return s;
             }
         }

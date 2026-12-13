@@ -101,7 +101,7 @@ public partial class MainWindow
         r.Children.Add(MakeButton("Добавить сценарий…", AddScriptJob));
         var cur = MakeButton("Добавить текущий проект", AddCurrentJob);
         cur.IsEnabled = _path != null;
-        ToolTip.SetTip(cur, _path == null ? "Сначала сохраните проект" : "Сохранить и поставить в очередь " + Path.GetFileName(_path));
+        ToolTip.SetTip(cur, Loc.T(_path == null ? "Сначала сохраните проект" : "Сохранить и поставить в очередь " + Path.GetFileName(_path)));
         r.Children.Add(cur);
 
         var jobs = _queue.Jobs;
@@ -263,13 +263,20 @@ public partial class MainWindow
             SaveSettings();
             ShowPage(tag);
         });
+        Combo(g, "Тема", ThemeNames, Math.Max(0, Array.IndexOf(ThemeIds, s.Theme)), i => SetTheme(ThemeIds[i]));
         g.AddObject(s, "AutosaveMinutes");
         g.Changed += _ => { SaveSettings(); StartAutosaveTimer(); };
         bool pending = (s.Language == "en") != Loc.English;
         Note(pending ? "Язык сменится после перезапуска программы." :
-             "Язык: лента, дерево проекта, заголовки страниц и подписи параметров. Пояснения и журнал остаются на русском.", !pending);
+             "Язык всего интерфейса: лента, дерево проекта, страницы, пояснения, журнал и графики. Руководство — на русском.", !pending);
         Note("Автосохранение пишет копию несохранённого проекта в " + _autosave.Directory +
              ". После сбоя программа предложит восстановить проект при следующем запуске. Копия удаляется при сохранении и при закрытии.");
+        Header("Сочетания клавиш");
+        var hk = NewGrid();
+        PageHotkeys(hk);
+        Note("Клавиша сохраняется при выходе из поля или по Enter. Ctrl и ⌘ (macOS) равноценны; Ctrl+Shift+Z — тоже повтор. " +
+             "Пустое поле — действие без клавиши. Команда консоли hotkey показывает и меняет клавиши.");
+        Button("Клавиши по умолчанию", () => { s.Hotkeys.Clear(); SaveSettings(); ShowPage(tag); SetStatus("Клавиши — по умолчанию"); });
         Note("Файл настроек: " + AppSettings.DefaultPath());
     }
 }

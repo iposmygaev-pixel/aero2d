@@ -53,6 +53,8 @@ public partial class MainWindow
     }
 
     internal Views.Ribbon RibbonControl => RibbonBar;
+    internal StackPanel TaskPanelControl => TaskPanel;
+    internal string TaskTitleText => TaskTitle.Text ?? "";
 
     /// <summary>Перестроить дерево проекта (как после изменения проекта).</summary>
     internal void RebuildOutline() => BuildOutline();
@@ -105,6 +107,7 @@ public partial class MainWindow
     internal string? ProjectPath => _path;
     internal Views.GraphicsView GraphicsControl => Graphics;
     internal Views.PlotView XyPlotControl => XyPlot;
+    internal IEnumerable<Views.PlotView> AllPlots => new[] { ResidualPlot, XyPlot, ForcePlot };
     internal string CursorText => StatusCursor.Text ?? "";
     internal int ViewTab { get => ViewTabs.SelectedIndex; set => ViewTabs.SelectedIndex = value; }
     internal void SaveImageTo(string path) => SaveControlPng(Graphics, path, 1);
