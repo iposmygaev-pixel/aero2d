@@ -34,9 +34,9 @@ public partial class MainWindow
         AddCheck(g, "Текущий график XY", _reportPlot, v => _reportPlot = v);
         AddCheck(g, "Невязки", _reportResiduals, v => _reportResiduals = v);
         var r = Row();
-        var html = MakeButton("Сохранить HTML…", () => _ = Safe(() => SaveReport("html"))); html.Classes.Add("accent");
+        var html = MakeButton("Сохранить HTML…", () => SaveReport("html"), accent: true);
         r.Children.Add(html);
-        r.Children.Add(MakeButton("Сохранить PDF…", () => _ = Safe(() => SaveReport("pdf"))));
+        r.Children.Add(MakeButton("Сохранить PDF…", () => SaveReport("pdf")));
         Note(ExternalTools.FindBrowser() is { } b ? "Браузер для PDF: " + b : "Браузер для PDF не найден: доступен только HTML.");
     }
 
@@ -102,7 +102,7 @@ public partial class MainWindow
              "на одном графике (B — пунктиром) и разность полей B − A на сетке A. Если сетки разные, поле B интерполируется " +
              "в центры ячеек A; вне области B разность не определена.");
         var r = Row();
-        var open = MakeButton("Открыть расчёт B…", () => _ = Safe(OpenComparison)); open.Classes.Add("accent");
+        var open = MakeButton("Открыть расчёт B…", OpenComparison, accent: true);
         r.Children.Add(open);
         if (_comparison is not { } c) { if (_p.Solver == null) Note("Сначала получите решение текущего проекта."); return; }
         r.Children.Add(MakeButton("Закрыть", () => { _comparison = null; ShowResults(); BuildOutline(); ShowPage("compare"); }));
@@ -175,7 +175,7 @@ public partial class MainWindow
         var g = NewGrid();
         Combo(g, "График", ExpTargetNames, (int)_expTarget, i => _expTarget = (ExperimentTarget)i);
         var r = Row();
-        var add = MakeButton("Загрузить CSV…", () => _ = Safe(AddExperiment)); add.Classes.Add("accent");
+        var add = MakeButton("Загрузить CSV…", AddExperiment, accent: true);
         r.Children.Add(add);
         if (_p.Experiments.Count == 0) return;
         r.Children.Add(MakeButton("Удалить все", () => { _p.Experiments.Clear(); CommitHistory(); BuildOutline(); ShowPage("experiments"); }));

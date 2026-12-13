@@ -245,7 +245,7 @@ public class InputValidationTests(ITestOutputHelper output)
         var errors = p.Setup.Validate(p.Mesh.Zones.Select(z => z.Name));
         output.WriteLine($"{name}: {string.Join("; ", errors)}");
         Assert.Contains(errors, e => e.Contains(expected));
-        var ex = Assert.Throws<InvalidOperationException>(() => new FvSolver(p.Mesh, p.Setup));
+        var ex = Assert.Throws<InvalidOperationException>(() => new FvSolver(p.Mesh!, p.Setup));
         Assert.StartsWith("Ошибки в постановке задачи", ex.Message);
     }
 
@@ -256,7 +256,7 @@ public class InputValidationTests(ITestOutputHelper output)
     {
         var p = CaseTemplates.Find(id)!.Create();
         p.PrepareMesh();
-        Assert.Empty(p.Setup.Validate(p.Mesh.Zones.Select(z => z.Name)));
+        Assert.Empty(p.Setup.Validate(p.Mesh!.Zones.Select(z => z.Name)));
     }
 
     /// <summary>Условия зон, которых нет в сетке, не проверяются; в несжимаемом решателе давление избыточное (может быть 0).</summary>

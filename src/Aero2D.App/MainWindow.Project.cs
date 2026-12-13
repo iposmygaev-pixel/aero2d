@@ -25,32 +25,33 @@ public partial class MainWindow
     // Проект
     // ======================================================================
 
-    private void NewFromTemplate(CaseTemplate t)
+    /// <summary>
+    /// Заменить проект в окне (шаблон, мастер, новый): сбросить историю отмены и графики, перестроить дерево,
+    /// показать геометрию. Открытие файла идёт своим путём — там показываются сетка и решение.
+    /// </summary>
+    private void ReplaceProject(Project p, string? path, string page = "geometry")
     {
-        _p = t.Create();
-        _path = null;
+        _p = p;
+        _path = path;
+        MarkClean(reset: true);
         ResetHistory();
         _quality = null;
         BuildOutline();
         ShowGeometry();
         UpdateMeshStatus();
-        MarkClean(reset: true);
-        SelectPage("geometry");
+        SelectPage(page);
+    }
+
+    private void NewFromTemplate(CaseTemplate t)
+    {
+        ReplaceProject(t.Create(), null);
         Log($"Проект из шаблона «{t.Title}»: {t.Description}");
         Log("Дальше: Сетка → Инициализация → Расчёт (или команды mesh, init, it).");
     }
 
     private void NewProject()
     {
-        _p = new Project();
-        _path = null;
-        MarkClean(reset: true);
-        ResetHistory();
-        _quality = null;
-        BuildOutline();
-        ShowGeometry();
-        UpdateMeshStatus();
-        SelectPage("geometry");
+        ReplaceProject(new Project(), null);
         Log("Создан новый проект: профиль NACA 0012, C-сетка, невязкое течение M = 0.5, α = 2°.");
     }
 
@@ -298,10 +299,6 @@ public partial class MainWindow
 
     private static string Fmt((Vec2 Min, Vec2 Max) b) =>
         string.Create(Ci, $"[{b.Min.X:G4}; {b.Max.X:G4}] × [{b.Min.Y:G4}; {b.Max.Y:G4}] м");
-
-    // ======================================================================
-    // Изменения
-    // ======================================================================
 
     // ======================================================================
     // Отмена и несохранённые изменения

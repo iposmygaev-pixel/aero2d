@@ -161,9 +161,9 @@ public partial class MainWindow
         r.Children.Add(MakeButton("▶", () => slider.Value = Math.Min(n - 1, slider.Value + 1)));
         r.Children.Add(MakeButton("Текущее решение", () => { EndAnimation(true); play.Content = "▶ Воспроизвести"; }));
         var r2 = Row();
-        r2.Children.Add(MakeButton("Сохранить GIF…", () => _ = Safe(() => ExportAnimation("gif"))));
-        r2.Children.Add(MakeButton("Видео MP4…", () => _ = Safe(() => ExportAnimation("mp4"))));
-        r2.Children.Add(MakeButton("Кадры PNG…", () => _ = Safe(() => ExportAnimation("png"))));
+        r2.Children.Add(MakeButton("Сохранить GIF…", () => ExportAnimation("gif")));
+        r2.Children.Add(MakeButton("Видео MP4…", () => ExportAnimation("mp4")));
+        r2.Children.Add(MakeButton("Кадры PNG…", () => ExportAnimation("png")));
         r2.Children.Add(MakeButton("Удалить кадры", () => { EndAnimation(true); lock (_recorder) _recorder.Clear(); _animRange = null; ShowPage(tag); }));
         if (_animFrame < 0) ShowFrame(n - 1);
     }

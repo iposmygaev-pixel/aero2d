@@ -380,35 +380,35 @@ public class DesignStage17Tests
     [Fact]
     public void Batch_Tokenize()
     {
-        Assert.Equal(new[] { "export", "vtk", "a b.vtk" }, BatchRunner.Tokenize("export vtk \"a b.vtk\"  # комментарий"));
-        Assert.Empty(BatchRunner.Tokenize("   # только комментарий"));
-        Assert.Equal(new[] { "x", "" }, BatchRunner.Tokenize("x \"\""));
-        Assert.Equal(SeriesParameter.SlatGap, BatchRunner.ParseParameter("SlatGap"));
-        Assert.Equal(DesignObjective.LiftToDrag, BatchRunner.ParseObjective("LD"));
-        Assert.Throws<ArgumentException>(() => BatchRunner.ParseParameter("q"));
-        Assert.Throws<ArgumentException>(() => BatchRunner.ParseObjective("q"));
+        Assert.Equal(new[] { "export", "vtk", "a b.vtk" }, CommandSyntax.Tokenize("export vtk \"a b.vtk\"  # комментарий"));
+        Assert.Empty(CommandSyntax.Tokenize("   # только комментарий"));
+        Assert.Equal(new[] { "x", "" }, CommandSyntax.Tokenize("x \"\""));
+        Assert.Equal(SeriesParameter.SlatGap, CommandSyntax.ParseParameter("SlatGap"));
+        Assert.Equal(DesignObjective.LiftToDrag, CommandSyntax.ParseObjective("LD"));
+        Assert.Throws<ArgumentException>(() => CommandSyntax.ParseParameter("q"));
+        Assert.Throws<ArgumentException>(() => CommandSyntax.ParseObjective("q"));
     }
 
     [Fact]
     public void Batch_SetAndGetProperties()
     {
         var p = new Project();
-        Assert.Equal("80", BatchRunner.SetProperty(p, "structured.surfacepoints", "80"));
+        Assert.Equal("80", PropertyPath.Set(p, "structured.surfacepoints", "80"));
         Assert.Equal(80, p.Structured.SurfacePoints);
-        BatchRunner.SetProperty(p, "Bodies.0.NacaCode", "2412");
+        PropertyPath.Set(p, "Bodies.0.NacaCode", "2412");
         Assert.Equal("2412", p.Bodies[0].NacaCode);
-        BatchRunner.SetProperty(p, "setup.viscous", "laminar");
+        PropertyPath.Set(p, "setup.viscous", "laminar");
         Assert.Equal(ViscousModel.Laminar, p.Setup.Viscous);
-        BatchRunner.SetProperty(p, "setup.axisymmetric", "on");
+        PropertyPath.Set(p, "setup.axisymmetric", "on");
         Assert.True(p.Setup.Axisymmetric);
-        BatchRunner.SetProperty(p, "setup.controls.cflmax", "1e3");
-        Assert.Equal("1000", BatchRunner.GetProperty(p, "setup.controls.cflmax"));
-        Assert.Throws<ArgumentException>(() => BatchRunner.SetProperty(p, "nope", "1"));
-        Assert.Throws<ArgumentException>(() => BatchRunner.SetProperty(p, "bodies.5.nacacode", "1"));
-        Assert.Throws<ArgumentException>(() => BatchRunner.SetProperty(p, "setup.viscous", "magic"));
-        Assert.Throws<ArgumentException>(() => BatchRunner.SetProperty(p, "structured", "1"));
-        Assert.Throws<ArgumentException>(() => BatchRunner.SetProperty(p, "", "1"));
-        Assert.Throws<FormatException>(() => BatchRunner.SetProperty(p, "iterationstorun", "много"));
+        PropertyPath.Set(p, "setup.controls.cflmax", "1e3");
+        Assert.Equal("1000", PropertyPath.Get(p, "setup.controls.cflmax"));
+        Assert.Throws<ArgumentException>(() => PropertyPath.Set(p, "nope", "1"));
+        Assert.Throws<ArgumentException>(() => PropertyPath.Set(p, "bodies.5.nacacode", "1"));
+        Assert.Throws<ArgumentException>(() => PropertyPath.Set(p, "setup.viscous", "magic"));
+        Assert.Throws<ArgumentException>(() => PropertyPath.Set(p, "structured", "1"));
+        Assert.Throws<ArgumentException>(() => PropertyPath.Set(p, "", "1"));
+        Assert.Throws<FormatException>(() => PropertyPath.Set(p, "iterationstorun", "много"));
     }
 
     [Fact]

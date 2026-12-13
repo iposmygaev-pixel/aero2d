@@ -152,8 +152,7 @@ public partial class MainWindow
         upd.LostFocus += (_, _) => { if (int.TryParse(upd.Text, NumberStyles.Integer, Ci, out var v)) _liveUpdateEvery = Math.Max(0, v); upd.Text = _liveUpdateEvery.ToString(Ci); };
         g.AddRow(new TextBlock { Text = "Обновлять графику каждые N итераций (0 — нет)", TextWrapping = TextWrapping.Wrap, MaxWidth = 170, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 8, 1) }, upd);
         var r = Row();
-        var run = MakeButton("▶ Расчёт", () => _ = Safe(() => RunSolver()));
-        run.Classes.Add("accent");
+        var run = MakeButton("▶ Расчёт", () => RunSolver(), accent: true);
         r.Children.Add(run);
         r.Children.Add(MakeButton("■ Стоп", Stop));
         Note(_p.Solver == null ? "Решение будет инициализировано автоматически." : $"Текущая итерация: {_itOffset + _p.Solver.Iteration}. Расчёт продолжится с текущего поля.");
@@ -171,7 +170,7 @@ public partial class MainWindow
         g.AddObject(_p.Panel, "AlphaDeg", "Reynolds", "Mach", "Panels", "ForcedTransitionUpper", "ForcedTransitionLower");
         Note("Метод Хесса–Смита (источники + вихрь, условие Кутты) с поправкой Кармана–Цяня; пограничный слой: Туэйтс → переход по Мишелю → турбулентный слой Хеда; сопротивление по Сквайру–Янгу. Расчёт занимает доли секунды. Угол атаки отсчитывается от хорды профиля «Тело 1» без угла установки.");
         var pr = Row();
-        var calc = MakeButton("Рассчитать", () => RunPanel()); calc.Classes.Add("accent");
+        var calc = MakeButton("Рассчитать", () => RunPanel(), accent: true);
         pr.Children.Add(calc);
         pr.Children.Add(MakeButton("Взять α, M, Re из постановки", () => { PanelFromSetup(); ShowPage(tag); }));
         if (_p.PanelResult != null) Report(Reports.Panel(_p.PanelResult, _p.Panel));
@@ -187,7 +186,7 @@ public partial class MainWindow
         var g = NewGrid();
         g.AddObject(_p.PolarSettings, "AlphaStart", "AlphaEnd", "AlphaStep", "IterationsPerPoint", "ForceTolerance");
         var r = Row();
-        var run = MakeButton("▶ Рассчитать поляру", () => _ = Safe(RunPolar)); run.Classes.Add("accent");
+        var run = MakeButton("▶ Рассчитать поляру", RunPolar, accent: true);
         r.Children.Add(run);
         r.Children.Add(MakeButton("■ Стоп", Stop));
         Note($"Точек: {_p.PolarSettings.Angles().Count}. Угол отсчитывается от оси x; при угле установки тела θ угол атаки = угол потока + θ.");
@@ -197,7 +196,7 @@ public partial class MainWindow
             Combo(g2, "График", PlotData.PolarPlotNames, _polarPlot, i => { _polarPlot = i; PlotPolar(); });
             var r2 = Row();
             r2.Children.Add(MakeButton("Показать график", PlotPolar));
-            r2.Children.Add(MakeButton("Экспорт CSV…", () => _ = Safe(() => Export("polar"))));
+            r2.Children.Add(MakeButton("Экспорт CSV…", () => Export("polar")));
             Report(PolarSweep.Report(_p.Polar));
         }
     }

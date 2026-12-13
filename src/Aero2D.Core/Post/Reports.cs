@@ -26,7 +26,7 @@ public static class Reports
         sb.AppendLine(string.Create(Ci, $"  Cm  = {f.Cm,10:F5}  (отн. ({rf.MomentCenter.X:G4}; {rf.MomentCenter.Y:G4}))"));
         if (Math.Abs(f.Cd) > 1e-9) sb.AppendLine(string.Create(Ci, $"  K = Cl/Cd = {f.Cl / f.Cd:F2}"));
         sb.AppendLine(string.Create(Ci, $"Опорные: q∞ = {rf.DynamicPressure:G6} Па, S = {rf.Area:G4} м², L = {rf.Length:G4} м"));
-        sb.AppendLine($"Итераций: {iterations}");
+        sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"Итераций: {iterations}"));
         return sb.ToString();
     }
 
@@ -42,9 +42,9 @@ public static class Reports
             sb.AppendLine(string.Create(Ci, $"  Cd = {r.Cd,9:F5}  (трение {r.CdFriction:F5}, давление {r.CdPressure:F5})"));
             if (r.Cd > 0) sb.AppendLine(string.Create(Ci, $"  K  = {r.Cl / r.Cd,9:F1}"));
             static string X(double v) => double.IsNaN(v) ? "нет" : v.ToString("F3", Ci);
-            sb.AppendLine($"  переход: верх x/c = {X(r.XTransitionUpper)}, низ x/c = {X(r.XTransitionLower)}");
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"  переход: верх x/c = {X(r.XTransitionUpper)}, низ x/c = {X(r.XTransitionLower)}"));
             if (!double.IsNaN(r.XSeparationUpper) || !double.IsNaN(r.XSeparationLower))
-                sb.AppendLine($"  отрыв: верх x/c = {X(r.XSeparationUpper)}, низ x/c = {X(r.XSeparationLower)}");
+                sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"  отрыв: верх x/c = {X(r.XSeparationUpper)}, низ x/c = {X(r.XSeparationLower)}"));
         }
         if (!string.IsNullOrEmpty(r.Notes)) sb.AppendLine("  " + r.Notes);
         return sb.ToString().TrimEnd();
@@ -99,7 +99,7 @@ public static class Reports
         sb.AppendLine("Проверка сетки:");
         sb.AppendLine(string.Create(Ci, $"  область: [{mn.X:G4}; {mx.X:G4}] × [{mn.Y:G4}; {mx.Y:G4}] м"));
         sb.AppendLine(string.Create(Ci, $"  площадь области: {m.TotalArea:G6} м²"));
-        sb.AppendLine($"  ячеек с неположительной площадью: {neg}");
+        sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"  ячеек с неположительной площадью: {neg}"));
         sb.AppendLine(string.Create(Ci, $"  макс. незамкнутость ячейки: {worst:E2}"));
         sb.Append(neg == 0 && worst < 1e-10 ? "  Проверка пройдена." : "  ВНИМАНИЕ: сетка содержит ошибки.");
         return sb.ToString();

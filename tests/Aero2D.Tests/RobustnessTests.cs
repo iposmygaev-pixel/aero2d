@@ -104,7 +104,7 @@ public class RobustnessTests(ITestOutputHelper output)
         var r = s.ResidualHistory[^1];
         var f = s.Forces();
         double mutMax = Enumerable.Range(0, p.Mesh!.CellCount).Max(i => s.MuT[i] / s.Mu[i]);
-        output.WriteLine($"откатов {s.RollBacks}, отклонено {s.RejectedSteps}, невязки {string.Join(" ", r.Select(x => x.ToString("E1")))}, Cd = {f.Cd:F5}, макс. μt/μ = {mutMax:F0}");
+        output.WriteLine($"откатов {s.RollBacks}, отклонено {s.RejectedSteps}, невязки {string.Join(" ", r.Select(x => x.ToString("E1", System.Globalization.CultureInfo.InvariantCulture)))}, Cd = {f.Cd:F5}, макс. μt/μ = {mutMax:F0}");
         Assert.True(s.RollBacks + s.RejectedSteps > 0);
         Assert.All(s.W, x => Assert.True(double.IsFinite(x)));
         Assert.True(r.Take(4).Max() < 0.1); // на порядок ниже начального уровня

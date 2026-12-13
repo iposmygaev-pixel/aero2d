@@ -60,7 +60,7 @@ public class SstTests(ITestOutputHelper output)
         var p = CaseTemplates.Find("rans-sst")!.Create();
         p.PrepareMesh();
         var s = p.Setup;
-        var f = new FvSolver(p.Mesh, s);
+        var f = new FvSolver(p.Mesh!, s);
         var sw = System.Diagnostics.Stopwatch.StartNew();
         f.Run(p.IterationsToRun);
         var fc = f.Forces();

@@ -132,7 +132,7 @@ public static class Loc
         // ---- диалоги и кнопки ----
         ["Несохранённые изменения"] = "Unsaved changes", ["Не сохранять"] = "Don't save", ["Отмена"] = "Cancel",
         ["Восстановить"] = "Restore", ["Удалить"] = "Delete", ["Позже"] = "Later", ["Восстановление проекта"] = "Project recovery",
-        ["Сетки нет"] = "No mesh", ["Дерево проекта"] = "Project tree", ["Невязки"] = "Residuals", ["Консоль"] = "Console",
+        ["Сетки нет"] = "No mesh", ["Дерево проекта"] = "Project tree", ["Консоль"] = "Console",
         ["команда (help — список команд)"] = "command (help — list of commands)",
         ["Перетащите, чтобы изменить ширину дерева; двойной щелчок — подогнать по содержимому"] = "Drag to resize the tree; double-click to fit its contents", ["Готово"] = "Ready",
         ["Создать проект"] = "Create project", ["Создать и построить сетку"] = "Create and build mesh",

@@ -29,10 +29,10 @@ public class DesignStage17UiTests
         await w.ExportAsync("series", tmp.File("s.csv"));
         Assert.True(File.Exists(tmp.File("s.csv")));
         await Run(w, "series nope");
-        Assert.Contains("Параметр:", w.ConsoleLog);
+        Assert.Contains("Параметр серии:", w.ConsoleLog);
         p.Series.Values = "abc";
         w.Open("series");
-        Assert.Contains(w.TaskPanelTexts(), t => t.Contains("⚠"));
+        Assert.Contains(w.TaskPanelTexts(), t => t.Contains('⚠'));
         WindowTests.AssertNoErrors(w);
     }
 
@@ -89,7 +89,7 @@ public class DesignStage17UiTests
         Assert.Contains("optimize", tags);
         w.CurrentProject.OptimizationSettings.DesignIterations = 0;
         w.Open("optimize");
-        Assert.Contains(w.TaskPanelTexts(), t => t.Contains("⚠"));
+        Assert.Contains(w.TaskPanelTexts(), t => t.Contains('⚠'));
         await Run(w, "optimize");
         Assert.Contains("Сначала постройте сетку", w.ConsoleLog);
         w.Open("sensitivity");

@@ -58,7 +58,7 @@ public class DialogTests
     /// <summary>Все кнопки ленты с данным значком (на всех вкладках).</summary>
     private static List<Button> RibbonButtons(MainWindow w, string kind) =>
         w.RibbonControl.Commands().Where(c => Ribbon.IconOf(c.Button)?.Kind == kind).Select(c => c.Button)
-            .GroupBy(b => b.Tag ?? ToolTip.GetTip(b)?.ToString() ?? b.GetHashCode().ToString()).Select(g => g.First()).ToList();
+            .GroupBy(b => b.Tag ?? ToolTip.GetTip(b)?.ToString() ?? b.GetHashCode().ToString(System.Globalization.CultureInfo.InvariantCulture)).Select(g => g.First()).ToList();
 
     internal static Button TaskButton(MainWindow w, string text)
     {
@@ -99,10 +99,10 @@ public class DialogTests
             foreach (var b in RibbonButtons(w, kind)) await Click(w, b);
         var written = fake.Saved.Skip(before).Where(File.Exists).ToList();
         Assert.True(written.Count >= 5, "записано " + written.Count);
-        Assert.Contains(written, p => p.EndsWith(".vtk"));
-        Assert.Contains(written, p => p.EndsWith(".png"));
+        Assert.Contains(written, p => p.EndsWith(".vtk", StringComparison.Ordinal));
+        Assert.Contains(written, p => p.EndsWith(".png", StringComparison.Ordinal));
         Assert.Contains("Поляра ещё не рассчитана.", w.ConsoleLog); // поляра не считалась — диалог не открывается
-        var msh = written.First(p => p.EndsWith(".msh"));
+        var msh = written.First(p => p.EndsWith(".msh", StringComparison.Ordinal));
 
         // импорт сетки через диалог
         fake.ToOpen.Enqueue(msh);

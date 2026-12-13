@@ -129,16 +129,16 @@ public partial class MainWindow
             return AdaptMesh();
         }, refreshPage: true);
         RegisterCommand("init", "init [potential]", "инициализация (potential — поле панельного метода)",
-            a => { Initialize(a.Length > 1 && a[1].StartsWith("pot")); });
+            a => { Initialize(a.Length > 1 && a[1].StartsWith("pot", StringComparison.Ordinal)); });
         RegisterCommand("it|iterate", "it N | iterate N", "выполнить N итераций",
             a => RunSolver(a.Length > 1 ? int.Parse(a[1], Ci) : _p.IterationsToRun));
         RegisterCommand("polar", "polar [от до шаг]", "поляра по углу потока", a =>
         {
             if (a.Length >= 4)
             {
-                _p.PolarSettings.AlphaStart = double.Parse(a[1], Ci);
-                _p.PolarSettings.AlphaEnd = double.Parse(a[2], Ci);
-                _p.PolarSettings.AlphaStep = double.Parse(a[3], Ci);
+                _p.PolarSettings.AlphaStart = CommandSyntax.Number(a[1]);
+                _p.PolarSettings.AlphaEnd = CommandSyntax.Number(a[2]);
+                _p.PolarSettings.AlphaStep = CommandSyntax.Number(a[3]);
             }
             return RunPolar();
         });
@@ -146,18 +146,12 @@ public partial class MainWindow
         {
             if (a.Length >= 2)
             {
-                var map = new Dictionary<string, SeriesParameter>
-                {
-                    ["mach"] = SeriesParameter.Mach, ["re"] = SeriesParameter.Reynolds, ["alpha"] = SeriesParameter.AngleOfAttack,
-                    ["flap"] = SeriesParameter.FlapDeflection, ["gap"] = SeriesParameter.FlapGap, ["overlap"] = SeriesParameter.FlapOverlap,
-                    ["slat"] = SeriesParameter.SlatDeflection, ["slatgap"] = SeriesParameter.SlatGap,
-                };
-                if (!map.TryGetValue(a[1].ToLowerInvariant(), out var par)) return Say("Параметр: " + string.Join(", ", map.Keys));
-                _p.Series.Parameter = par;
+                try { _p.Series.Parameter = CommandSyntax.ParseParameter(a[1]); }
+                catch (ArgumentException ex) { return Say(ex.Message); }
             }
             if (a.Length >= 5)
             {
-                _p.Series.Start = double.Parse(a[2], Ci); _p.Series.End = double.Parse(a[3], Ci); _p.Series.Step = double.Parse(a[4], Ci);
+                _p.Series.Start = CommandSyntax.Number(a[2]); _p.Series.End = CommandSyntax.Number(a[3]); _p.Series.Step = CommandSyntax.Number(a[4]);
                 _p.Series.Values = "";
             }
             return RunSeries();
@@ -166,43 +160,24 @@ public partial class MainWindow
         {
             if (a.Length >= 2)
             {
-                var map = new Dictionary<string, Aero2D.Core.Design.DesignObjective>
-                {
-                    ["cl"] = Aero2D.Core.Design.DesignObjective.Lift, ["cd"] = Aero2D.Core.Design.DesignObjective.Drag,
-                    ["cm"] = Aero2D.Core.Design.DesignObjective.Moment, ["ld"] = Aero2D.Core.Design.DesignObjective.LiftToDrag,
-                };
-                if (!map.TryGetValue(a[1].ToLowerInvariant(), out var o)) return Say("Величина: cl, cd, cm или ld");
-                _p.SensitivityObjective = o;
+                try { _p.SensitivityObjective = CommandSyntax.ParseObjective(a[1]); }
+                catch (ArgumentException ex) { return Say(ex.Message); }
             }
             return RunSensitivity();
         });
-        RegisterCommand("optimize", "optimize [шагов] [cd|ld|cl] [adjoint|fd]", "оптимизация формы профиля", a =>
+        RegisterCommand("optimize", "optimize [шагов] [cd|ld|cl] [adjoint|fd] [lift] [thickness]", "оптимизация формы профиля", a =>
         {
             var o = _p.OptimizationSettings;
             foreach (var x in a.Skip(1))
-            {
-                if (int.TryParse(x, NumberStyles.Integer, Ci, out int n)) o.DesignIterations = n;
-                else switch (x.ToLowerInvariant())
-                {
-                    case "cd": o.Goal = Aero2D.Core.Design.OptimizationGoal.MinimizeDrag; break;
-                    case "ld": o.Goal = Aero2D.Core.Design.OptimizationGoal.MaximizeLiftToDrag; break;
-                    case "cl": o.Goal = Aero2D.Core.Design.OptimizationGoal.MaximizeLift; break;
-                    case "adjoint": o.Gradient = Aero2D.Core.Design.GradientMethod.Adjoint; break;
-                    case "fd": o.Gradient = Aero2D.Core.Design.GradientMethod.FiniteDifferences; break;
-                    default: return Say("Неизвестный параметр: " + x);
-                }
-            }
+                if (!CommandSyntax.ApplyOptimizeOption(o, x)) return Say("Неизвестный параметр: " + x);
             return RunOptimization();
         });
         RegisterCommand("wizard", "wizard [naca=…] [mach=…] [alpha=…] [re=…] [model=…] [mesh=coarse|medium|fine]", "мастер новой задачи (без ключей — страница мастера)", async a =>
         {
             if (a.Length < 2) { SelectPage("wizard"); return; }
-            var r = new BatchRunner(_ => { });
-            r.Execute(string.Join(' ', a.Select(x => "\"" + x + "\""))); // те же ключи, что в пакетном режиме
-            var p = r.Project;
+            var p = TaskWizard.Create(CommandSyntax.ParseWizard(a.Skip(1)));
             if (_busy || !await ConfirmDiscard()) return;
-            _p = p; _path = null; ResetHistory(); _quality = null; MarkClean(reset: true);
-            BuildOutline(); ShowGeometry(); UpdateMeshStatus();
+            ReplaceProject(p, null);
             Log("Проект мастера: " + p.Name);
         });
         RegisterCommand("queue", "queue [add ФАЙЛ.a2d|ФАЙЛ.txt [команды]] | cancel [N] | clear", "очередь фоновых заданий", a =>
@@ -269,14 +244,9 @@ public partial class MainWindow
         RegisterCommand("exp|experiment", "exp ФАЙЛ [cp|cf|cl|cd|cm|clcd|series] | exp clear", "экспериментальные точки на графике", a =>
         {
             if (a.Length < 2) return Say($"Экспериментальных кривых: {_p.Experiments.Count}");
-            if (a[1].ToLowerInvariant() == "clear") { _p.Experiments.Clear(); CommitHistory(); BuildOutline(); return Say("Экспериментальные точки удалены."); }
-            var map = new Dictionary<string, ExperimentTarget>
-            {
-                ["cp"] = ExperimentTarget.Cp, ["cf"] = ExperimentTarget.Cf, ["cl"] = ExperimentTarget.ClAlpha, ["cd"] = ExperimentTarget.CdAlpha,
-                ["cm"] = ExperimentTarget.CmAlpha, ["clcd"] = ExperimentTarget.ClCd, ["series"] = ExperimentTarget.Series,
-            };
+            if (a[1].Equals("clear", StringComparison.OrdinalIgnoreCase)) { _p.Experiments.Clear(); CommitHistory(); BuildOutline(); return Say("Экспериментальные точки удалены."); }
             var t = _expTarget; var parts = a.Skip(1).ToList();
-            if (parts.Count > 1 && map.TryGetValue(parts[^1].ToLowerInvariant(), out var tt)) { t = tt; parts.RemoveAt(parts.Count - 1); }
+            if (parts.Count > 1 && CommandSyntax.TryParseExperimentTarget(parts[^1], out var tt)) { t = tt; parts.RemoveAt(parts.Count - 1); }
             AddExperimentFile(string.Join(' ', parts), t);
             return Task.CompletedTask;
         }, refreshPage: true);
@@ -399,23 +369,43 @@ public partial class MainWindow
                 Log(string.Create(Ci, $"  {b.Zone,-14} {sv.ZoneHeatFlow(b.Zone),14:G6} Вт/м размаха"));
             if (a.Length > 1) { _wallZone = a[1]; _wallQuantity = (int)WallQuantity.HeatFlux; PlotWall(); }
         });
-        RegisterCommand("aoa", "aoa <град>", "угол потока во всех зонах дальнего поля/входа", a =>
+        RegisterCommand("aoa", "aoa ГРАД", "угол потока во всех зонах дальнего поля и входа", a =>
         {
-            double v = double.Parse(a[1], Ci);
-            foreach (var b in _p.Setup.Boundaries.Where(b => b.Type is BcType.PressureFarfield or BcType.VelocityInlet)) b.FlowAngleDeg = v;
-            _p.Panel.AlphaDeg = v - (_p.Bodies.Count > 0 ? -_p.Bodies[0].AngleDeg : 0);
+            double v = CommandSyntax.Number(a[1]);
+            ParameterSeries.Apply(_p, SeriesParameter.AngleOfAttack, v);
+            _p.Panel.AlphaDeg = v + (_p.Bodies.Count > 0 ? _p.Bodies[0].AngleDeg : 0);
             SetupChanged(); Log(string.Create(Ci, $"Угол потока = {v}°"));
         }, refreshPage: true);
-        RegisterCommand("mach", "mach <M>", "число Маха в зонах дальнего поля", a =>
+        RegisterCommand("mach", "mach M", "число Маха во входных зонах и дальнем поле", a =>
         {
-            double v = double.Parse(a[1], Ci);
-            foreach (var b in _p.Setup.Boundaries.Where(b => b.Type == BcType.PressureFarfield)) b.Mach = v;
-            SetupChanged(); Log(string.Create(Ci, $"M∞ = {v}"));
+            ParameterSeries.Apply(_p, SeriesParameter.Mach, CommandSyntax.Number(a[1]));
+            SetupChanged(); Log(string.Create(Ci, $"M∞ = {CommandSyntax.Number(a[1])}"));
         }, refreshPage: true);
-        RegisterCommand("cfl", "cfl <start> [max]", "числа Куранта", a =>
+        RegisterCommand("re", "re ЧИСЛО", "число Рейнольдса по опорной длине (меняет давление или вязкость)", a =>
         {
-            _p.Setup.Controls.Cfl = double.Parse(a[1], Ci);
-            if (a.Length > 2) _p.Setup.Controls.CflMax = double.Parse(a[2], Ci);
+            ParameterSeries.Apply(_p, SeriesParameter.Reynolds, CommandSyntax.Number(a[1]));
+            SetupChanged(); Log(string.Create(Ci, $"Re = {ParameterSeries.Reynolds(_p):G6}"));
+        }, refreshPage: true);
+        RegisterCommand("naca", "naca КОД", "профиль NACA первого тела", a =>
+        {
+            _p.Bodies[0].Source = BodySource.Naca; _p.Bodies[0].NacaCode = a[1];
+            CommitHistory(); GeometryChanged(); Log("Профиль NACA " + a[1] + ". Перестройте сетку.");
+        }, refreshPage: true);
+        RegisterCommand("viscous", "viscous inviscid|laminar|sa|sst|transition", "модель течения", a =>
+        {
+            _p.Setup.Viscous = CommandSyntax.ParseModel(a[1]);
+            SetupChanged(); CommitHistory(); Log("Модель: " + Services.Labels.Enum(_p.Setup.Viscous));
+        }, refreshPage: true);
+        RegisterCommand("set", "set ПУТЬ ЗНАЧЕНИЕ", "любой параметр проекта по пути: set structured.surfacepoints 80, set setup.controls.cflmax 200", a =>
+        {
+            Log(a[1] + " = " + PropertyPath.Set(_p, a[1], string.Join(' ', a.Skip(2))));
+            SetupChanged(); CommitHistory();
+        }, refreshPage: true);
+        RegisterCommand("get", "get ПУТЬ", "значение параметра проекта по пути", a => Log(a[1] + " = " + PropertyPath.Get(_p, a[1])));
+        RegisterCommand("cfl", "cfl НАЧ [МАКС]", "числа Куранта", a =>
+        {
+            _p.Setup.Controls.Cfl = CommandSyntax.Number(a[1]);
+            if (a.Length > 2) _p.Setup.Controls.CflMax = CommandSyntax.Number(a[2]);
             SetupChanged(); Log("CFL изменено.");
         }, refreshPage: true);
         RegisterCommand("open", "open <файл>", "открыть проект", a => OpenFile(Rest(a)));

@@ -161,17 +161,17 @@ public class MeshImportTests(ITestOutputHelper output)
     public void ImportedProject_SolvesLikeNative()
     {
         var p = Cases.Structured("subsonic", 80, 24, 16);
-        var a = new FvSolver(p.Mesh, p.Setup); a.Initialize(); a.Run(40);
+        var a = new FvSolver(p.Mesh!, p.Setup); a.Initialize(); a.Run(40);
         var path = Temp(".msh");
         try
         {
-            MeshImport.WriteGmsh(path, p.Mesh);
+            MeshImport.WriteGmsh(path, p.Mesh!);
             var q = CaseTemplates.Find("subsonic")!.Create();
             q.MeshKind = MeshKind.Imported;
             q.Import.Path = path;
             q.Mesh = q.BuildMesh(); q.SyncBoundaries(); q.UpdateReference();
             Assert.Equal(p.Setup.Reference.Length, q.Setup.Reference.Length, 3);
-            var b = new FvSolver(q.Mesh, q.Setup); b.Initialize(); b.Run(40);
+            var b = new FvSolver(q.Mesh!, q.Setup); b.Initialize(); b.Run(40);
             output.WriteLine($"исходная: Cl = {a.Forces().Cl:F6}; импорт: Cl = {b.Forces().Cl:F6}");
             Assert.Equal(a.Forces().Cl, b.Forces().Cl, 6);
         }

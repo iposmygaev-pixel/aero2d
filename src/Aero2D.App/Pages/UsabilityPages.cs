@@ -45,11 +45,10 @@ public partial class MainWindow
                  (_wizard.Model == Aero2D.Core.Solvers.ViscousModel.Inviscid ? " (Re не используется)." : "."));
         }
         var r = Row();
-        var create = MakeButton("Создать и построить сетку", () => _ = Safe(() => CreateFromWizard(true)));
-        create.Classes.Add("accent");
+        var create = MakeButton("Создать и построить сетку", () => CreateFromWizard(true), accent: true);
         create.IsEnabled = errs.Count == 0;
         r.Children.Add(create);
-        r.Children.Add(MakeButton("Создать проект", () => _ = Safe(() => CreateFromWizard(false))));
+        r.Children.Add(MakeButton("Создать проект", () => CreateFromWizard(false)));
     }
 
     /// <summary>Новый проект по ответам мастера (с вопросом о несохранённых изменениях).</summary>
@@ -57,14 +56,7 @@ public partial class MainWindow
     {
         if (_busy || !await ConfirmDiscard()) return;
         var p = TaskWizard.Create(_wizard);
-        _p = p;
-        _path = null;
-        ResetHistory();
-        _quality = null;
-        MarkClean(reset: true);
-        BuildOutline();
-        ShowGeometry();
-        UpdateMeshStatus();
+        ReplaceProject(p, null);
         Log("Проект мастера: " + p.Name);
         if (mesh) await BuildMesh();
         SelectPage(mesh ? "run" : "geometry");
@@ -105,9 +97,9 @@ public partial class MainWindow
         Note("Расчёты в фоне по одному: проект *.a2d (открыть, построить сетку, если её нет, рассчитать заданное число итераций " +
              "и сохранить в тот же файл) или сценарий пакетного режима *.txt. Пока идёт очередь, можно работать с другим проектом.");
         var r = Row();
-        r.Children.Add(MakeButton("Добавить проект…", () => _ = Safe(AddProjectJob)));
-        r.Children.Add(MakeButton("Добавить сценарий…", () => _ = Safe(AddScriptJob)));
-        var cur = MakeButton("Добавить текущий проект", () => _ = Safe(AddCurrentJob));
+        r.Children.Add(MakeButton("Добавить проект…", AddProjectJob));
+        r.Children.Add(MakeButton("Добавить сценарий…", AddScriptJob));
+        var cur = MakeButton("Добавить текущий проект", AddCurrentJob);
         cur.IsEnabled = _path != null;
         ToolTip.SetTip(cur, _path == null ? "Сначала сохраните проект" : "Сохранить и поставить в очередь " + Path.GetFileName(_path));
         r.Children.Add(cur);

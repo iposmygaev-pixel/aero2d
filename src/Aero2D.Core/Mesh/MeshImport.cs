@@ -43,7 +43,7 @@ public static class MeshImport
         {
             line = line.Trim();
             if (line.Length == 0 || line.StartsWith('%')) continue;
-            if (line.StartsWith("$MeshFormat")) return MeshFileFormat.Gmsh;
+            if (line.StartsWith("$MeshFormat", StringComparison.Ordinal)) return MeshFileFormat.Gmsh;
             if (line.StartsWith("NDIME", StringComparison.OrdinalIgnoreCase)) return MeshFileFormat.Su2;
             break;
         }

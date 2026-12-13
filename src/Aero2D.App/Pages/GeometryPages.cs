@@ -35,11 +35,11 @@ public partial class MainWindow
             var r = Row();
             r.Children.Add(MakeButton(b.Name, () => SelectPage("body:" + k)));
             r.Children.Add(new TextBlock { VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.DimGray,
-                Text = $"{Labels(b.Source)}{(b.Source == BodySource.Naca ? " " + b.NacaCode : b.Source == BodySource.Cst ? $" ({b.Cst.Upper.Count}+{b.Cst.Lower.Count} весов)" : "")}, хорда {b.Chord.ToString(Ci)} м, зона «{b.Zone}»" });
+                Text = $"{Services.Labels.Enum(b.Source)}{(b.Source == BodySource.Naca ? " " + b.NacaCode : b.Source == BodySource.Cst ? $" ({b.Cst.Upper.Count}+{b.Cst.Lower.Count} весов)" : "")}, хорда {b.Chord.ToString(Ci)} м, зона «{b.Zone}»" });
         }
         var row = Row();
         row.Children.Add(MakeButton("Добавить тело", AddBody));
-        row.Children.Add(MakeButton("Импорт .dat…", () => _ = Safe(() => ImportDat(_p.Bodies.Count))));
+        row.Children.Add(MakeButton("Импорт .dat…", () => ImportDat(_p.Bodies.Count)));
         Note("Профили задаются кодом NACA (4 или 5 цифр), параметрами CST или PARSEC, импортом координат в формате Selig/Lednicer. " +
              "Несколько тел (например, профиль с закрылком) поддерживаются треугольными и гибридными сетками.");
         HighLiftSection(tag);
@@ -147,7 +147,7 @@ public partial class MainWindow
             Note("PARSEC: радиус носка, положение (x, y) и кривизна y'' верхней и нижней точек сторон, ордината и толщина " +
                  "задней кромки, её направление и угол клина. Размеры — в долях хорды.");
         var r = Row();
-        r.Children.Add(MakeButton("Импорт .dat…", () => _ = Safe(() => ImportDat(i))));
+        r.Children.Add(MakeButton("Импорт .dat…", () => ImportDat(i)));
         if (b.Source != BodySource.Cst)
             r.Children.Add(MakeButton("Подогнать CST", () => FitCst(i, 8)));
         if (_p.Bodies.Count > 1)
@@ -292,8 +292,8 @@ public partial class MainWindow
             Note($"Сетка: {m.CellCount} ячеек, максимальный уровень измельчения {maxLevel}.");
         }
         var r = Row();
-        r.Children.Add(MakeButton("Отметить ячейки", () => _ = Safe(MarkAdaptCells)));
-        var b = MakeButton("Адаптировать", () => _ = Safe(AdaptMesh));
+        r.Children.Add(MakeButton("Отметить ячейки", MarkAdaptCells));
+        var b = MakeButton("Адаптировать", AdaptMesh);
         b.Classes.Add("accent");
         r.Children.Add(b);
         Note("Отмеченные ячейки делятся на 4 (треугольники) или на четырёхугольники вокруг центра; у соседей появляются висячие узлы — " +

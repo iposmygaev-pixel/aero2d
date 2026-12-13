@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -10,6 +11,8 @@ namespace Aero2D.Core.Post;
 /// </summary>
 public static partial class MarkdownHtml
 {
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
     public static string Convert(string markdown, string title = "Aero2D", string? baseHref = null)
     {
         var lines = markdown.Replace("\r\n", "\n").Split('\n');
@@ -21,10 +24,10 @@ public static partial class MarkdownHtml
         {
             string l = lines[i];
             if (string.IsNullOrWhiteSpace(l)) { i++; continue; }
-            if (l.StartsWith("```"))
+            if (l.StartsWith("```", StringComparison.Ordinal))
             {
                 var code = new StringBuilder();
-                for (i++; i < lines.Length && !lines[i].StartsWith("```"); i++) code.AppendLine(lines[i]);
+                for (i++; i < lines.Length && !lines[i].StartsWith("```", StringComparison.Ordinal); i++) code.AppendLine(lines[i]);
                 i++;
                 body.Append("<pre><code>").Append(WebUtility.HtmlEncode(code.ToString().TrimEnd('\n'))).Append("</code></pre>\n");
                 continue;
@@ -35,7 +38,7 @@ public static partial class MarkdownHtml
                 int lvl = h.Groups[1].Length; string text = h.Groups[2].Value.Trim();
                 string id = Slug(text, ids);
                 if (lvl == 2) toc.Add((id, text));
-                body.Append($"<h{lvl} id=\"{id}\">").Append(Inline(text)).Append($"</h{lvl}>\n");
+                body.Append(Inv, $"<h{lvl} id=\"{id}\">").Append(Inline(text)).Append(Inv, $"</h{lvl}>\n");
                 i++; continue;
             }
             if (l.TrimStart().StartsWith('|'))
@@ -48,7 +51,7 @@ public static partial class MarkdownHtml
                     if (r == 1 && rows[r].All(c => Regex.IsMatch(c.Trim(), @"^:?-{2,}:?$"))) continue;
                     string tag = r == 0 ? "th" : "td";
                     body.Append("<tr>");
-                    foreach (var c in rows[r]) body.Append($"<{tag}>").Append(Inline(c.Trim())).Append($"</{tag}>");
+                    foreach (var c in rows[r]) body.Append(Inv, $"<{tag}>").Append(Inline(c.Trim())).Append(Inv, $"</{tag}>");
                     body.Append("</tr>\n");
                 }
                 body.Append("</table>\n");
@@ -61,12 +64,12 @@ public static partial class MarkdownHtml
                 while (i < lines.Length && ListRx().IsMatch(lines[i]))
                 {
                     var item = new StringBuilder(ListRx().Replace(lines[i], "", 1));
-                    for (i++; i < lines.Length && lines[i].StartsWith("  ") && !ListRx().IsMatch(lines[i]); i++) item.Append(' ').Append(lines[i].Trim());
+                    for (i++; i < lines.Length && lines[i].StartsWith("  ", StringComparison.Ordinal) && !ListRx().IsMatch(lines[i]); i++) item.Append(' ').Append(lines[i].Trim());
                     // вложенный список (отступ ≥ 2 пробела)
-                    if (i < lines.Length && lines[i].StartsWith("  ") && ListRx().IsMatch(lines[i]))
+                    if (i < lines.Length && lines[i].StartsWith("  ", StringComparison.Ordinal) && ListRx().IsMatch(lines[i]))
                     {
                         var sub = new StringBuilder("<ul>");
-                        for (; i < lines.Length && lines[i].StartsWith("  ") && ListRx().IsMatch(lines[i]); i++)
+                        for (; i < lines.Length && lines[i].StartsWith("  ", StringComparison.Ordinal) && ListRx().IsMatch(lines[i]); i++)
                             sub.Append("<li>").Append(Inline(ListRx().Replace(lines[i], "", 1))).Append("</li>");
                         sub.Append("</ul>");
                         body.Append("<li>").Append(Inline(item.ToString())).Append(sub).Append("</li>\n");
@@ -87,7 +90,7 @@ public static partial class MarkdownHtml
             var para = new StringBuilder();
             for (; i < lines.Length && !string.IsNullOrWhiteSpace(lines[i]) && !IsBlockStart(lines[i]); i++) para.Append(lines[i].Trim()).Append(' ');
             string p = para.ToString().Trim();
-            body.Append(p.StartsWith("![") && p.EndsWith(')') && ImageRx().Matches(p).Count == 1 && ImageRx().Match(p).Length == p.Length
+            body.Append(p.StartsWith("![", StringComparison.Ordinal) && p.EndsWith(')') && ImageRx().Matches(p).Count == 1 && ImageRx().Match(p).Length == p.Length
                 ? "<figure>" + Inline(p) + "</figure>\n"
                 : "<p>" + Inline(p) + "</p>\n");
         }
@@ -98,7 +101,7 @@ public static partial class MarkdownHtml
         if (toc.Count > 2)
         {
             sb.Append("<nav><b>Содержание</b><ol>");
-            foreach (var (id, text) in toc) sb.Append($"<li><a href=\"#{id}\">").Append(Inline(text)).Append("</a></li>");
+            foreach (var (id, text) in toc) sb.Append(Inv, $"<li><a href=\"#{id}\">").Append(Inline(text)).Append("</a></li>");
             sb.Append("</ol></nav>\n");
         }
         sb.Append("<main>\n").Append(body).Append("</main></body></html>\n");
@@ -122,13 +125,13 @@ public static partial class MarkdownHtml
         "kbd{border:1px solid #b5bac2;border-radius:3px;padding:0 4px;background:#fafafa;font-size:13px}";
 
     private static bool IsBlockStart(string l) =>
-        l.StartsWith("```") || HeadingRx().IsMatch(l) || l.TrimStart().StartsWith('|') || ListRx().IsMatch(l) || l.StartsWith('>');
+        l.StartsWith("```", StringComparison.Ordinal) || HeadingRx().IsMatch(l) || l.TrimStart().StartsWith('|') || ListRx().IsMatch(l) || l.StartsWith('>');
 
     private static string[] SplitRow(string l)
     {
         var t = l.Trim();
         if (t.StartsWith('|')) t = t[1..];
-        if (t.EndsWith('|') && !t.EndsWith("\\|")) t = t[..^1];
+        if (t.EndsWith('|') && !t.EndsWith("\\|", StringComparison.Ordinal)) t = t[..^1];
         // «\|» — символ «|» внутри ячейки
         return Regex.Split(t, @"(?<!\\)\|").Select(c => c.Replace("\\|", "|")).ToArray();
     }
@@ -154,7 +157,7 @@ public static partial class MarkdownHtml
         t = Regex.Replace(t, @"\*\*(.+?)\*\*", "<b>$1</b>");
         t = Regex.Replace(t, @"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", "<i>$1</i>");
         t = Regex.Replace(t, @"&lt;kbd&gt;(.+?)&lt;/kbd&gt;", "<kbd>$1</kbd>");
-        return Regex.Replace(t, "\u0001(\\d+)\u0002", m => parts[int.Parse(m.Groups[1].Value)]);
+        return Regex.Replace(t, "\u0001(\\d+)\u0002", m => parts[int.Parse(m.Groups[1].Value, Inv)]);
     }
 
     [GeneratedRegex(@"^(#{1,4})\s+(.*)$")] private static partial Regex HeadingRx();

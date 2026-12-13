@@ -1,7 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Aero2D.Core.Design;
 using Aero2D.Core.Geometry;
 using Aero2D.Core.Mesh;
+using Aero2D.Core.Post;
 using Aero2D.Core.Solvers;
 
 namespace Aero2D.Core.Case;
@@ -122,18 +124,18 @@ public sealed class Project
     /// <summary>Результат последнего расчёта поляры (сохраняется в проекте).</summary>
     public List<PolarPoint> Polar { get; set; } = new();
     /// <summary>Экспериментальные точки для наложения на графики.</summary>
-    public List<Aero2D.Core.Post.ExperimentCurve> Experiments { get; set; } = new();
+    public List<ExperimentCurve> Experiments { get; set; } = new();
     /// <summary>Серия расчётов по параметру: настройки и результат последней серии.</summary>
     public SeriesSettings Series { get; set; } = new();
     public List<SeriesPoint> SeriesResult { get; set; } = new();
     public SeriesParameter SeriesResultParameter { get; set; }
     /// <summary>Оптимизация формы: настройки (сохраняются) и результат последнего запуска (только в сеансе).</summary>
-    public Aero2D.Core.Design.OptimizationSettings OptimizationSettings { get; set; } = new();
-    [JsonIgnore] public Aero2D.Core.Design.OptimizationResult? Optimization { get; set; }
+    public OptimizationSettings OptimizationSettings { get; set; } = new();
+    [JsonIgnore] public OptimizationResult? Optimization { get; set; }
     /// <summary>Последняя карта чувствительности (сопряжённый метод), только в сеансе.</summary>
-    [JsonIgnore] public Aero2D.Core.Design.SurfaceSensitivity? Sensitivity { get; set; }
+    [JsonIgnore] public SurfaceSensitivity? Sensitivity { get; set; }
     /// <summary>Целевая функция для карты чувствительности.</summary>
-    public Aero2D.Core.Design.DesignObjective SensitivityObjective { get; set; } = Aero2D.Core.Design.DesignObjective.Drag;
+    public DesignObjective SensitivityObjective { get; set; } = DesignObjective.Drag;
 
     [JsonIgnore] public Mesh2D? Mesh { get; set; }
     [JsonIgnore] public FvSolver? Solver { get; set; }

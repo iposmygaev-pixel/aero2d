@@ -19,7 +19,7 @@ public class BoundaryTests(ITestOutputHelper output)
     {
         var p = CaseTemplates.Cavity(100, 64);
         p.Mesh = p.BuildMesh(); p.SyncBoundaries();
-        var f = new FvSolver(p.Mesh, p.Setup);
+        var f = new FvSolver(p.Mesh!, p.Setup);
         Assert.True(f.Run(800), "Расчёт не сошёлся");
         var m = p.Mesh;
         int Near(double x, double y) => Enumerable.Range(0, m.CellCount).MinBy(c => (m.CellCenter[c] - new Vec2(x, y)).LengthSq);

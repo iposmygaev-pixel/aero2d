@@ -17,7 +17,7 @@ public class CaseTests
         p.Mesh = p.BuildMesh();
         p.SyncBoundaries(); p.UpdateReference();
         p.Setup.Bc("farfield")!.Mach = 0.3;
-        var s = new FvSolver(p.Mesh, p.Setup); s.Initialize();
+        var s = new FvSolver(p.Mesh!, p.Setup); s.Initialize();
         for (int i = 0; i < 5; i++) s.Iterate();
         p.Solver = s;
         string f = Path.Combine(Path.GetTempPath(), "aero2d_case_test.a2d");
@@ -69,7 +69,7 @@ public class CaseTests
     {
         var p = Cases.Structured("subsonic", 40, 16, 8);
         p.Setup.Controls.FirstOrderIterations = 10;
-        var s = new FvSolver(p.Mesh, p.Setup); s.Initialize();
+        var s = new FvSolver(p.Mesh!, p.Setup); s.Initialize();
         s.Run(40);
         double cl = s.Forces().Cl;
         p.Solver = s;

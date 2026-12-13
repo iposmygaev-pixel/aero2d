@@ -89,7 +89,7 @@ public class ReportStage18Tests
         Assert.Contains("Cl", t); Assert.Contains("одна сетка", t);
         var w = c.Wall("wall", WallQuantity.Cp);
         Assert.Equal(4, w.Count);
-        Assert.Contains(w, l => l.Name.StartsWith(c.NameB));
+        Assert.Contains(w, l => l.Name.StartsWith(c.NameB, StringComparison.Ordinal));
         // сама с собой: разность нулевая
         Assert.Equal(0, Comparison.Stats(new Comparison(a, a, "x", "y").Difference(FieldKind.Mach)).MaxAbs, 12);
 

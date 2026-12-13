@@ -16,13 +16,13 @@ public static class Airfoils
         if (code.Length == 4 && code.All(char.IsDigit))
         {
             double m = (code[0] - '0') / 100.0, p = (code[1] - '0') / 10.0;
-            t = int.Parse(code[2..]) / 100.0;
+            t = int.Parse(code[2..], System.Globalization.CultureInfo.InvariantCulture) / 100.0;
             camber = x => Camber4(m, p, x);
         }
         else if (code.Length == 5 && code.All(char.IsDigit))
         {
             int l = code[0] - '0', pp = code[1] - '0', q = code[2] - '0';
-            t = int.Parse(code[3..]) / 100.0;
+            t = int.Parse(code[3..], System.Globalization.CultureInfo.InvariantCulture) / 100.0;
             camber = Camber5(l, pp, q);
         }
         else throw new ArgumentException($"Неизвестный код NACA: «{code}» (нужны 4 или 5 цифр)");

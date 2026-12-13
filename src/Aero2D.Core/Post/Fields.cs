@@ -148,14 +148,14 @@ public static class Fields
         sb.AppendLine("Aero2D");
         sb.AppendLine("ASCII");
         sb.AppendLine("DATASET UNSTRUCTURED_GRID");
-        sb.AppendLine($"POINTS {m.NodeCount} double");
+        sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"POINTS {m.NodeCount} double"));
         foreach (var p in m.Nodes) sb.AppendLine(string.Create(ci, $"{p.X} {p.Y} 0"));
         int size = m.Cells.Sum(c => c.Length + 1);
-        sb.AppendLine($"CELLS {m.CellCount} {size}");
+        sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"CELLS {m.CellCount} {size}"));
         foreach (var c in m.Cells) sb.AppendLine(c.Length + " " + string.Join(" ", c));
-        sb.AppendLine($"CELL_TYPES {m.CellCount}");
+        sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"CELL_TYPES {m.CellCount}"));
         foreach (var c in m.Cells) sb.AppendLine(c.Length == 3 ? "5" : c.Length == 4 ? "9" : "7");
-        sb.AppendLine($"CELL_DATA {m.CellCount}");
+        sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"CELL_DATA {m.CellCount}"));
         var kinds = s == null
             ? new[] { FieldKind.CellOrthogonalQuality, FieldKind.CellSkewness, FieldKind.CellAspectRatio }
             : Enum.GetValues<FieldKind>();
@@ -164,7 +164,7 @@ public static class Fields
         {
             if (s != null && !Available(s, k)) continue;
             var v = CellValues(m, s, k, q);
-            sb.AppendLine($"SCALARS {k} double 1");
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"SCALARS {k} double 1"));
             sb.AppendLine("LOOKUP_TABLE default");
             foreach (var x in v) sb.AppendLine(x.ToString("G9", ci));
         }

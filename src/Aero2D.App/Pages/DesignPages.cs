@@ -40,7 +40,7 @@ public partial class MainWindow
             : string.Create(Ci, $"Точек: {ss.Points().Count}. Текущее значение: {cur:G6}. Число Рейнольдса задаётся по опорной длине; " +
                                 $"у сжимаемого решателя оно меняется давлением набегающего потока (M и T сохраняются)."));
         var r = Row();
-        var run = MakeButton("▶ Рассчитать серию", () => _ = Safe(RunSeries)); run.Classes.Add("accent");
+        var run = MakeButton("▶ Рассчитать серию", RunSeries, accent: true);
         r.Children.Add(run);
         r.Children.Add(MakeButton("■ Стоп", Stop));
         if (_p.SeriesResult.Count > 0)
@@ -49,7 +49,7 @@ public partial class MainWindow
             Combo(g2, "График", SeriesPlotNames, _seriesPlot, i => { _seriesPlot = i; PlotSeries(); });
             var r2 = Row();
             r2.Children.Add(MakeButton("Показать график", PlotSeries));
-            r2.Children.Add(MakeButton("Экспорт CSV…", () => _ = Safe(() => Export("series"))));
+            r2.Children.Add(MakeButton("Экспорт CSV…", () => Export("series")));
             Report(ParameterSeries.Report(_p.SeriesResultParameter, _p.SeriesResult));
         }
     }
@@ -126,7 +126,7 @@ public partial class MainWindow
         var g = NewGrid();
         g.AddObject(_p, "SensitivityObjective");
         var r = Row();
-        var run = MakeButton("▶ Рассчитать", () => _ = Safe(RunSensitivity)); run.Classes.Add("accent");
+        var run = MakeButton("▶ Рассчитать", RunSensitivity, accent: true);
         r.Children.Add(run);
         r.Children.Add(MakeButton("■ Стоп", Stop));
         if (_p.Sensitivity is { } map)
@@ -134,7 +134,7 @@ public partial class MainWindow
             var r2 = Row();
             r2.Children.Add(MakeButton("Показать на контуре", ShowSensitivity));
             r2.Children.Add(MakeButton("График по хорде", PlotSensitivity));
-            r2.Children.Add(MakeButton("Экспорт CSV…", () => _ = Safe(() => Export("sensitivity"))));
+            r2.Children.Add(MakeButton("Экспорт CSV…", () => Export("sensitivity")));
             int iMax = Array.IndexOf(map.Values, map.Values.MaxBy(Math.Abs));
             Note(string.Create(Ci, $"{Aero2D.App.Services.Labels.Enum(map.Objective)}, зона «{map.Zone}», {map.Points.Length} точек. " +
                                    $"Наибольшая по модулю: {map.Values[iMax]:G4} при x/c = {map.ChordPosition[iMax]:F3} ({(map.Upper[iMax] ? "верх" : "низ")})."), dim: false);
@@ -212,7 +212,7 @@ public partial class MainWindow
         var errs = o.Validate();
         if (errs.Count > 0) Note("⚠ " + string.Join("; ", errs));
         var r = Row();
-        var run = MakeButton("▶ Оптимизировать", () => _ = Safe(RunOptimization)); run.Classes.Add("accent");
+        var run = MakeButton("▶ Оптимизировать", RunOptimization, accent: true);
         r.Children.Add(run);
         r.Children.Add(MakeButton("■ Стоп", Stop));
         if (_p.Optimization is { History.Count: > 0 } res)
@@ -220,7 +220,7 @@ public partial class MainWindow
             var r2 = Row();
             r2.Children.Add(MakeButton("Формы на графике", ShowOptimizedShape));
             r2.Children.Add(MakeButton("История", PlotOptimization));
-            r2.Children.Add(MakeButton("Экспорт CSV…", () => _ = Safe(() => Export("optimization"))));
+            r2.Children.Add(MakeButton("Экспорт CSV…", () => Export("optimization")));
             Button("Сохранить форму как тело (точки контура)", () => ApplyOptimizedShape());
             Report(res.Report());
         }

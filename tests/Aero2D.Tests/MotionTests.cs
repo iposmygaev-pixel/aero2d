@@ -52,7 +52,7 @@ public class MotionTests(ITestOutputHelper output)
         var p = new Project { MeshKind = MeshKind.CGrid };
         p.Structured.SurfacePoints = 80; p.Structured.NormalLayers = 24; p.Structured.WakePoints = 16;
         p.PrepareMesh();
-        var f = new FvSolver(p.Mesh, p.Setup);
+        var f = new FvSolver(p.Mesh!, p.Setup);
         f.Run(250);
         double cl0 = f.Forces().Cl;
         var m = p.Setup.Motion;
@@ -102,11 +102,11 @@ public class MotionTests(ITestOutputHelper output)
         p.Mesh = p.BuildMesh(); p.SyncBoundaries();
         foreach (var bc in p.Setup.Boundaries.Where(b => b.Type == BcType.PressureFarfield)) { bc.Mach = 0.3; bc.FlowAngleDeg = 0; }
         p.UpdateReference();
-        var s0 = new FvSolver(p.Mesh, p.Setup); s0.Run(300);
+        var s0 = new FvSolver(p.Mesh!, p.Setup); s0.Run(300);
         // наклон кривой подъёмной силы решателя
         foreach (var bc in p.Setup.Boundaries.Where(b => b.Type == BcType.PressureFarfield)) bc.FlowAngleDeg = 1;
         p.UpdateReference();
-        var s1 = new FvSolver(p.Mesh, p.Setup); s1.Run(300);
+        var s1 = new FvSolver(p.Mesh!, p.Setup); s1.Run(300);
         double clAlpha = s1.Forces().Cl / (Math.PI / 180);
         foreach (var bc in p.Setup.Boundaries.Where(b => b.Type == BcType.PressureFarfield)) bc.FlowAngleDeg = 0;
         p.UpdateReference();
@@ -119,7 +119,7 @@ public class MotionTests(ITestOutputHelper output)
             int perPeriod = 48;
             p.Setup.Unsteady.Enabled = true; p.Setup.Unsteady.TimeStep = 1 / (m.Frequency * perPeriod);
             p.Setup.Unsteady.InnerIterations = 25; p.Setup.Unsteady.InnerTolerance = 1e-4;
-            var f = new FvSolver(p.Mesh, p.Setup);
+            var f = new FvSolver(p.Mesh!, p.Setup);
             f.ImportState(s0.ExportState());
             f.RunUnsteady(3 * perPeriod);
             var cl = f.TimeHistory.Skip(2 * perPeriod).Select(x => x.Forces.Cl).ToList();

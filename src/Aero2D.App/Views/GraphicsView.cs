@@ -219,6 +219,14 @@ public sealed class GraphicsView : Control
     /// <summary>Масштаб вида, логических пикселей на метр.</summary>
     public double Scale => _scale;
 
+    /// <summary>Освободить растр картинки, когда элемент убран из окна (растр создаётся заново при показе).</summary>
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        _bmp?.Dispose();
+        _bmp = null;
+    }
+
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);

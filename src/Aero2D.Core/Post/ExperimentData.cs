@@ -21,7 +21,7 @@ public static class ExperimentData
         foreach (var raw in lines)
         {
             var line = raw.Trim();
-            if (line.Length == 0 || line.StartsWith('#') || line.StartsWith('%') || line.StartsWith("//")) continue;
+            if (line.Length == 0 || line.StartsWith('#') || line.StartsWith('%') || line.StartsWith("//", StringComparison.Ordinal)) continue;
             var cells = Split(line);
             var nums = new double[cells.Length];
             bool ok = cells.Length >= 2;
