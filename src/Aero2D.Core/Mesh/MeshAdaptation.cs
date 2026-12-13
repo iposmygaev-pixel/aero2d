@@ -6,6 +6,8 @@ namespace Aero2D.Core.Mesh;
 /// h-адаптация сетки: изотропное дробление отмеченных ячеек (треугольник → 4 треугольника, прочие многоугольники →
 /// четырёхугольники вокруг центра) с висячими узлами. Ячейка с висячим узлом — многоугольник, поэтому сетка остаётся
 /// согласованной для метода конечных объёмов без переходных элементов. Соблюдается баланс 2:1 по уровням соседей.
+/// Анизотропный режим: четырёхугольник, у которого задано направление наибольшего изменения поля, делится пополам
+/// поперёк этого направления (две ячейки вместо четырёх) — у скачков и слоёв сдвига сетка сгущается только поперёк них.
 /// </summary>
 public static class MeshAdaptation
 {
@@ -17,12 +19,18 @@ public static class MeshAdaptation
         public int Requested { get; init; }
         /// <summary>Сколько ячеек разбито (с учётом баланса 2:1).</summary>
         public int Refined { get; init; }
+        /// <summary>Сколько из них разбито пополам (анизотропно).</summary>
+        public int Directional { get; init; }
     }
 
     /// <param name="mark">Ячейки, которые нужно измельчить.</param>
     /// <param name="maxLevel">Максимальный уровень измельчения.</param>
     /// <param name="project">Проекция нового граничного узла на исходную геометрию (зона, точка) → точка; null — без проекции.</param>
-    public static Result Refine(Mesh2D m, IReadOnlyList<bool> mark, int maxLevel = 4, Func<string, Vec2, Vec2>? project = null)
+    /// <param name="direction">
+    /// Направление наибольшего изменения поля в ячейке (анизотропное дробление четырёхугольников) или null — изотропно.
+    /// </param>
+    public static Result Refine(Mesh2D m, IReadOnlyList<bool> mark, int maxLevel = 4, Func<string, Vec2, Vec2>? project = null,
+        Func<int, Vec2?>? direction = null)
     {
         int nc = m.CellCount;
         var refine = new bool[nc];
@@ -46,6 +54,8 @@ public static class MeshAdaptation
         var split = new Dictionary<long, int>();             // ребро (a, b) → новый узел
         var projected = new Dictionary<int, Vec2>();          // исходное положение спроецированных узлов
         var corners = new int[nc][];
+        var mode = new int[nc]; // 0 — изотропно, 1 — делятся рёбра 0 и 2, 2 — рёбра 1 и 3
+        int directional = 0;
 
         // 1. Середины рёбер между углами отмеченных ячеек
         for (int c = 0; c < nc; c++)
@@ -54,8 +64,11 @@ public static class MeshAdaptation
             var cell = m.Cells[c];
             var k = Corners(m.Nodes, cell);
             corners[c] = k;
+            if (k.Length == 4 && direction?.Invoke(c) is { } dir) mode[c] = SplitMode(m.Nodes, cell, k, dir);
+            if (mode[c] != 0) directional++;
             for (int i = 0; i < k.Length; i++)
             {
+                if (mode[c] == 1 && i % 2 == 1 || mode[c] == 2 && i % 2 == 0) continue;
                 int i0 = k[i], i1 = k[(i + 1) % k.Length];
                 var chain = new List<int>();
                 for (int p = i0; ; p = (p + 1) % cell.Length) { chain.Add(cell[p]); if (p == i1) break; }
@@ -114,7 +127,7 @@ public static class MeshAdaptation
         for (int c = 0; c < nc; c++)
         {
             var loop = loops[c];
-            List<int[]>? kids = refine[c] ? Split(loop, m.Cells[c], corners[c], m.CellCenter[c]) : null;
+            List<int[]>? kids = refine[c] ? Split(loop, m.Cells[c], corners[c], m.CellCenter[c], mode[c]) : null;
             if (kids != null && kids.All(k => Area(nodes, k) > 0))
             {
                 refined++;
@@ -126,7 +139,7 @@ public static class MeshAdaptation
             }
         }
 
-        List<int[]>? Split(List<int> loop, int[] cell, int[] k, Vec2 center)
+        List<int[]>? Split(List<int> loop, int[] cell, int[] k, Vec2 center, int md)
         {
             // Положения углов и середин в расширенном контуре
             int n = loop.Count;
@@ -134,6 +147,7 @@ public static class MeshAdaptation
             var mPos = new int[k.Length];
             for (int i = 0; i < k.Length; i++)
             {
+                if (md == 1 && i % 2 == 1 || md == 2 && i % 2 == 0) continue;
                 int a = kPos[i], b = kPos[(i + 1) % k.Length];
                 int len = ((b - a) % n + n) % n;
                 // середина — узел цепочки, ближайший к половине длины дуги
@@ -156,7 +170,14 @@ public static class MeshAdaptation
             }
             var res = new List<int[]>();
             int kc = k.Length;
-            if (kc == 3)
+            if (md != 0)
+            {
+                // пополам: разрез между серединами противоположных рёбер
+                int e0 = md == 1 ? 0 : 1, e2 = e0 + 2;
+                res.Add(Walk(mPos[e0], mPos[e2]).ToArray());
+                res.Add(Walk(mPos[e2], mPos[e0]).ToArray());
+            }
+            else if (kc == 3)
             {
                 for (int i = 0; i < 3; i++) res.Add(Walk(mPos[(i + 2) % 3], mPos[i]).ToArray());
                 res.Add(new[] { loop[mPos[0]], loop[mPos[1]], loop[mPos[2]] });
@@ -191,7 +212,23 @@ public static class MeshAdaptation
         }
         var mesh = new Mesh2D(finalNodes, outCells, (a, b) => finalTags.TryGetValue(DelaunayMesher.Key(a, b), out var z) ? z : null)
         { CellLevel = level.ToArray() };
-        return new Result { Mesh = mesh, Parent = parent.ToArray(), Requested = requested, Refined = refined };
+        return new Result { Mesh = mesh, Parent = parent.ToArray(), Requested = requested, Refined = refined, Directional = directional };
+    }
+
+    /// <summary>
+    /// Режим дробления четырёхугольника по направлению изменения поля: если оно почти вдоль рёбер 0 и 2
+    /// (|cos| ≥ 0.85 и заметно больше, чем у рёбер 1 и 3), делятся рёбра 0 и 2; наоборот — рёбра 1 и 3; иначе изотропно.
+    /// </summary>
+    private static int SplitMode(IReadOnlyList<Vec2> nodes, int[] cell, int[] k, Vec2 dir)
+    {
+        if (dir.Length <= 0) return 0;
+        var d = dir / dir.Length;
+        Vec2 E(int i) { var e = nodes[cell[k[(i + 1) % 4]]] - nodes[cell[k[i]]]; return e / Math.Max(e.Length, 1e-300); }
+        double c0 = 0.5 * (Math.Abs(Vec2.Dot(d, E(0))) + Math.Abs(Vec2.Dot(d, E(2))));
+        double c1 = 0.5 * (Math.Abs(Vec2.Dot(d, E(1))) + Math.Abs(Vec2.Dot(d, E(3))));
+        if (c0 >= 0.85 && c0 > c1 + 0.3) return 1;
+        if (c1 >= 0.85 && c1 > c0 + 0.3) return 2;
+        return 0;
     }
 
     /// <summary>Индексы угловых узлов ячейки (узлы на прямой между соседями — висячие, не углы).</summary>

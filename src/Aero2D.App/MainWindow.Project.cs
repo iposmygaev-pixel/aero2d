@@ -170,6 +170,7 @@ public partial class MainWindow
         ["optimization"] = ("Экспорт истории оптимизации", "_optimization", "csv"),
         ["msh"] = ("Экспорт сетки Gmsh", "", "msh"),
         ["su2"] = ("Экспорт сетки SU2", "", "su2"),
+        ["cgns"] = ("Экспорт CGNS (сетка и поля)", "", "cgns"),
     };
 
     /// <summary>Экспорт с выбором файла в диалоге.</summary>
@@ -190,7 +191,7 @@ public partial class MainWindow
         if (what == "sensitivity") return _p.Sensitivity == null ? "Чувствительность ещё не рассчитана." : null;
         if (what == "optimization") return _p.Optimization == null ? "Оптимизация ещё не выполнялась." : null;
         if (_p.Mesh == null) return "Нет сетки.";
-        if (what is "msh" or "su2" or "vtk") return null;
+        if (what is "msh" or "su2" or "vtk" or "cgns") return null;
         if (_p.Solver == null) return "Нет решения.";
         return _busy ? "Дождитесь окончания расчёта." : null;
     }
@@ -209,6 +210,7 @@ public partial class MainWindow
             case "msh": MeshImport.WriteGmsh(path, _p.Mesh!); break;
             case "su2": MeshImport.WriteSu2(path, _p.Mesh!); break;
             case "vtk": Fields.ExportVtk(path, _p.Mesh!, _p.Solver); break;
+            case "cgns": Fields.ExportCgns(path, _p.Mesh!, _p.Solver, _p.Setup); break;
             case "csv": Fields.ExportCellCsv(path, _p.Mesh!, _p.Solver!); break;
             case "hist": Fields.ExportHistoryCsv(path, _p.Solver!); break;
             case "wall": await File.WriteAllTextAsync(path, PlotData.WallCsv(_p.Solver!, _wallZone), utf8); break;

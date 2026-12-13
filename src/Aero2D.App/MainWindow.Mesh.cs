@@ -12,7 +12,7 @@ public partial class MainWindow
     private async Task ImportMeshDialog()
     {
         if (_busy) return;
-        if (await Dialogs.OpenAsync("Импорт сетки", "Сетки Gmsh, SU2 и Plot3D", "*.msh", "*.su2", "*.x", "*.xyz", "*.p3d", "*.grd", "*.g", "*.fmt", "*.p2d") is { } path)
+        if (await Dialogs.OpenAsync("Импорт сетки", "Сетки Gmsh, SU2, CGNS и Plot3D", "*.msh", "*.su2", "*.cgns", "*.x", "*.xyz", "*.p3d", "*.grd", "*.g", "*.fmt", "*.p2d") is { } path)
             await ImportMesh(path);
     }
 

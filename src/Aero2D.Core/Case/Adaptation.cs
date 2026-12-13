@@ -37,16 +37,21 @@ public sealed class AdaptSettings
     public Vec2 RegionMax { get; set; } = new(1.5, 0.5);
     public string Zone { get; set; } = "wall";
     public int ZoneLayers { get; set; } = 3;
+    /// <summary>
+    /// Анизотропное дробление (критерии «градиент» и «скачки»): четырёхугольник делится пополам поперёк направления
+    /// наибольшего изменения величины, если оно близко к направлению его рёбер; иначе — на четыре.
+    /// </summary>
+    public bool Anisotropic { get; set; }
     /// <summary>Новые узлы на стенках тел проецируются на исходную геометрию.</summary>
     public bool ProjectToGeometry { get; set; } = true;
 }
 
 public sealed class AdaptReport
 {
-    public int CellsBefore, CellsAfter, Marked, Refined, MaxLevel;
+    public int CellsBefore, CellsAfter, Marked, Refined, Directional, MaxLevel;
     public bool SolutionTransferred;
     public override string ToString() =>
-        $"Адаптация: отмечено {Marked}, разбито {Refined} (с балансом 2:1), ячеек {CellsBefore} → {CellsAfter}, макс. уровень {MaxLevel}" +
+        $"Адаптация: отмечено {Marked}, разбито {Refined} (с балансом 2:1{(Directional > 0 ? $"; пополам — {Directional}" : "")}), ячеек {CellsBefore} → {CellsAfter}, макс. уровень {MaxLevel}" +
         (SolutionTransferred ? "; решение перенесено" : "");
 }
 
@@ -125,6 +130,27 @@ public static class Adaptation
         return e;
     }
 
+    /// <summary>
+    /// Направление наибольшего изменения величины критерия в ячейках (градиент по разностям с соседями,
+    /// Σ Δv·d/|d|²): для «градиента» — выбранная величина, для «скачков» — давление.
+    /// </summary>
+    public static Vec2?[] Directions(Mesh2D m, FvSolver s, AdaptSettings a)
+    {
+        int nc = m.CellCount;
+        var v = a.Criterion == AdaptCriterion.Shock ? Enumerable.Range(0, nc).Select(s.Pressure).ToArray() : Fields.CellValues(m, s, a.Field);
+        var g = new Vec2[nc];
+        for (int f = 0; f < m.InternalFaceCount; f++)
+        {
+            int o = m.Owner[f], n = m.Neighbour[f];
+            var d = m.CellCenter[n] - m.CellCenter[o];
+            double l2 = d.LengthSq;
+            if (l2 <= 0) continue;
+            var t = d * ((v[n] - v[o]) / l2);
+            g[o] += t; g[n] += t;
+        }
+        return g.Select(x => x.Length > 0 ? (Vec2?)x : null).ToArray();
+    }
+
     /// <summary>Отбор ячеек для измельчения по индикатору с учётом ограничений.</summary>
     public static bool[] Mark(Mesh2D m, double[] e, AdaptSettings a)
     {
@@ -193,10 +219,11 @@ public static class Adaptation
         if (NeedsSolution(a.Criterion) && s == null) throw new InvalidOperationException("Для этого критерия нужно решение: выполните расчёт");
         var e = Indicator(m, s, a);
         var mark = Mark(m, e, a);
-        var r = MeshAdaptation.Refine(m, mark, a.MaxLevel, a.ProjectToGeometry ? Projector(p) : null);
+        var dirs = a.Anisotropic && s != null && NeedsSolution(a.Criterion) ? Directions(m, s, a) : null;
+        var r = MeshAdaptation.Refine(m, mark, a.MaxLevel, a.ProjectToGeometry ? Projector(p) : null, dirs == null ? null : c => dirs[c]);
         var rep = new AdaptReport
         {
-            CellsBefore = m.CellCount, CellsAfter = r.Mesh.CellCount, Marked = r.Requested, Refined = r.Refined,
+            CellsBefore = m.CellCount, CellsAfter = r.Mesh.CellCount, Marked = r.Requested, Refined = r.Refined, Directional = r.Directional,
             MaxLevel = r.Mesh.CellLevel?.DefaultIfEmpty().Max() ?? 0,
         };
         p.Mesh = r.Mesh;

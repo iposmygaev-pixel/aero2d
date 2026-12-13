@@ -17,6 +17,10 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <!-- образцы файлов (CGNS от эталонной библиотеки и т. п.) -->
+    <None Include="Data\*.cgns" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Aero2D.Core\Aero2D.Core.csproj" />
   </ItemGroup>
 </Project>
