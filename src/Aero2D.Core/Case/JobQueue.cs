@@ -16,6 +16,8 @@ public sealed class Job
     public string Title { get; init; } = "";
     /// <summary>Текст сценария (строки команд, см. <see cref="BatchRunner"/>).</summary>
     public string Script { get; init; } = "";
+    /// <summary>Файл проекта, который задание обновляет (для «Открыть результат»), если он известен.</summary>
+    public string? ResultFile { get; init; }
     /// <summary>Папка, от которой считаются относительные пути сценария.</summary>
     public string BaseDirectory { get; init; } = Environment.CurrentDirectory;
     public JobState State { get; internal set; } = JobState.Waiting;
@@ -52,6 +54,7 @@ public sealed class Job
         {
             Title = Path.GetFileName(path),
             Script = $"open \"{full}\"\nmesh auto\n{cmds}",
+            ResultFile = full,
             BaseDirectory = Path.GetDirectoryName(full) ?? Environment.CurrentDirectory,
         };
     }

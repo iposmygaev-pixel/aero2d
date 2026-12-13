@@ -42,7 +42,9 @@ public partial class MainWindow
         Busy(g.Large("new", "Новый", "Новый проект (Ctrl+N)", A(() => IfFree(NewProject))));
         Busy(g.LargeMenu("template", "Из шаблона", "Новый проект из шаблона типовой задачи",
             () => CaseTemplates.All.Select(tp => (tp.Title, (string?)tp.Description, A(() => IfFree(() => NewFromTemplate(tp)))))));
+        Busy(g.Large("wizard", "Мастер", "Мастер новой задачи: профиль, режим, модель и сетка за несколько шагов", () => SelectPage("wizard")));
         Busy(g.Large("open", "Открыть", "Открыть проект *.a2d (Ctrl+O)", A(OpenDialog)));
+        Busy(g.LargeMenu("recent", "Последние", "Недавно открытые и сохранённые проекты", RecentMenu));
         Busy(g.LargeMenu("example", "Примеры", "Открыть готовый пример: проект с сеткой и решением",
             () => Examples.Files().Select(f => (Examples.Title(f), (string?)Path.GetFileName(f), A(async () => { if (!_busy && await ConfirmDiscard()) await OpenExample(f); })))));
         g.Large("save", "Сохранить", "Сохранить проект с сеткой и решением (Ctrl+S)", A(Save));
@@ -64,6 +66,8 @@ public partial class MainWindow
         g.Large("compare", "Сравнение", "Сравнить с другим расчётом: силы, Cp, разность полей", () => SelectPage("compare"));
         g.Large("experiment", "Эксперимент", "Экспериментальные точки из CSV на графиках", () => SelectPage("experiments"));
         g = t.Group("Программа");
+        g.Small("settings", "Настройки", "Язык интерфейса, автосохранение", () => SelectPage("preferences"));
+        g.Small("queue", "Очередь заданий", "Фоновые расчёты проектов и сценариев по очереди", () => SelectPage("queue"));
         g.Small("info", "О программе", "", A(About));
         g.Small("exit", "Выход", "", Close);
 
@@ -135,6 +139,7 @@ public partial class MainWindow
         g.Large("polar", "Поляра", "Серия расчётов по углу потока", () => SelectPage("polar"));
         g.Large("series", "Серия", "Серия расчётов по числу Маха, Рейнольдса, параметрам закрылка и предкрылка", () => SelectPage("series"));
         g.Large("panel", "Панельный метод", "Быстрая оценка: панельный метод с пограничным слоем", () => SelectPage("panel"));
+        g.Large("queue", "Очередь", "Очередь заданий: расчёты проектов и сценариев в фоне", () => SelectPage("queue"));
 
         g = t.Group("Проектирование");
         g.Large("sensitivity", "Чувствительность", "Производные Cl, Cd, Cm по форме стенки (сопряжённый метод)", () => SelectPage("sensitivity"));

@@ -25,7 +25,7 @@ public sealed class PropertyGrid : Grid
     /// <summary>Добавить заголовок раздела.</summary>
     public void AddHeader(string text)
     {
-        var tb = new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 3) };
+        var tb = new TextBlock { Text = Aero2D.App.Services.Loc.T(text), FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 3) };
         AddRow(tb, null);
     }
 

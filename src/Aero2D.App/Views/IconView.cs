@@ -416,6 +416,33 @@ public sealed class IconView : Control
                 Curve(Blue, 2, 6, 22, 11, 10, 18, 10, 28, 16);
                 Line(Red, 1.6, 6, 24, 9, 17); Line(Red, 1.6, 11, 13, 15, 12); Line(Red, 1.6, 19, 13, 23, 15); Line(Red, 1.6, 25, 17, 28, 19);
                 break;
+            case "wizard":
+                Line(Dark, 2.4, 5, 27, 20, 12);
+                Poly(Orange, Dark, 0.8, 22, 4, 23.5, 8, 28, 8.5, 24.5, 11.5, 25.5, 16, 22, 13.5, 18, 16, 19, 11.5, 15.5, 8.5, 20, 8);
+                Circle(Blue, null, 10, 8, 1.4); Circle(Blue, null, 27, 22, 1.4); Circle(Green, null, 16, 24, 1.2);
+                break;
+            case "queue":
+                for (int i = 0; i < 3; i++)
+                {
+                    double y = 5 + 8 * i;
+                    Rect(i == 0 ? Blue : Paper, Dark, 4, y, 24, 6, 1.2, 1.2);
+                    if (i == 0) Line(Paper, 1.6, 7, y + 3, 9, y + 3);
+                }
+                Check(Green, 24, 25);
+                break;
+            case "settings":
+                Circle(Gray, Dark, 16, 16, 9, 1.2);
+                for (int i = 0; i < 8; i++)
+                {
+                    double a = i * Math.PI / 4;
+                    Line(Dark, 3.2, 16 + 8.5 * Math.Cos(a), 16 + 8.5 * Math.Sin(a), 16 + 12 * Math.Cos(a), 16 + 12 * Math.Sin(a));
+                }
+                Circle(Paper, Dark, 16, 16, 3.5, 1.2);
+                break;
+            case "recent":
+                Circle(Paper, Blue, 16, 16, 11, 2);
+                Line(Dark, 2, 16, 16, 16, 9); Line(Dark, 2, 16, 16, 21, 19);
+                break;
             case "experiment":
                 Axes();
                 Curve(Blue, 1.8, 6, 26, 10, 12, 18, 8, 28, 9);

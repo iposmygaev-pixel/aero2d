@@ -85,6 +85,7 @@ public partial class MainWindow
             else ShowGeometry();
             Graphics.Fit();
             SelectPage("geometry");
+            RememberRecent(path);
             Log($"Открыт проект {path}" + (_p.Mesh != null ? $": сетка {_p.Mesh.CellCount} ячеек" : "") + (_p.Solver != null ? ", есть данные решения" : ""));
             SetStatus("Проект открыт");
         }
@@ -126,6 +127,8 @@ public partial class MainWindow
             _path = path;
             MarkClean(reset: false);
             UpdateMeshStatus();
+            TryClearAutosave();
+            RememberRecent(path);
             Log("Проект сохранён: " + path + (_p.Solver != null ? " (с данными решения)" : ""));
             SetStatus("Сохранено");
         }
@@ -314,11 +317,15 @@ public partial class MainWindow
     private void MarkClean(bool reset)
     {
         if (reset) _history.Reset(_p); else _history.MarkSaved(_p);
+        _forceDirty = false;
         _savedMesh = _p.Mesh; _savedSolver = _p.Solver; _savedIteration = _p.Solver?.Iteration ?? 0;
     }
 
+    /// <summary>Проект восстановлен из автокопии: считается несохранённым до первого сохранения.</summary>
+    private bool _forceDirty;
+
     private bool IsDirty() =>
-        _history.IsDirty(_p) || _p.Mesh != _savedMesh || _p.Solver != _savedSolver || (_p.Solver?.Iteration ?? 0) != _savedIteration;
+        _forceDirty || _history.IsDirty(_p) || _p.Mesh != _savedMesh || _p.Solver != _savedSolver || (_p.Solver?.Iteration ?? 0) != _savedIteration;
 
     /// <summary>Зафиксировать изменение параметров как шаг отмены.</summary>
     private void CommitHistory()
@@ -360,14 +367,14 @@ public partial class MainWindow
         int result = -1;
         var w = new Window
         {
-            Title = title, SizeToContent = SizeToContent.WidthAndHeight, CanResize = false,
+            Title = Loc.T(title), SizeToContent = SizeToContent.WidthAndHeight, CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
         };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         for (int i = 0; i < buttons.Length; i++)
         {
             int k = i;
-            var b = new Button { Content = buttons[i], MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center, IsDefault = i == 0, IsCancel = i == buttons.Length - 1 };
+            var b = new Button { Content = Loc.T(buttons[i]), MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center, IsDefault = i == 0, IsCancel = i == buttons.Length - 1 };
             b.Click += (_, _) => { result = k; w.Close(); };
             row.Children.Add(b);
         }

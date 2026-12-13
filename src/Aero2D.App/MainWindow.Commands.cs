@@ -194,6 +194,54 @@ public partial class MainWindow
             }
             return RunOptimization();
         });
+        RegisterCommand("wizard", "wizard [naca=…] [mach=…] [alpha=…] [re=…] [model=…] [mesh=coarse|medium|fine]", "мастер новой задачи (без ключей — страница мастера)", async a =>
+        {
+            if (a.Length < 2) { SelectPage("wizard"); return; }
+            var r = new BatchRunner(_ => { });
+            r.Execute(string.Join(' ', a.Select(x => "\"" + x + "\""))); // те же ключи, что в пакетном режиме
+            var p = r.Project;
+            if (_busy || !await ConfirmDiscard()) return;
+            _p = p; _path = null; ResetHistory(); _quality = null; MarkClean(reset: true);
+            BuildOutline(); ShowGeometry(); UpdateMeshStatus();
+            Log("Проект мастера: " + p.Name);
+        });
+        RegisterCommand("queue", "queue [add ФАЙЛ.a2d|ФАЙЛ.txt [команды]] | cancel [N] | clear", "очередь фоновых заданий", a =>
+        {
+            if (a.Length < 2)
+            {
+                SelectPage("queue");
+                var jobs = _queue.Jobs;
+                return Say(jobs.Count == 0 ? "Очередь пуста." : string.Join("\n", jobs.Select(j => $"  #{j.Id} {j.Title} — {StateText(j.State)}")));
+            }
+            switch (a[1].ToLowerInvariant())
+            {
+                case "add":
+                    if (a.Length < 3) return Say("queue add ФАЙЛ");
+                    var f = Path.GetFullPath(a[2]);
+                    if (!File.Exists(f)) return Say("Нет файла " + f);
+                    AddJob(f.EndsWith(".a2d", StringComparison.OrdinalIgnoreCase) ? Job.FromProject(f, a.Length > 3 ? string.Join(' ', a.Skip(3)) : null) : Job.FromScript(f));
+                    return Task.CompletedTask;
+                case "cancel":
+                    if (a.Length > 2 && int.TryParse(a[2], NumberStyles.Integer, Ci, out int id))
+                    {
+                        if (_queue.Jobs.FirstOrDefault(j => j.Id == id) is not { } job) return Say("Нет задания #" + id);
+                        _queue.Cancel(job);
+                    }
+                    else _queue.CancelAll();
+                    return Task.CompletedTask;
+                case "clear": _queue.ClearFinished(); if (_currentPage == "queue") ShowPage("queue"); return Task.CompletedTask;
+                default: return Say("queue add ФАЙЛ | cancel [N] | clear");
+            }
+        });
+        RegisterCommand("autosave", "autosave [now|МИНУТ]", "автосохранение: записать копию сейчас или задать интервал (0 — выкл.)", async a =>
+        {
+            if (a.Length < 2) { Log($"Автосохранение: каждые {AppSettings.Current.AutosaveMinutes:G3} мин, папка {_autosave.Directory}"); return; }
+            if (a[1].Equals("now", StringComparison.OrdinalIgnoreCase)) { Log(await AutosaveNow() ? "Копия записана: " + _autosave.ProjectFile : "Копия не нужна (проект не изменён) или идёт расчёт."); return; }
+            if (!double.TryParse(a[1], NumberStyles.Float, Ci, out double m) || m < 0) { Log("autosave now | МИНУТ"); return; }
+            AppSettings.Current.AutosaveMinutes = Math.Min(m, 120);
+            SaveSettings(); StartAutosaveTimer();
+            Log($"Автосохранение: {(m > 0 ? $"каждые {AppSettings.Current.AutosaveMinutes:G3} мин" : "выключено")}");
+        });
         RegisterCommand("report", "report ФАЙЛ.html|ФАЙЛ.pdf", "отчёт по расчёту (PDF — печатью в браузере Chrome/Edge/Chromium)", a =>
             a.Length < 2 ? Say("Укажите файл: report ФАЙЛ.html или ФАЙЛ.pdf") : SaveReportTo(Rest(a)));
         RegisterCommand("compare", "compare ФАЙЛ.a2d | diff [поле] | cp | off", "сравнение с другим расчётом", a =>

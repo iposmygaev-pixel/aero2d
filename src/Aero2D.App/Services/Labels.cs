@@ -160,6 +160,12 @@ public static class Labels
         ["PanelSettings.Mach"] = "Число Маха (поправка Кармана–Цяня)", ["PanelSettings.Panels"] = "Число панелей",
         ["PanelSettings.ForcedTransitionUpper"] = "Принуд. переход, верх (x/c)",
         ["PanelSettings.ForcedTransitionLower"] = "Принуд. переход, низ (x/c)",
+        // Мастер новой задачи
+        ["WizardSettings.NacaCode"] = "Профиль NACA (4/5 цифр)", ["WizardSettings.Chord"] = "Хорда, м",
+        ["WizardSettings.Mach"] = "Число Маха", ["WizardSettings.AlphaDeg"] = "Угол потока α, °",
+        ["WizardSettings.Reynolds"] = "Число Рейнольдса по хорде", ["WizardSettings.Model"] = "Модель течения",
+        ["WizardSettings.Density"] = "Густота сетки", ["WizardSettings.TargetYPlus"] = "y⁺ первой ячейки",
+        ["AppSettings.AutosaveMinutes"] = "Автосохранение, мин (0 — выкл.)",
         // Проект
         ["Project.Name"] = "Имя проекта", ["Project.MeshKind"] = "Тип сетки", ["Project.IterationsToRun"] = "Число итераций",
     };
@@ -202,13 +208,33 @@ public static class Labels
         ["BcType.PressureOutlet"] = "Выход (давление)", ["BcType.Symmetry"] = "Симметрия",
         ["BcType.PressureInlet"] = "Вход (полное давление)", ["BcType.SupersonicInlet"] = "Сверхзвуковой вход", ["BcType.MassFlowInlet"] = "Вход (массовый расход)",
         ["BoundaryCondition.MassFlux"] = "Плотность потока массы G, кг/(с·м²)", ["BcType.Interior"] = "Внутренняя",
+        ["MeshDensity.Coarse"] = "Грубая (быстро)", ["MeshDensity.Medium"] = "Средняя", ["MeshDensity.Fine"] = "Подробная",
         ["ViscosityLaw.Constant"] = "Постоянная", ["ViscosityLaw.Sutherland"] = "Сазерленд",
     };
 
-    public static string Prop(Type owner, string name) =>
-        Props.TryGetValue(owner.Name + "." + name, out var s) ? s : name;
+    /// <summary>Подписи значений на английском, где имя в коде не читается (k-ω SST, AUSM+-up).</summary>
+    private static readonly Dictionary<string, string> EnumsEn = new()
+    {
+        ["ViscousModel.Inviscid"] = "Inviscid (Euler)", ["ViscousModel.Laminar"] = "Laminar (Navier–Stokes)",
+        ["ViscousModel.SpalartAllmaras"] = "Spalart–Allmaras (RANS)", ["ViscousModel.KOmegaSst"] = "k-ω SST (RANS)",
+        ["ViscousModel.TransitionSst"] = "SST + γ–Reθ transition", ["FluxScheme.AusmPlusUp"] = "AUSM+-up", ["FluxScheme.Hllc"] = "HLLC",
+        ["MeshKind.OGrid"] = "Structured O-grid", ["MeshKind.CGrid"] = "Structured C-grid", ["BodySource.Naca"] = "NACA airfoil",
+        ["BodySource.Cst"] = "CST airfoil", ["BodySource.Parsec"] = "PARSEC airfoil", ["TimeScheme.ImplicitGmres"] = "Implicit, Newton–Krylov (GMRES+ILU0)",
+        ["TimeScheme.ImplicitLuSgs"] = "Implicit, LU-SGS", ["TimeScheme.ExplicitRungeKutta"] = "Explicit, Runge–Kutta",
+        ["TimeOrder.FirstOrder"] = "BDF1", ["TimeOrder.SecondOrder"] = "BDF2", ["DesignObjective.LiftToDrag"] = "Cl/Cd",
+        ["DesignObjective.Lift"] = "Cl", ["DesignObjective.Drag"] = "Cd", ["DesignObjective.Moment"] = "Cm",
+        ["SeriesParameter.AngleOfAttack"] = "Angle of attack α",
+    };
 
-    public static string Enum(object value) =>
-        value is Aero2D.Core.Post.FieldKind fk ? Aero2D.Core.Post.Fields.Title(fk) :
-        Enums.TryGetValue(value.GetType().Name + "." + value, out var s) ? s : value.ToString() ?? "";
+    /// <summary>Подпись свойства: по-русски из словаря, по-английски — имя свойства в читаемом виде.</summary>
+    public static string Prop(Type owner, string name) =>
+        Loc.English ? Loc.Humanize(name) : Props.TryGetValue(owner.Name + "." + name, out var s) ? s : name;
+
+    public static string Enum(object value)
+    {
+        string key = value.GetType().Name + "." + value;
+        if (Loc.English) return EnumsEn.TryGetValue(key, out var en) ? en : Loc.Humanize(value.ToString() ?? "");
+        return value is Aero2D.Core.Post.FieldKind fk ? Aero2D.Core.Post.Fields.Title(fk) :
+            Enums.TryGetValue(key, out var s) ? s : value.ToString() ?? "";
+    }
 }

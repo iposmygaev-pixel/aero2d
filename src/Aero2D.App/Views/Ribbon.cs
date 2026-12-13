@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Aero2D.App.Services;
 
 namespace Aero2D.App.Views;
 
@@ -41,7 +42,7 @@ public sealed class Ribbon : DockPanel
     {
         var b = new Button { Content = new IconView(icon, 16), Padding = new Thickness(4) };
         b.Classes.Add("rb");
-        ToolTip.SetTip(b, tip);
+        ToolTip.SetTip(b, Loc.T(tip));
         b.Click += (_, _) => click();
         _quick.Children.Add(b);
         return b;
@@ -53,7 +54,7 @@ public sealed class Ribbon : DockPanel
     public RibbonTab Tab(string title, bool accent = false)
     {
         var tab = new RibbonTab();
-        var h = new ToggleButton { Content = title, Padding = new Thickness(14, 4), Margin = new Thickness(0, 3, 1, 0) };
+        var h = new ToggleButton { Content = Loc.T(title), Tag = title, Padding = new Thickness(14, 4), Margin = new Thickness(0, 3, 1, 0) };
         h.Classes.Add("rtab");
         if (accent) h.Classes.Add("raccent");
         h.Click += (_, _) => Select(tab);
@@ -71,11 +72,12 @@ public sealed class Ribbon : DockPanel
         if (_collapsed) { _collapsed = false; _body.IsVisible = true; }
     }
 
-    public IEnumerable<string> Titles => _tabs.Select(t => (string)t.Header.Content!);
+    /// <summary>Названия вкладок (исходные, русские — независимо от языка интерфейса).</summary>
+    public IEnumerable<string> Titles => _tabs.Select(t => (string)t.Header.Tag!);
 
     public void Select(string title)
     {
-        foreach (var (h, t) in _tabs) if ((string?)h.Content == title) Select(t);
+        foreach (var (h, t) in _tabs) if ((string?)h.Tag == title) Select(t);
     }
 
     /// <summary>Все команды ленты: (вкладка, кнопка); у панели быстрого доступа вкладка — пустая строка.</summary>
@@ -83,7 +85,7 @@ public sealed class Ribbon : DockPanel
     {
         foreach (var b in _quick.Children.OfType<Button>()) yield return ("", b);
         foreach (var (h, t) in _tabs)
-            foreach (var b in Descendants(t.Panel).OfType<Button>()) yield return ((string)h.Content!, b);
+            foreach (var b in Descendants(t.Panel).OfType<Button>()) yield return ((string)h.Tag!, b);
     }
 
     /// <summary>Иконка команды (первый значок в содержимом кнопки).</summary>
@@ -129,7 +131,7 @@ public sealed class RibbonGroup
     {
         var caption = new TextBlock
         {
-            Text = title, FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(0x66, 0x6E, 0x7A)),
+            Text = Loc.T(title), FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(0x66, 0x6E, 0x7A)),
             HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 2),
         };
         var dp = new DockPanel { Margin = new Thickness(3, 2, 3, 0), MinWidth = 40 };
@@ -148,21 +150,21 @@ public sealed class RibbonGroup
         Children =
         {
             new IconView(icon, 32) { HorizontalAlignment = HorizontalAlignment.Center },
-            new TextBlock { Text = text, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 92, FontSize = 11.5, LineHeight = 13 },
+            new TextBlock { Text = Loc.T(text), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 92, FontSize = 11.5, LineHeight = 13 },
         },
     };
 
     private static Control SmallContent(string icon, string text) => new StackPanel
     {
         Orientation = Orientation.Horizontal, Spacing = 5,
-        Children = { new IconView(icon, 16), new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, FontSize = 11.5 } },
+        Children = { new IconView(icon, 16), new TextBlock { Text = Loc.T(text), VerticalAlignment = VerticalAlignment.Center, FontSize = 11.5 } },
     };
 
     private T Add<T>(T b, string tip, bool large) where T : Control
     {
         b.Classes.Add("rb");
         b.Classes.Add(large ? "rlarge" : "rsmall");
-        if (!string.IsNullOrEmpty(tip)) ToolTip.SetTip(b, tip);
+        if (!string.IsNullOrEmpty(tip)) ToolTip.SetTip(b, Loc.T(tip));
         if (large) { _column = null; _items.Children.Add(b); }
         else
         {
@@ -193,13 +195,13 @@ public sealed class RibbonGroup
     /// <summary>Крупная кнопка с выпадающим меню.</summary>
     public Button LargeMenu(string icon, string text, string tip, Func<IEnumerable<(string Text, string? Tip, Action Click)>> items)
     {
-        var b = new Button { Content = LargeContent(icon, text + " ▾") };
+        var b = new Button { Content = LargeContent(icon, Loc.T(text) + " ▾") };
         b.Click += (_, _) =>
         {
             var f = new MenuFlyout();
             foreach (var (t, tp, a) in items())
             {
-                var mi = new MenuItem { Header = t };
+                var mi = new MenuItem { Header = Loc.T(t) };
                 if (tp != null) ToolTip.SetTip(mi, tp);
                 mi.Click += (_, _) => a();
                 f.Items.Add(mi);
