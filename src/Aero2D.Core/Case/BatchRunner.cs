@@ -137,6 +137,8 @@ public sealed partial class BatchRunner
             case "optimization": File.WriteAllText(path, (Project.Optimization ?? throw new InvalidOperationException("оптимизация не выполнялась")).ToCsv(), utf8); break;
             case "msh": NeedMesh(); MeshImport.WriteGmsh(path, Project.Mesh!); break;
             case "su2": NeedMesh(); MeshImport.WriteSu2(path, Project.Mesh!); break;
+            case "cgns": NeedMesh(); Fields.ExportCgns(path, Project.Mesh!, Project.Solver, Project.Setup); break;
+            case "flapopt": File.WriteAllText(path, (Project.HighLiftOptimization ?? throw new InvalidOperationException("оптимизация механизации не выполнялась")).ToCsv(), utf8); break;
             case "vtk": NeedMesh(); Fields.ExportVtk(path, Project.Mesh!, Project.Solver); break;
             case "csv": NeedMesh(); Fields.ExportCellCsv(path, Project.Mesh!, Solver()); break;
             case "hist": Fields.ExportHistoryCsv(path, Solver()); break;

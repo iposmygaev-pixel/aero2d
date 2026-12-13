@@ -146,6 +146,9 @@ public sealed class Project
     /// <summary>Оптимизация формы: настройки (сохраняются) и результат последнего запуска (только в сеансе).</summary>
     public OptimizationSettings OptimizationSettings { get; set; } = new();
     [JsonIgnore] public OptimizationResult? Optimization { get; set; }
+    /// <summary>Параметры оптимизации механизации (углы, зазоры, перекрытия).</summary>
+    public HighLiftOptimizationSettings HighLiftOptimizationSettings { get; set; } = new();
+    [JsonIgnore] public HighLiftOptimizationResult? HighLiftOptimization { get; set; }
     /// <summary>Последняя карта чувствительности (сопряжённый метод), только в сеансе.</summary>
     [JsonIgnore] public SurfaceSensitivity? Sensitivity { get; set; }
     /// <summary>Целевая функция для карты чувствительности.</summary>

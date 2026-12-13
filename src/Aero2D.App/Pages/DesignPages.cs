@@ -221,7 +221,11 @@ public partial class MainWindow
             r2.Children.Add(MakeButton("Формы на графике", ShowOptimizedShape));
             r2.Children.Add(MakeButton("История", PlotOptimization));
             r2.Children.Add(MakeButton("Экспорт CSV…", () => Export("optimization")));
-            Button("Сохранить форму как тело (точки контура)", () => ApplyOptimizedShape());
+            var r3 = Row();
+            r3.Children.Add(MakeButton("Форму в геометрию (точки)", () => ApplyOptimizedShape()));
+            r3.Children.Add(MakeButton("Форму в геометрию (CST)", () => ApplyOptimizedShape(8)));
+            Note("Форма переносится в тело с зоной оптимизации: точками контура или профилем CST степени 8 (гладкая форма, " +
+                 "её удобно менять весами). У профиля с механизацией элементы становятся явными телами. Затем сетка строится заново.");
             Report(res.Report());
         }
     }
@@ -287,17 +291,13 @@ public partial class MainWindow
     }
 
     /// <summary>Итоговая форма — в геометрию: тело зоны оптимизации задаётся точками контура.</summary>
-    private void ApplyOptimizedShape()
+    private void ApplyOptimizedShape(int cstOrder = 0)
     {
-        if (_p.Optimization is not { FinalWall.Length: > 3 } r) return;
-        if (_p.HighLift.Kind != FlapKind.None || _p.HighLift.Slat) { Log("Для профиля с механизацией форма в геометрию не переносится: тела строятся по параметрам механизации."); return; }
-        var body = _p.Bodies.FirstOrDefault(b => b.Zone == r.Zone);
-        if (body == null) { Log($"Нет тела с зоной «{r.Zone}»."); return; }
-        body.Source = BodySource.Points;
-        body.Points = r.FinalWall.ToList();
-        body.Chord = 1; body.AngleDeg = 0; body.OffsetX = 0; body.OffsetY = 0;
+        if (_p.Optimization is not { FinalWall.Length: > 3 } r) { Log("Оптимизация формы ещё не выполнялась."); return; }
+        try { Log(ShapeOptimizer.ApplyToGeometry(_p, r, cstOrder)); }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { Error(ex); return; }
+        GeometryChanged();
         CommitHistory();
-        Log($"Тело «{body.Name}» задано точками оптимизированного контура ({r.FinalWall.Length} точек). Сетка строится заново по новой геометрии.");
         BuildOutline();
     }
 }

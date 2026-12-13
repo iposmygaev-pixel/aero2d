@@ -95,6 +95,24 @@ public sealed partial class BatchRunner
             var r = ShapeOptimizer.Run(Project, o, st => Say(string.Create(Ci, $"  шаг {st.Iteration,3}: Cl = {st.Cl:F5}  Cd = {st.Cd:F6}  t = {st.Thickness:F4}{(st.Accepted ? "" : "  (отклонён)")}")), Say, Cancellation);
             Say(r.Report());
         });
+        Register("optimize-flap", "optimize-flap [РАСЧЁТОВ] [cl|ld|cd] [lift] [flap] [gap] [overlap] [slat] [slatgap]", "оптимизация положения закрылка и предкрылка", a =>
+        {
+            var o = Project.HighLiftOptimizationSettings;
+            CommandSyntax.ApplyFlapOptimizeOptions(o, a.Skip(1));
+            var r = HighLiftOptimizer.Run(Project, o, null, Say, Cancellation);
+            Say(r.Report());
+        });
+        Register("apply-shape", "apply-shape [cst [СТЕПЕНЬ]]", "перенести оптимизированную форму в геометрию (точками или профилем CST)", a =>
+        {
+            var r = Project.Optimization ?? throw new InvalidOperationException("Оптимизация формы ещё не выполнялась");
+            int order = 0;
+            if (a.Length > 1)
+            {
+                if (!a[1].Equals("cst", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("apply-shape [cst [СТЕПЕНЬ]]");
+                order = a.Length > 2 ? int.Parse(a[2], Ci) : 8;
+            }
+            Say(ShapeOptimizer.ApplyToGeometry(Project, r, order));
+        });
         Register("report", "report ФАЙЛ.html|ФАЙЛ.pdf", "отчёт по расчёту (PDF — печатью в браузере Chrome/Edge/Chromium)", a =>
         {
             var f = PathArg(a, 1);
@@ -114,7 +132,7 @@ public sealed partial class BatchRunner
             foreach (var l in lines) Project.Experiments.Add(ExperimentCurve.From(l, t));
             Say($"Загружено кривых: {lines.Count}");
         });
-        Register("export", "export vtk|csv|hist|wall|polar|series|sensitivity|optimization|msh|su2 ФАЙЛ", "экспорт", a => Export(Arg(a, 1).ToLowerInvariant(), PathArg(a, 2)));
+        Register("export", "export vtk|csv|hist|wall|polar|series|sensitivity|optimization|flapopt|msh|su2|cgns ФАЙЛ", "экспорт", a => Export(Arg(a, 1).ToLowerInvariant(), PathArg(a, 2)));
         Register("save", "save ФАЙЛ.a2d", "сохранить проект (с сеткой и решением)", a => { var f = PathArg(a, 1); CaseIO.Save(f, Project); Say("Записан " + f); });
         Register("set", "set ПУТЬ ЗНАЧЕНИЕ", "задать параметр проекта, например set structured.surfacepoints 80, set bodies.0.nacacode 2412, set setup.controls.cflmax 200", a =>
         {

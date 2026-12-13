@@ -89,7 +89,7 @@ public static class Loc
         ["Руководство"] = "Manual", ["Зоны границ"] = "Boundary zones", ["Адаптация"] = "Adaptation",
         // ---- дерево проекта ----
         ["Зоны"] = "Zones", ["Материалы"] = "Materials", ["Запуск расчёта"] = "Run calculation",
-        ["Серия расчётов"] = "Parameter series", ["Оптимизация формы"] = "Shape optimization", ["По стенке"] = "Along wall",
+        ["Серия расчётов"] = "Parameter series", ["Оптимизация формы"] = "Shape optimization", ["Оптимизация механизации"] = "High-lift optimization", ["Механизация"] = "High lift", ["Форму в геометрию (точки)"] = "Shape to geometry (points)", ["Форму в геометрию (CST)"] = "Shape to geometry (CST)", ["По стенке"] = "Along wall",
         ["Отчёт HTML/PDF"] = "HTML/PDF report", ["Мастер новой задачи"] = "New task wizard",
         // ---- краткие состояния в дереве ----
         ["нет"] = "none", ["сжимаемый"] = "compressible", ["несжимаемый"] = "incompressible", ["Эйлер"] = "Euler",
