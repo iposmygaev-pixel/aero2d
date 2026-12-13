@@ -21,6 +21,7 @@ public class UnsteadyTests(ITestOutputHelper output)
         var p = new Project { MeshKind = MeshKind.CGrid };
         p.Structured.SurfacePoints = 100; p.Structured.NormalLayers = 32; p.Structured.WakePoints = 24;
         p.PrepareMesh();
+        p.Setup.Methods.FarfieldVortex = false; // в нестационарном расчёте поправки нет — сравнивать без неё
         var steady = new FvSolver(p.Mesh!, p.Setup);
         steady.Run(400);
         double clRef = steady.Forces().Cl;

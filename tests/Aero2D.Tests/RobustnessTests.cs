@@ -36,6 +36,7 @@ public class RobustnessTests(ITestOutputHelper output)
         p.Setup.Controls.CflMax = 1000;
         p.Setup.ConvergenceCriterion = 1e-8;
         p.Setup.Methods.FreezeLimiter = false;
+        p.Setup.Methods.FarfieldVortex = false; // с поправкой на циркуляцию этот расчёт сходится и без заморозки
         double rFree = Run(p, 150, out var s0);
         Assert.Equal(-1, s0.LimiterFrozenAt);
         p.Setup.Methods.FreezeLimiter = true;
