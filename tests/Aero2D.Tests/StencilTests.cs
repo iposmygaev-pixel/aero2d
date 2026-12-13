@@ -109,7 +109,8 @@ public class StencilTests(ITestOutputHelper output)
 
     /// <summary>
     /// Трансзвук (M = 0.8, α = 1.25°) на треугольной сетке: с узловым шаблоном расчёт сходится по невязкам и Cl
-    /// близок к расчёту на C-сетке; по граням ограничитель срезает пик разрежения (Cl на 6–9 % ниже).
+    /// близок к расчёту на C-сетке (с поправкой дальнего поля на циркуляцию — на 4 % выше, без неё — на 4 % ниже);
+    /// по граням ограничитель срезает пик разрежения (Cl на 6–9 % ниже).
     /// </summary>
     [Trait("Category", "Heavy")]
     [Fact]
@@ -128,6 +129,6 @@ public class StencilTests(ITestOutputHelper output)
         output.WriteLine($"C-сетка Cl {clC:F4}; треугольники ({t.Mesh!.CellCount} ячеек) Cl {clT:F4}, итераций {st.Iteration}, останов {st.StopReason}");
         Assert.True(ok);
         Assert.Equal("невязки", st.StopReason);
-        Assert.InRange(clT / clC, 0.95, 1.03);
+        Assert.InRange(clT / clC, 0.95, 1.06);
     }
 }

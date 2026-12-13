@@ -24,8 +24,11 @@ public sealed class PseudoTimeController
     public const int FreezeWindow = 50;
     /// <summary>Застой: наименьшая невязка второй половины окна не ниже этой доли наименьшей невязки первой половины.</summary>
     public const double FreezeStallRatio = 0.5;
-    /// <summary>Застой: за окно невязка колеблется не больше чем в столько раз (плато, а не сильные колебания).</summary>
-    public const double FreezeSpread = 3;
+    /// <summary>
+    /// Застой: за окно невязка колеблется не больше чем в столько раз (плато или цикл ограничителя у скачка,
+    /// а не сильные колебания при перестройке течения; убывание отсекает <see cref="FreezeStallRatio"/>).
+    /// </summary>
+    public const double FreezeSpread = 10;
 
     private readonly FvSolver _s;
 

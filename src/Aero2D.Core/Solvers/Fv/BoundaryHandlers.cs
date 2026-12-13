@@ -29,6 +29,12 @@ public interface IBoundaryHandler
     void State(Vec2 n, ReadOnlySpan<double> qi, Span<double> qb);
 
     /// <summary>
+    /// Состояние на грани с центром в точке <paramref name="x"/>. По умолчанию совпадает с <see cref="State"/>;
+    /// дальнее поле с поправкой на циркуляцию берёт набегающий поток из поля вихря в этой точке.
+    /// </summary>
+    void StateAt(Vec2 x, Vec2 n, ReadOnlySpan<double> qi, Span<double> qb) => State(n, qi, qb);
+
+    /// <summary>
     /// Состояние на грани в подвижной системе тела: <paramref name="qi"/> и результат — со скоростями относительно грани
     /// (u − v_g). По умолчанию совпадает с <see cref="State"/>; условия с заданным потоком (дальнее поле) переводят
     /// набегающий поток в систему грани.
@@ -170,12 +176,28 @@ public sealed class FarfieldBoundary : IBoundaryHandler
     public bool IsWall => false;
     public bool IsNoSlipWall => false;
 
-    public void State(Vec2 n, ReadOnlySpan<double> qi, Span<double> qb)
+    /// <summary>Поправка на циркуляцию (null — набегающий поток однороден).</summary>
+    public PointVortex? Vortex { get; set; }
+
+    /// <summary>Набегающий поток (примитивные переменные).</summary>
+    public ReadOnlySpan<double> Freestream => _qf;
+
+    public void State(Vec2 n, ReadOnlySpan<double> qi, Span<double> qb) => Characteristic(_qf, n, qi, qb);
+
+    public void StateAt(Vec2 x, Vec2 n, ReadOnlySpan<double> qi, Span<double> qb)
+    {
+        if (Vortex == null) { Characteristic(_qf, n, qi, qb); return; }
+        Span<double> qf = stackalloc double[_qf.Length];
+        Vortex.State(x, _qf, qf);
+        Characteristic(qf, n, qi, qb);
+    }
+
+    private void Characteristic(ReadOnlySpan<double> qf, Vec2 n, ReadOnlySpan<double> qi, Span<double> qb)
     {
         qi.CopyTo(qb);
         int nf = _ctx.Flow.NFlow;
-        bool inflow = _ctx.Flow.FarfieldState(_qf, n, qi, qb);
-        if (inflow) for (int k = nf; k < qb.Length; k++) qb[k] = _qf[k];
+        bool inflow = _ctx.Flow.FarfieldState(qf, n, qi, qb);
+        if (inflow) for (int k = nf; k < qb.Length; k++) qb[k] = qf[k];
     }
 
     /// <summary>Набегающий поток в базисе тела (повёрнут на угол качания) минус скорость грани.</summary>

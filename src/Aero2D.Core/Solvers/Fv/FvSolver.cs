@@ -173,7 +173,41 @@ public sealed partial class FvSolver
         BuildLeastSquares();
         WallDistance = ComputeWallDistance();
         PseudoTime = new PseudoTimeController(this);
+        CreateFarfieldVortex();
         Initialize();
+    }
+
+    private PointVortex? _vortex;
+
+    /// <summary>Поправка дальнего поля на циркуляцию включена (см. <see cref="SolutionMethods.FarfieldVortex"/>).</summary>
+    public bool FarfieldVortexActive => _vortex != null;
+    /// <summary>Циркуляция вихря дальнего поля, м²/с (0 — без поправки).</summary>
+    public double FarfieldCirculation => _vortex?.Circulation ?? 0;
+
+    /// <summary>
+    /// Вихрь дальнего поля: только сжимаемый плоский расчёт без движения тела, с дозвуковым набегающим потоком,
+    /// стенкой и дальним полем.
+    /// </summary>
+    private void CreateFarfieldVortex()
+    {
+        if (!Setup.Methods.FarfieldVortex || !Flow.IsCompressible || Axisymmetric || Setup.Motion.Enabled || FreestreamSpeed <= 0) return;
+        if (FreestreamMach >= 0.95) return;
+        var farfields = _zone.OfType<FarfieldBoundary>().ToList();
+        if (farfields.Count == 0 || !_zone.Any(h => h.IsWall)) return;
+        _vortex = new PointVortex(_qFree, Setup.Material.Gamma, Setup.Reference.MomentCenter);
+        foreach (var h in farfields) h.Vortex = _vortex;
+    }
+
+    /// <summary>Циркуляция по последней подъёмной силе: Γ = L′/(ρ∞V∞). В нестационарном расчёте поправка выключена.</summary>
+    private void UpdateFarfieldVortex()
+    {
+        if (_vortex == null) return;
+        if (!IsSteady || ForceHistory.Count == 0) { _vortex.Circulation = 0; return; }
+        var rf = Setup.Reference;
+        double cl = ForceHistory[^1].Cl;
+        if (!double.IsFinite(cl) || Math.Abs(cl) > 20) { _vortex.Circulation = 0; return; }
+        _vortex.Center = rf.MomentCenter;
+        _vortex.Circulation = cl * rf.DynamicPressure * rf.Area / (Flow.Density(_qFree) * FreestreamSpeed);
     }
 
     /// <summary>Обработчик ГУ для зоны.</summary>
@@ -226,6 +260,7 @@ public sealed partial class FvSolver
         for (int c = 0; c < _nc; c++)
             for (int k = 0; k < NVar; k++) { W[c * NVar + k] = w[k]; Q[c * NVar + k] = _qFree[k]; }
         Iteration = 0; ResidualHistory.Clear(); ForceHistory.Clear(); ResetTime();
+        if (_vortex != null) _vortex.Circulation = 0;
         Array.Clear(_resNorm); _normCount = 0;
         PseudoTime.Reset();
         UpdateViscosity();
@@ -364,6 +399,7 @@ public sealed partial class FvSolver
         bool second = Setup.Methods.Order == SpatialOrder.Second && Iteration >= Setup.Controls.FirstOrderIterations;
         var swr = System.Diagnostics.Stopwatch.StartNew();
         UpdateWallViscosity();
+        UpdateFarfieldVortex();
         ComputeResidual(second);
         Timing[3] += swr.Elapsed.TotalMilliseconds;
         var scaled = PseudoTime.BeforeStep(ScaledResidual(), second);

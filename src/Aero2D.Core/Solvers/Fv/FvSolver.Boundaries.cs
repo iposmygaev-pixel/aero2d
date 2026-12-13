@@ -21,7 +21,7 @@ public sealed partial class FvSolver
             h.StateInFrame(n, _frame, vg, qr, qb);
             qb[1] += vg.X; qb[2] += vg.Y;
         }
-        else h.State(n, qi, qb);
+        else h.StateAt(Mesh.FaceCenter[f], n, qi, qb);
         if (Turbulence != null && _viscous && h.IsNoSlipWall)
         {
             int c = Mesh.Owner[f];
