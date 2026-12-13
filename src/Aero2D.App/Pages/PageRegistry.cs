@@ -77,6 +77,9 @@ public partial class MainWindow
         RegisterPage(PageRun, "run");
         RegisterPage(PagePanel, "panel");
         RegisterPage(PagePolar, "polar");
+        RegisterPage(PageSeries, "series");
+        RegisterPage(PageSensitivity, "sensitivity");
+        RegisterPage(PageOptimize, "optimize");
         // Результаты
         RegisterPage(PageGraphics, "results", "graphics", "show-mesh");
         RegisterPage(PageContours, "contours");
@@ -133,6 +136,9 @@ public partial class MainWindow
             new OutlineNode("Инициализация", "init"),
             new OutlineNode("Запуск расчёта", "run") { Info = _p.Solver != null ? $"{_itOffset + _p.Solver.Iteration} ит." : null },
             new OutlineNode("Поляра", "polar") { Info = _p.Polar.Count > 0 ? $"{_p.Polar.Count} т." : null },
+            new OutlineNode("Серия расчётов", "series") { Info = _p.SeriesResult.Count > 0 ? $"{_p.SeriesResult.Count} т." : null },
+            new OutlineNode("Чувствительность", "sensitivity") { Info = _p.Sensitivity != null ? "есть" : null },
+            new OutlineNode("Оптимизация формы", "optimize") { Info = _p.Optimization is { } opt ? $"{opt.History.Count - 1} ш." : null },
             new OutlineNode("Панельный метод", "panel"));
         yield return new OutlineNode("Результаты", "results",
             new OutlineNode("Графика", "graphics",

@@ -395,6 +395,22 @@ public sealed class IconView : Control
                 Curve(Blue, 2, 9, 27, 7, 16, 10, 7, 27, 5);
                 for (int i = 0; i < 5; i++) Circle(Blue, null, new[] { 9.0, 7.6, 8.6, 12.5, 20 }[i], new[] { 25.5, 19, 13, 8.5, 5.8 }[i], 1.5);
                 break;
+            case "series":
+                Axes();
+                Line(Blue, 1.8, 8, 25, 13, 19, 18, 15, 23, 13, 28, 12);
+                Line(Orange, 1.8, 8, 27, 13, 24, 18, 20, 23, 15, 28, 8);
+                foreach (var x in new[] { 8.0, 13, 18, 23, 28 }) Line(Gray, 0.8, x, 28, x, 30);
+                break;
+            case "sensitivity":
+                Airfoil(3, 18, 26, 0.16, 0, Color.FromRgb(0xE7, 0xEC, 0xF2), Dark, 1.2);
+                Arrow(Red, 1.4, 9, 14, 9, 5, 2.5); Arrow(Red, 1.4, 15, 14, 15, 7, 2.5);
+                Arrow(Blue, 1.4, 21, 16, 21, 11, 2.5); Arrow(Blue, 1.4, 12, 22, 12, 28, 2.5);
+                break;
+            case "optimize":
+                Airfoil(3, 18, 26, 0.12, 0, Paper, Gray, 1.0);
+                Airfoil(3, 18, 26, 0.18, 0, Color.FromRgb(0xD8, 0xF0, 0xDD), Green, 1.4);
+                Arrow(Orange, 1.6, 20, 9, 27, 3, 2.5);
+                break;
             case "panel":
                 Airfoil(3, 16, 26, 0.16, 0, Color.FromRgb(0xE7, 0xEC, 0xF2), Dark, 1.2);
                 for (int i = 0; i <= 6; i++)

@@ -8,6 +8,8 @@ RID=linux-x64
 VERSION=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)
 dotnet publish src/Aero2D.App -p:PublishProfile=$RID
 PUB="artifacts/publish/$RID"
+# пакетный режим (консольная программа) — в тот же каталог
+dotnet publish src/Aero2D.Batch -c Release -r $RID --self-contained -p:PublishReadyToRun=true -o "$PUB"
 OUT="artifacts/installer"
 mkdir -p "$OUT"
 L=build/installer/linux
@@ -30,6 +32,8 @@ mkdir -p "$D/DEBIAN" "$D/opt/aero2d" "$D/usr/bin" "$D/usr/share/applications" "$
 cp -R "$PUB/." "$D/opt/aero2d/"
 chmod 755 "$D/opt/aero2d/Aero2D"
 ln -s /opt/aero2d/Aero2D "$D/usr/bin/aero2d"
+chmod 755 "$D/opt/aero2d/aero2d-batch"
+ln -s /opt/aero2d/aero2d-batch "$D/usr/bin/aero2d-batch"
 cp $L/aero2d.desktop "$D/usr/share/applications/"
 cp $L/aero2d-mime.xml "$D/usr/share/mime/packages/"
 cp src/Aero2D.App/Assets/aero2d.png "$D/usr/share/icons/hicolor/256x256/apps/aero2d.png"

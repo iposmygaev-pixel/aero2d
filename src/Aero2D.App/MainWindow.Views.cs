@@ -28,7 +28,7 @@ public partial class MainWindow
     private void ShowGeometry()
     {
         _gfx = Gfx.Geometry;
-        Graphics.Streamlines = null; Graphics.ProbeLine = null;
+        Graphics.Streamlines = null; Graphics.ProbeLine = null; Graphics.Overlays = null; Graphics.Hairs = null;
         if (_p.MeshKind == MeshKind.Imported && _p.Mesh != null) { ShowMesh(); return; }
         Graphics.Bodies = _p.MeshKind is MeshKind.Channel or MeshKind.Imported && _p.Mesh == null ? Array.Empty<Polyline>() : SafeBodies();
         Graphics.SetMesh(null);
@@ -43,7 +43,7 @@ public partial class MainWindow
     {
         if (_p.Mesh == null) { ShowGeometry(); return; }
         _gfx = Gfx.Mesh;
-        Graphics.Streamlines = null; Graphics.ProbeLine = null;
+        Graphics.Streamlines = null; Graphics.ProbeLine = null; Graphics.Overlays = null; Graphics.Hairs = null;
         bool same = Graphics.Mesh == _p.Mesh;
         Graphics.Bodies = _p.MeshKind == MeshKind.Channel ? Array.Empty<Polyline>() : SafeBodies();
         if (!same) Graphics.SetMesh(_p.Mesh);
@@ -63,6 +63,7 @@ public partial class MainWindow
         var m = _p.Mesh;
         if (m == null) return;
         if (Graphics.Mesh != m) { Graphics.SetMesh(m); Graphics.Fit(); }
+        Graphics.Overlays = null; Graphics.Hairs = null;
         Graphics.Bodies = _p.MeshKind == MeshKind.Channel ? Array.Empty<Polyline>() : SafeBodies();
         Graphics.HighlightCells = null;
         ViewTabs.SelectedIndex = 0;

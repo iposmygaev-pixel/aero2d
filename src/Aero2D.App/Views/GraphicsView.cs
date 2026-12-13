@@ -47,6 +47,17 @@ public sealed class GraphicsView : Control
     /// <summary>Линии тока (мировые координаты), рисуются поверх поля.</summary>
     public List<Vec2[]>? Streamlines { get; set; }
 
+    /// <summary>Дополнительные контуры поверх поля (например, исходная и оптимизированная форма): точки, цвет ARGB, толщина, пунктир.</summary>
+    public List<(Vec2[] Points, uint Color, double Width, bool Dashed)>? Overlays { get; set; }
+
+    /// <summary>
+    /// «Щетина» по стенке: из точки по нормали отрезок длиной, пропорциональной |значению|, наружу при значении &gt; 0;
+    /// цвет — красный для положительных, синий для отрицательных (карта чувствительности).
+    /// </summary>
+    public (Vec2[] Points, Vec2[] Normals, double[] Values)? Hairs { get; set; }
+    /// <summary>Наибольшая длина «щетины», пикселей.</summary>
+    public double HairLengthPx { get; set; } = 40;
+
     /// <summary>Отрезок выборки для графика вдоль линии.</summary>
     public (Vec2 A, Vec2 B)? ProbeLine { get; set; }
 
@@ -235,6 +246,8 @@ public sealed class GraphicsView : Control
 
         DrawBodies(ctx);
         DrawStreamlines(ctx);
+        DrawOverlays(ctx);
+        DrawHairs(ctx);
         DrawProbeLine(ctx);
         if (ShowVectors && CellVectors != null && Mesh != null) DrawVectors(ctx);
         if (ShowContours && CellValues != null) DrawLegend(ctx);
@@ -425,6 +438,42 @@ public sealed class GraphicsView : Control
             var t = new Vector(d.X / len, d.Y / len); var nrm = new Vector(-t.Y, t.X);
             ctx.DrawLine(pen, b, b - t * 6 + nrm * 3);
             ctx.DrawLine(pen, b, b - t * 6 - nrm * 3);
+        }
+    }
+
+    private void DrawOverlays(DrawingContext ctx)
+    {
+        if (Overlays == null) return;
+        foreach (var (pts, color, width, dashed) in Overlays)
+        {
+            if (pts.Length < 2) continue;
+            var pen = new Pen(new SolidColorBrush(Color.FromUInt32(color)), width, dashed ? new DashStyle(new double[] { 5, 3 }, 0) : null);
+            var g = new StreamGeometry();
+            using (var gc = g.Open())
+            {
+                gc.BeginFigure(ToScreen(pts[0]), false);
+                for (int i = 1; i < pts.Length; i++) gc.LineTo(ToScreen(pts[i]));
+                gc.EndFigure(false);
+            }
+            ctx.DrawGeometry(null, pen, g);
+        }
+    }
+
+    private void DrawHairs(DrawingContext ctx)
+    {
+        if (Hairs is not { } h || h.Values.Length == 0) return;
+        double vmax = h.Values.Max(Math.Abs);
+        if (!(vmax > 0)) return;
+        var pos = new Pen(new SolidColorBrush(Color.FromRgb(0xD0, 0x20, 0x20)), 1.4);
+        var neg = new Pen(new SolidColorBrush(Color.FromRgb(0x20, 0x40, 0xD0)), 1.4);
+        for (int i = 0; i < h.Points.Length; i++)
+        {
+            double t = h.Values[i] / vmax;
+            var a = ToScreen(h.Points[i]);
+            var n = h.Normals[i];
+            // ось y экрана направлена вниз
+            var b = a + new Vector(n.X, -n.Y) * (HairLengthPx * Math.Abs(t));
+            ctx.DrawLine(t >= 0 ? pos : neg, a, b);
         }
     }
 

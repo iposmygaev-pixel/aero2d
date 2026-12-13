@@ -4,6 +4,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rm -rf Coverage
-dotnet test tests/Aero2D.App.Tests --collect:"XPlat Code Coverage" --results-directory Coverage
-dotnet test tests/Aero2D.Tests --filter "Category!=Heavy" --collect:"XPlat Code Coverage" --results-directory Coverage
+dotnet test tests/Aero2D.App.Tests -c Release --collect:"XPlat Code Coverage" --results-directory Coverage
+dotnet test tests/Aero2D.Tests -c Release --filter "Category!=Heavy" --collect:"XPlat Code Coverage" --results-directory Coverage
 python3 build/coverage.py "Coverage/**/coverage.cobertura.xml" "$@"

@@ -41,42 +41,68 @@ public sealed partial class FvSolver
     /// </summary>
     public double RevolutionWeight(int f) => Axisymmetric ? 2 * Math.PI * Math.Max(Mesh.FaceCenter[f].Y, 0) : 1;
 
+    /// <summary>Зоны, по которым интегрируются силы.</summary>
+    public HashSet<string> ForceZoneNames() => Setup.ForceZones.Count > 0
+        ? Setup.ForceZones.ToHashSet()
+        : Mesh.Zones.Where(z => _zone[z.Id].IsWall).Select(z => z.Name).ToHashSet();
+
+    /// <summary>Граничные грани, по которым интегрируются силы.</summary>
+    public List<int> ForceFaces()
+    {
+        var zones = ForceZoneNames();
+        var list = new List<int>();
+        for (int f = Mesh.InternalFaceCount; f < _nf; f++)
+            if (zones.Contains(Mesh.Zones[Mesh.FaceZoneId[f]].Name)) list.Add(f);
+        return list;
+    }
+
+    /// <summary>
+    /// Вклад граничной грани в силы: давление (px, py), трение (vx, vy) и момент mz по примитивным переменным q
+    /// пристенной ячейки и вязкости mu. Зависит только от состояния ячейки-владельца.
+    /// </summary>
+    public (double Px, double Py, double Vx, double Vy, double Mz) FaceForce(int f, ReadOnlySpan<double> q, double mu)
+    {
+        var rf = Setup.Reference;
+        var n = Mesh.FaceNormal[f]; // наружу из жидкости — в тело
+        double dp = Flow.Pressure(q) - rf.Pressure;
+        double fx = dp * n.X, fy = dp * n.Y;
+        double tx = 0, ty = 0;
+        if (_viscous && !_zone[Mesh.FaceZoneId[f]].Condition.SlipWall)
+        {
+            // τ_w ≈ μ (u_wall − u_c)/d по касательной; сила трения на тело направлена по потоку
+            int c = Mesh.Owner[f];
+            double len = Mesh.FaceLength[f];
+            var nn = n / len;
+            double d = Math.Abs(Vec2.Dot(Mesh.CellCenter[c] - Mesh.FaceCenter[f], nn));
+            var uw = _frameOn ? _frame.GridVelocity(Mesh.FaceCenter[f]) : _zone[Mesh.FaceZoneId[f]].Condition.WallVelocity;
+            double u = q[1] - uw.X, v = q[2] - uw.Y;
+            double vn = u * nn.X + v * nn.Y;
+            double ut = u - vn * nn.X, vt = v - vn * nn.Y;
+            tx = mu * ut / d * len; ty = mu * vt / d * len;
+        }
+        double rw = RevolutionWeight(f);
+        fx *= rw; fy *= rw; tx *= rw; ty *= rw;
+        var r = Mesh.FaceCenter[f] - rf.MomentCenter;
+        return (fx, fy, tx, ty, r.X * (fy + ty) - r.Y * (fx + tx));
+    }
+
     public ForceCoefficients Forces()
     {
-        var zones = Setup.ForceZones.Count > 0
-            ? Setup.ForceZones.ToHashSet()
-            : Mesh.Zones.Where(z => _zone[z.Id].IsWall).Select(z => z.Name).ToHashSet();
-        var rf = Setup.Reference;
         double px = 0, py = 0, vx = 0, vy = 0, mz = 0;
         int nv = NVar;
-        for (int f = Mesh.InternalFaceCount; f < _nf; f++)
+        foreach (int f in ForceFaces())
         {
-            if (!zones.Contains(Mesh.Zones[Mesh.FaceZoneId[f]].Name)) continue;
             int c = Mesh.Owner[f];
-            var n = Mesh.FaceNormal[f]; // наружу из жидкости — в тело
-            double p = Pressure(c);
-            double dp = p - rf.Pressure;
-            double fx = dp * n.X, fy = dp * n.Y;
-            double tx = 0, ty = 0;
-            if (_viscous && !_zone[Mesh.FaceZoneId[f]].Condition.SlipWall)
-            {
-                // τ_w ≈ μ (u_wall − u_c)/d по касательной; сила трения на тело направлена по потоку
-                double len = Mesh.FaceLength[f];
-                var nn = n / len;
-                double d = Math.Abs(Vec2.Dot(Mesh.CellCenter[c] - Mesh.FaceCenter[f], nn));
-                var uw = _frameOn ? _frame.GridVelocity(Mesh.FaceCenter[f]) : _zone[Mesh.FaceZoneId[f]].Condition.WallVelocity;
-                double u = Q[c * nv + 1] - uw.X, v = Q[c * nv + 2] - uw.Y;
-                double vn = u * nn.X + v * nn.Y;
-                double ut = u - vn * nn.X, vt = v - vn * nn.Y;
-                double mu = Mu[c];
-                tx = mu * ut / d * len; ty = mu * vt / d * len;
-            }
-            double rw = RevolutionWeight(f);
-            fx *= rw; fy *= rw; tx *= rw; ty *= rw;
-            px += fx; py += fy; vx += tx; vy += ty;
-            var r = Mesh.FaceCenter[f] - rf.MomentCenter;
-            mz += r.X * (fy + ty) - r.Y * (fx + tx);
+            var (a, b, cx, cy, m) = FaceForce(f, Q.AsSpan(c * nv, nv), Mu[c]);
+            px += a; py += b; vx += cx; vy += cy; mz += m;
         }
+        return Coefficients(px, py, vx, vy, mz);
+    }
+
+    /// <summary>Коэффициенты по суммарным силам давления и трения и моменту.</summary>
+    public ForceCoefficients Coefficients(double px, double py, double vx, double vy, double mz)
+    {
+        var rf = Setup.Reference;
         double q = rf.DynamicPressure * rf.Area;
         // в подвижной системе набегающий поток повёрнут на угол качания
         double a = rf.FlowAngleDeg * Math.PI / 180 + (_frameOn ? _frame.Angle : 0);

@@ -1,0 +1,13 @@
+# Пример пакетного сценария: aero2d-batch examples/batch-subsonic.txt
+# Невязкое обтекание профиля при M = 0.5, поляра и серия по Маху.
+template subsonic
+mesh
+mach 0.5
+aoa 2
+run 300
+forces
+polar -2 4 2
+export polar polar.csv
+series mach 0.3 0.6 0.1
+export series series.csv
+save result.a2d
