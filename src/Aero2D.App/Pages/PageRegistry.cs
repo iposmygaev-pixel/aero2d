@@ -1,3 +1,4 @@
+using Aero2D.App.Services;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -94,6 +95,10 @@ public partial class MainWindow
         RegisterPage(PageReport, "report");
         RegisterPage(PageCompare, "compare");
         RegisterPage(PageExperiments, "experiments");
+        // Удобство
+        RegisterPage(PageWizard, "wizard");
+        RegisterPage(PageQueue, "queue");
+        RegisterPage(PagePreferences, "preferences");
     }
 
     /// <summary>
@@ -142,7 +147,8 @@ public partial class MainWindow
             new OutlineNode("Серия расчётов", "series") { Info = _p.SeriesResult.Count > 0 ? $"{_p.SeriesResult.Count} т." : null },
             new OutlineNode("Чувствительность", "sensitivity") { Info = _p.Sensitivity != null ? "есть" : null },
             new OutlineNode("Оптимизация формы", "optimize") { Info = _p.Optimization is { } opt ? $"{opt.History.Count - 1} ш." : null },
-            new OutlineNode("Панельный метод", "panel"));
+            new OutlineNode("Панельный метод", "panel"),
+            new OutlineNode("Очередь заданий", "queue") { Info = QueueInfo() is { Length: > 0 } qi ? qi : null });
         yield return new OutlineNode("Результаты", "results",
             new OutlineNode("Графика", "graphics",
                 new OutlineNode("Сетка", "show-mesh"),
@@ -177,15 +183,15 @@ public partial class MainWindow
         var icon = new IconView(TreeIcon(n.Key), 16);
         DockPanel.SetDock(icon, Dock.Left);
         header.Children.Add(icon);
-        var title = new TextBlock { Text = n.Title, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+        var title = new TextBlock { Text = Loc.T(n.Title), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
         DockPanel.SetDock(title, Dock.Left);
         header.Children.Add(title);
         if (!string.IsNullOrEmpty(n.Info))
         {
-            var info = new TextBlock { Text = n.Info, Classes = { "tinfo" }, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 2, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+            var info = new TextBlock { Text = Loc.T(n.Info), Classes = { "tinfo" }, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 2, 0), TextTrimming = TextTrimming.CharacterEllipsis };
             header.Children.Add(info);
         }
-        ToolTip.SetTip(header, string.IsNullOrEmpty(n.Info) ? n.Title : n.Title + " — " + n.Info);
+        ToolTip.SetTip(header, string.IsNullOrEmpty(n.Info) ? Loc.T(n.Title) : Loc.T(n.Title) + " — " + Loc.T(n.Info));
         var t = new TreeViewItem { Header = header, Tag = n.Key, IsExpanded = _expanded.Contains(n.Key) };
         _naturalWidth[t] = NaturalWidth(n);
         foreach (var c in n.Children) t.Items.Add(ToTreeItem(c));
@@ -218,7 +224,7 @@ public partial class MainWindow
             tb.Measure(Size.Infinity);
             return tb.DesiredSize.Width;
         }
-        return 16 + 4 + W(n.Title) + (string.IsNullOrEmpty(n.Info) ? 0 : 8 + W(n.Info));
+        return 16 + 4 + W(Loc.T(n.Title)) + (string.IsNullOrEmpty(n.Info) ? 0 : 8 + W(Loc.T(n.Info)));
     }
 
     /// <summary>Ширина колонки, при которой видимые (раскрытые) узлы дерева помещаются целиком.</summary>
@@ -268,7 +274,7 @@ public partial class MainWindow
             "results" => "contours", "graphics" => "view-graphics", "show-mesh" => "show-mesh", "contours" => "contours",
             "vectors" => "vectors", "streamlines" => "streamlines", "animation" => "animation",
             "plots" => "wallplot", "xy" => "wallplot", "line-plot" => "lineplot", "residuals" => "residuals",
-            "reports" => "report", "forces" => "forces", "export" => "export",
+            "reports" => "report", "forces" => "forces", "export" => "export", "queue" => "queue", "wizard" => "wizard", "preferences" => "settings",
             _ => "report",
         };
     }
@@ -328,6 +334,8 @@ public partial class MainWindow
         TaskPanel.Children.Clear();
         try { BuildPage(tag); }
         catch (Exception ex) { Note("Ошибка построения страницы: " + ex.Message, false); }
+        TaskTitle.Text = Loc.T(TaskTitle.Text ?? "");
+        if (Loc.English) TranslateTree(TaskPanel);
     }
 
     private void BuildPage(string tag)
@@ -352,17 +360,17 @@ public partial class MainWindow
 
     private TextBlock Note(string text, bool dim = true)
     {
-        var t = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = dim ? Brushes.DimGray : Brushes.Black, Margin = new Thickness(0, 2) };
+        var t = new TextBlock { Text = Loc.T(text), TextWrapping = TextWrapping.Wrap, Foreground = dim ? Brushes.DimGray : Brushes.Black, Margin = new Thickness(0, 2) };
         TaskPanel.Children.Add(t);
         return t;
     }
 
     private void Header(string text) =>
-        TaskPanel.Children.Add(new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 2) });
+        TaskPanel.Children.Add(new TextBlock { Text = Loc.T(text), FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 2) });
 
     private Button Button(string text, Action onClick, bool accent = false)
     {
-        var b = new Button { Content = text, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+        var b = new Button { Content = Loc.T(text), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
         if (accent) b.Classes.Add("accent");
         b.Click += (_, _) => onClick();
         TaskPanel.Children.Add(b);
@@ -381,7 +389,7 @@ public partial class MainWindow
 
     private static Button MakeButton(string text, Action a)
     {
-        var b = new Button { Content = text };
+        var b = new Button { Content = Loc.T(text) };
         b.Click += (_, _) => a();
         return b;
     }
@@ -401,7 +409,7 @@ public partial class MainWindow
     {
         var c = new ComboBox { ItemsSource = items, SelectedIndex = selected, HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 24 };
         c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) changed(c.SelectedIndex); };
-        g.AddRow(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 8, 1) }, c);
+        g.AddRow(new TextBlock { Text = Loc.T(label), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 8, 1) }, c);
         return c;
     }
 

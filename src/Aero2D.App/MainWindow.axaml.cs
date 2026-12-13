@@ -13,6 +13,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -67,6 +68,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        if (Loc.English) TranslateStatic();
         BuildRibbon();
         Graphics.Probe += OnProbe;
         Graphics.Clicked += OnGraphicsClick;
@@ -83,16 +85,18 @@ public partial class MainWindow : Window
         KeyDown += OnKey;
         Closing += async (_, e) =>
         {
-            if (_forceClose || Program.Args.Contains("--shots") || !IsDirty()) { _cts?.Cancel(); return; }
+            if (_forceClose || Program.Args.Contains("--shots") || !IsDirty()) { ShutDown(); return; }
             e.Cancel = true;
-            if (await ConfirmDiscard()) { _forceClose = true; _cts?.Cancel(); Close(); }
+            if (await ConfirmDiscard()) { _forceClose = true; ShutDown(); Close(); }
         };
         Log("Aero2D " + AppVersion + " — двумерная аэродинамика: панельный метод, Эйлер, Навье–Стокс, RANS (SA).");
         Log("Порядок работы: Геометрия → Сетка → Постановка → Решение → Результаты. Команда help — список команд консоли.");
         RegisterPages();
         _outlineReady = true;
         RegisterCommands();
+        InitQueue();
         NewProject();
+        if (Program.PersistSettings) StartAutosaveTimer();
         Opened += async (_, _) =>
         {
             Graphics.Fit();
@@ -108,6 +112,7 @@ public partial class MainWindow : Window
             {
                 var file = args.FirstOrDefault(a => a.EndsWith(".a2d", StringComparison.OrdinalIgnoreCase) && File.Exists(a));
                 if (file != null) await OpenFile(file);
+                else if (Program.OpenStartupExample && await OfferRecovery()) { }
                 else if (Program.OpenStartupExample && Examples.Find(Examples.StartupId) is { } ex) await Safe(() => OpenExample(ex));
             }
         };
@@ -130,6 +135,35 @@ public partial class MainWindow : Window
         else if (ctrl && e.Key == Key.Z && !e.KeyModifiers.HasFlag(KeyModifiers.Shift)) { e.Handled = true; UndoRedo(false); }
         else if (ctrl && (e.Key == Key.Y || e.Key == Key.Z)) { e.Handled = true; UndoRedo(true); }
         else if (ctrl && e.Key == Key.P) { e.Handled = true; await Safe(SaveImage); }
+    }
+
+    /// <summary>Перевести подписи, заданные в разметке окна (MainWindow.axaml).</summary>
+    private void TranslateStatic()
+    {
+        TranslateTree(this);
+        if (ToolTip.GetTip(OutlineSplitter) is string tip) ToolTip.SetTip(OutlineSplitter, Loc.T(tip));
+    }
+
+    /// <summary>Перевести подписи элементов (текст, кнопки, флажки, вкладки) — для английского интерфейса.</summary>
+    private static void TranslateTree(Control root)
+    {
+        foreach (var c in root.GetLogicalDescendants())
+            switch (c)
+            {
+                case TextBlock tb when tb.Text != null: tb.Text = Loc.T(tb.Text); break;
+                case ContentControl { Content: string str } cc: cc.Content = Loc.T(str); break;
+                case Avalonia.Controls.Primitives.HeaderedContentControl { Header: string h } hc: hc.Header = Loc.T(h); break;
+                case TextBox box when box.Watermark != null: box.Watermark = Loc.T(box.Watermark); break;
+            }
+    }
+
+    /// <summary>Штатное закрытие: остановить расчёт и очередь, удалить автокопию.</summary>
+    private void ShutDown()
+    {
+        _cts?.Cancel();
+        _queue.CancelAll();
+        _autosaveTimer?.Stop();
+        TryClearAutosave();
     }
 
     private async Task Safe(Func<Task> a)
@@ -174,7 +208,7 @@ public partial class MainWindow : Window
     private void UpdateMeshStatus()
     {
         var m = _p.Mesh;
-        StatusMesh.Text = m == null ? "Сетки нет"
+        StatusMesh.Text = m == null ? Loc.T("Сетки нет")
             : $"Ячеек: {m.CellCount}  Граней: {m.FaceCount}  Узлов: {m.NodeCount}";
         UpdateTitle();
         SyncRibbon();

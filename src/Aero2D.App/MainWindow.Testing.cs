@@ -97,6 +97,12 @@ public partial class MainWindow
     internal Task AboutAsync() => About();
     internal Task<int> AskAsync(string title, string text, params string[] buttons) => Ask(title, text, buttons);
     internal Task<bool> ConfirmDiscardAsync() => ConfirmDiscard();
+    internal Aero2D.Core.Case.Autosave AutosaveService { get => _autosave; set => _autosave = value; }
+    internal Task<bool> OfferRecoveryAsync() => OfferRecovery();
+    internal Aero2D.Core.Case.JobQueue Queue => _queue;
+    internal Aero2D.Core.Case.WizardSettings Wizard => _wizard;
+    internal Task CreateFromWizardAsync(bool mesh) => CreateFromWizard(mesh);
+    internal string? ProjectPath => _path;
     internal Views.GraphicsView GraphicsControl => Graphics;
     internal Views.PlotView XyPlotControl => XyPlot;
     internal string CursorText => StatusCursor.Text ?? "";

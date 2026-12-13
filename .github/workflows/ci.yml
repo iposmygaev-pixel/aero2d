@@ -97,7 +97,13 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Сборка Aero2D.app и образа .dmg
-        run: ./build/package-mac.sh osx-arm64
+        # hdiutil на раннерах macOS иногда падает с «Resource busy» — повтор до трёх раз
+        run: |
+          for i in 1 2 3; do
+            ./build/package-mac.sh osx-arm64 && exit 0
+            echo "Попытка $i не удалась, повтор через 20 с"; sleep 20
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: Aero2D-macos-arm64

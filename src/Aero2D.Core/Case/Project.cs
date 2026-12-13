@@ -121,9 +121,9 @@ public sealed class Project
     public PolarSettings PolarSettings { get; set; } = new();
     /// <summary>Результат последнего расчёта поляры (сохраняется в проекте).</summary>
     public List<PolarPoint> Polar { get; set; } = new();
-    /// <summary>Серия расчётов по параметру: настройки и результат последней серии.</summary>
     /// <summary>Экспериментальные точки для наложения на графики.</summary>
     public List<Aero2D.Core.Post.ExperimentCurve> Experiments { get; set; } = new();
+    /// <summary>Серия расчётов по параметру: настройки и результат последней серии.</summary>
     public SeriesSettings Series { get; set; } = new();
     public List<SeriesPoint> SeriesResult { get; set; } = new();
     public SeriesParameter SeriesResultParameter { get; set; }
