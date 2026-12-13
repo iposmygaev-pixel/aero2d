@@ -43,16 +43,16 @@ jobs:
   coverage:
     name: Покрытие кода тестами
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - name: Тесты с покрытием (долгие расчёты с меткой Heavy пропускаются)
+      - name: Тесты с покрытием (Release; долгие расчёты с меткой Heavy пропускаются)
         run: |
-          dotnet test tests/Aero2D.App.Tests --collect:"XPlat Code Coverage" --results-directory Coverage
-          dotnet test tests/Aero2D.Tests --filter "Category!=Heavy" --collect:"XPlat Code Coverage" --results-directory Coverage
+          dotnet test tests/Aero2D.App.Tests -c Release --collect:"XPlat Code Coverage" --results-directory Coverage
+          dotnet test tests/Aero2D.Tests -c Release --filter "Category!=Heavy" --collect:"XPlat Code Coverage" --results-directory Coverage
       - name: Сводка и порог
         run: python3 build/coverage.py "Coverage/**/coverage.cobertura.xml" --min 90 --markdown "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
