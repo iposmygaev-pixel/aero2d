@@ -210,7 +210,7 @@ public class HighLiftTests(ITestOutputHelper output)
         Assert.Equal(bodies, p.Bodies.Count);
         Assert.Equal(4, p.HighLift.AngleDeg);
         p.PrepareMesh();
-        var zones = p.Mesh.Zones.Select(z => z.Name).ToHashSet();
+        var zones = p.Mesh!.Zones.Select(z => z.Name).ToHashSet();
         foreach (var b in p.Bodies)
         {
             Assert.Contains(b.Zone, zones);
@@ -231,7 +231,7 @@ public class HighLiftTests(ITestOutputHelper output)
     {
         var p = CaseTemplates.Find("flap1")!.Create();
         p.PrepareMesh();
-        var s = new FvSolver(p.Mesh, p.Setup);
+        var s = new FvSolver(p.Mesh!, p.Setup);
         bool ok = s.Run(p.IterationsToRun);
         var f = s.Forces();
         output.WriteLine($"Cl = {f.Cl:F4}, Cd = {f.Cd:F5}, итераций {s.Iteration}, останов: {s.StopReason}, заморозка на {s.LimiterFrozenAt}");
@@ -250,7 +250,7 @@ public class HighLiftTests(ITestOutputHelper output)
     {
         var p = CaseTemplates.Find("flap2")!.Create();
         p.PrepareMesh();
-        var s = new FvSolver(p.Mesh, p.Setup);
+        var s = new FvSolver(p.Mesh!, p.Setup);
         bool ok = s.Run(p.IterationsToRun);
         var f = s.Forces();
         output.WriteLine($"Cl = {f.Cl:F4}, Cd = {f.Cd:F5}, итераций {s.Iteration}, останов: {s.StopReason}, заморозка на {s.LimiterFrozenAt}");

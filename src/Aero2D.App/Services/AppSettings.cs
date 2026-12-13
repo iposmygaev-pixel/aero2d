@@ -18,6 +18,8 @@ public sealed class AppSettings
 
     public const int MaxRecent = 10;
 
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+
     /// <summary>Текущие настройки сеанса.</summary>
     public static AppSettings Current { get; set; } = new();
 
@@ -55,7 +57,7 @@ public sealed class AppSettings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(path, JsonSerializer.Serialize(this, Indented));
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }

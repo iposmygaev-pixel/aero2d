@@ -1,17 +1,16 @@
+# Правила стиля и анализаторов для всех проектов.
 root = true
 
-[*]
-charset = utf-8
+[*.cs]
 indent_style = space
 indent_size = 4
-insert_final_newline = true
-trim_trailing_whitespace = true
+charset = utf-8
 
-[*.{csproj,props,targets,pubxml,axaml,xml,json}]
-indent_size = 2
-
-[*.sh]
-end_of_line = lf
-
-[*.{ps1,cmd,bat}]
-end_of_line = crlf
+# Числа и строки — независимо от языка системы: CSV, VTK, сценарии и файлы проектов пишутся с точкой,
+# сравнение строк — порядковое. Эти правила включены как предупреждения, чтобы новые места не появлялись.
+dotnet_diagnostic.CA1305.severity = warning
+dotnet_diagnostic.CA1310.severity = warning
+dotnet_diagnostic.CA1847.severity = warning
+dotnet_diagnostic.CA1866.severity = warning
+dotnet_diagnostic.CA2244.severity = warning
+dotnet_diagnostic.CA1869.severity = warning

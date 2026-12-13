@@ -13,7 +13,7 @@ public class OutlineLayoutTests
         var w = WindowTests.Create();
         var tips = w.OutlineTips();
         Assert.Contains("Модели — Эйлер", tips);
-        Assert.Contains(tips, t => t.StartsWith("Сетка — "));
+        Assert.Contains(tips, t => t.StartsWith("Сетка — ", StringComparison.Ordinal));
         Assert.Contains("Материалы", tips);
     }
 
@@ -27,7 +27,7 @@ public class OutlineLayoutTests
         w.RebuildOutline();
         double after = w.OutlineColumnWidth;
         Assert.True(after > before + 50, $"{before} → {after}");
-        Assert.True(after <= w.Bounds.Width / 3 + 1, after.ToString());
+        Assert.True(after <= w.Bounds.Width / 3 + 1, after.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
         // короткое имя: колонка не сужается сама (графика не прыгает) ...
         w.CurrentProject.Bodies[0].Name = "main";

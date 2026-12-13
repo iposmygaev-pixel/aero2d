@@ -111,7 +111,7 @@ public sealed class Comparison
         foreach (var (p, n) in new[] { (A, NameA), (B, NameB) })
         {
             if (p.Mesh!.Zones.All(z => z.Name != zone)) continue;
-            foreach (var l in PlotData.Wall(p, zone, q).Where(l => l.Name.StartsWith("МКО")))
+            foreach (var l in PlotData.Wall(p, zone, q).Where(l => l.Name.StartsWith("МКО", StringComparison.Ordinal)))
                 r.Add(new PlotLine(n + l.Name[3..], l.Points));
         }
         return r;

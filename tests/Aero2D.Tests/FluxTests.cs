@@ -52,7 +52,7 @@ public class FluxTests(ITestOutputHelper output)
         if (kind == FluxScheme.AusmPlusUp) { p.Setup.Methods.VenkatK = 5; p.Setup.ForceTolerance = 1e-3; }
         p.UpdateReference();
         p.Setup.ConvergenceCriterion = 1e-6;
-        var f = new FvSolver(p.Mesh, p.Setup);
+        var f = new FvSolver(p.Mesh!, p.Setup);
         bool ok = f.Run(500);
         var fc = f.Forces();
         // скачок — наибольший рост Cp вдоль верхней стороны вне окрестности передней кромки
@@ -86,7 +86,7 @@ public class FluxTests(ITestOutputHelper output)
             p.Setup.Methods.Flux = k;
             p.UpdateReference();
             p.Setup.ConvergenceCriterion = 1e-6;
-            var f = new FvSolver(p.Mesh, p.Setup);
+            var f = new FvSolver(p.Mesh!, p.Setup);
             Assert.True(f.Run(500), $"{k}: не сошёлся");
             return f.Forces();
         }

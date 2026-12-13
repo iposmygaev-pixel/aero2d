@@ -23,10 +23,10 @@ public class UsabilityStage19UiTests
     {
         var w = WindowTests.Create();
         w.Open("wizard");
-        Assert.Contains(w.TaskPanelTexts(), t => t.StartsWith("Проект: NACA 0012"));
+        Assert.Contains(w.TaskPanelTexts(), t => t.StartsWith("Проект: NACA 0012", StringComparison.Ordinal));
         w.Wizard.NacaCode = "x";
         w.Open("wizard");
-        Assert.Contains(w.TaskPanelTexts(), t => t.StartsWith("⚠"));
+        Assert.Contains(w.TaskPanelTexts(), t => t.StartsWith("⚠", StringComparison.Ordinal));
         w.Wizard.NacaCode = "2412"; w.Wizard.Mach = 0.3; w.Wizard.Model = ViscousModel.SpalartAllmaras; w.Wizard.Density = Aero2D.Core.Case.MeshDensity.Coarse;
         await w.CreateFromWizardAsync(false);
         Assert.Equal("2412", w.CurrentProject.Bodies[0].NacaCode);
@@ -77,7 +77,6 @@ public class UsabilityStage19UiTests
         var list = w.FindControl<Control>("TaskPanel")!.GetLogicalDescendants().OfType<ListBox>().Single();
         list.SelectedIndex = 0;
         Dispatcher.UIThread.RunJobs();
-        Assert.True(w.TaskPanelTexts().Contains("Открыть результат"), string.Join("|", w.TaskPanelTexts()));
         await DialogTests.Click(w, DialogTests.TaskButton(w, "Открыть результат"));
         Assert.Equal(4, w.CurrentProject.Solver!.Iteration);
         w.Open("queue");
@@ -141,7 +140,7 @@ public class UsabilityStage19UiTests
         await w.SaveAsync(tmp.File("a.a2d"));
         Assert.Equal(tmp.File("a.a2d"), AppSettings.Current.RecentFiles[0]);
         w.Open("preferences");
-        Assert.Contains(w.TaskPanelTexts(), t => t.StartsWith("Файл настроек"));
+        Assert.Contains(w.TaskPanelTexts(), t => t.StartsWith("Файл настроек", StringComparison.Ordinal));
         var combo = w.FindControl<Control>("TaskPanel")!.GetLogicalDescendants().OfType<ComboBox>().First();
         combo.SelectedIndex = 1;
         Dispatcher.UIThread.RunJobs();

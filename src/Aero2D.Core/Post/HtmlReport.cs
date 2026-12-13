@@ -134,15 +134,15 @@ public static class HtmlReport
             foreach (var zone in walls)
             {
                 var cp = new SvgPlot { Title = "Cp — " + zone, XLabel = p.MeshKind == MeshKind.Channel ? "x, м" : "x/c", YLabel = "Cp", InvertY = true };
-                foreach (var l in PlotData.Wall(p, zone, WallQuantity.Cp)) cp.Add(l, markers: l.Points.Count < 60, dashed: l.Name.StartsWith("Панель"));
+                foreach (var l in PlotData.Wall(p, zone, WallQuantity.Cp)) cp.Add(l, markers: l.Points.Count < 60, dashed: l.Name.StartsWith("Панель", StringComparison.Ordinal));
                 AddExperiments(cp, p, ExperimentTarget.Cp, zone, walls);
                 if (x.Comparison is { } c)
-                    foreach (var l in c.Wall(zone, WallQuantity.Cp).Where(l => l.Name.StartsWith(c.NameB))) cp.Add(l, dashed: true);
+                    foreach (var l in c.Wall(zone, WallQuantity.Cp).Where(l => l.Name.StartsWith(c.NameB, StringComparison.Ordinal))) cp.Add(l, dashed: true);
                 sb.Append(cp.Render());
                 if (viscous)
                 {
                     var cf = new SvgPlot { Title = "Cf — " + zone, XLabel = cp.XLabel, YLabel = "Cf" };
-                    foreach (var l in PlotData.Wall(p, zone, WallQuantity.Cf).Where(l => l.Name.StartsWith("МКО"))) cf.Add(l);
+                    foreach (var l in PlotData.Wall(p, zone, WallQuantity.Cf).Where(l => l.Name.StartsWith("МКО", StringComparison.Ordinal))) cf.Add(l);
                     AddExperiments(cf, p, ExperimentTarget.Cf, zone, walls);
                     sb.Append(cf.Render());
                 }

@@ -21,14 +21,14 @@ public class UnsteadyTests(ITestOutputHelper output)
         var p = new Project { MeshKind = MeshKind.CGrid };
         p.Structured.SurfacePoints = 100; p.Structured.NormalLayers = 32; p.Structured.WakePoints = 24;
         p.PrepareMesh();
-        var steady = new FvSolver(p.Mesh, p.Setup);
+        var steady = new FvSolver(p.Mesh!, p.Setup);
         steady.Run(400);
         double clRef = steady.Forces().Cl;
 
         p.Setup.Unsteady.Enabled = true;
         p.Setup.Unsteady.TimeStep = 0.02; // L/U ≈ 0.006 с — крупный шаг
         p.Setup.Unsteady.InnerIterations = 15;
-        var f = new FvSolver(p.Mesh, p.Setup);
+        var f = new FvSolver(p.Mesh!, p.Setup);
         f.RunUnsteady(40);
         double cl = f.Forces().Cl;
         output.WriteLine($"стационарный Cl = {clRef:F5}; по времени Cl = {cl:F5}, t = {f.PhysicalTime:G4}, итераций {f.Iteration}");
@@ -56,7 +56,7 @@ public class UnsteadyTests(ITestOutputHelper output)
     {
         var p = CaseTemplates.Find("cylinder-re100")!.Create();
         p.PrepareMesh();
-        var f = new FvSolver(p.Mesh, p.Setup);
+        var f = new FvSolver(p.Mesh!, p.Setup);
         // возмущение для быстрого возникновения срыва вихрей
         f.InitializeVelocity(x => new Vec2(1, 0.3 * Math.Exp(-((x.X - 1.5) * (x.X - 1.5) + x.Y * x.Y))));
         var u = p.Setup.Unsteady;

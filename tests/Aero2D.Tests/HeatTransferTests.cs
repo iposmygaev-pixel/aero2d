@@ -36,7 +36,7 @@ public class HeatTransferTests
         s.Controls.Cfl = 10; s.Controls.CflMax = 1e6;
         s.Reference.Temperature = 300; s.Reference.Velocity = 1; s.Reference.Density = 1.18; s.Reference.Length = H;
         p.Mesh = p.BuildMesh();
-        var fv = new FvSolver(p.Mesh, s);
+        var fv = new FvSolver(p.Mesh!, s);
         fv.Run(iterations);
         p.Solver = fv;
         return (p, fv, s.Material.Cp * Mu / s.Material.Prandtl);
@@ -169,7 +169,7 @@ public class HeatTransferTests
         var p = CaseTemplates.Find("cylinder")!.Create();
         p.Unstructured.SurfacePoints = 40; p.Unstructured.LayerCount = 3; p.Unstructured.MaxCellSize = 6;
         p.Mesh = p.BuildMesh(); p.SyncBoundaries();
-        var s = new FvSolver(p.Mesh, p.Setup);
+        var s = new FvSolver(p.Mesh!, p.Setup);
         s.Initialize();
         int f = p.Mesh.ZoneFaces(p.Mesh.FindZone(p.Bodies[0].Zone)!.Id).First();
         Assert.Equal((0.0, double.NaN), s.WallHeatFlux(f));
@@ -183,7 +183,7 @@ public class HeatTransferTests
     {
         var p = CaseTemplates.Find("cylinder-heat")!.Create();
         p.Mesh = p.BuildMesh(); p.SyncBoundaries(); p.UpdateReference();
-        var s = new FvSolver(p.Mesh, p.Setup);
+        var s = new FvSolver(p.Mesh!, p.Setup);
         Assert.True(s.Run(p.IterationsToRun));
         var m = p.Setup.Material;
         double k = m.Cp * m.Viscosity / m.Prandtl;

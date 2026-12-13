@@ -16,10 +16,10 @@ public class TemplateTests(ITestOutputHelper output)
     {
         var p = CaseTemplates.Find(id)!.Create();
         p.PrepareMesh();
-        var f = new FvSolver(p.Mesh, p.Setup);
+        var f = new FvSolver(p.Mesh!, p.Setup);
         f.Run(60);
         var fc = f.Forces();
-        output.WriteLine($"{id}: ячеек {p.Mesh.CellCount}, Cl = {fc.Cl:F4}, Cd = {fc.Cd:F5}, невязка {f.ResidualHistory[^1].Max():E2}");
+        output.WriteLine($"{id}: ячеек {p.Mesh!.CellCount}, Cl = {fc.Cl:F4}, Cd = {fc.Cd:F5}, невязка {f.ResidualHistory[^1].Max():E2}");
         Assert.True(double.IsFinite(fc.Cl) && double.IsFinite(fc.Cd));
     }
 
@@ -30,7 +30,7 @@ public class TemplateTests(ITestOutputHelper output)
     {
         var p = CaseTemplates.Find("multi")!.Create();
         p.PrepareMesh();
-        var f = new FvSolver(p.Mesh, p.Setup);
+        var f = new FvSolver(p.Mesh!, p.Setup);
         bool ok = f.Run(p.IterationsToRun);
         var fc = f.Forces();
         output.WriteLine($"Cl = {fc.Cl:F4}, Cd = {fc.Cd:F5}, итераций {f.Iteration}, останов: {f.StopReason}, невязка {f.ResidualHistory[^1].Max():E2}");

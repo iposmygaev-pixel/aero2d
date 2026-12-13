@@ -113,7 +113,7 @@ public class AdaptationTests(ITestOutputHelper output)
         p.Mesh = base0; p.Adaptation.ProjectToGeometry = true;
         var rep = Adaptation.Adapt(p);
         output.WriteLine(rep.ToString());
-        var m = p.Mesh;
+        var m = p.Mesh!;
         double dev1 = MeanDev(m);
         output.WriteLine($"среднее отклонение узлов стенки от окружности: исходная {dev0:E2}, без проекции {devFlat:E2}, с проекцией {dev1:E2}");
         Assert.Equal(2 * faces0, m.FindZone(zone)!.FaceCount);
@@ -134,7 +134,7 @@ public class AdaptationTests(ITestOutputHelper output)
         p.Bodies.RemoveAt(1);
         p.Unstructured.SurfacePoints = 70; p.Unstructured.MaxCellSize = 3;
         p.PrepareMesh();
-        var s = new FvSolver(p.Mesh, p.Setup); s.Initialize();
+        var s = new FvSolver(p.Mesh!, p.Setup); s.Initialize();
         Assert.True(s.Run(400), "Расчёт на исходной сетке не сошёлся");
         p.Solver = s;
         double cl0 = s.Forces().Cl;
@@ -151,7 +151,7 @@ public class AdaptationTests(ITestOutputHelper output)
         Assert.InRange(Math.Abs(clT - cl0), 0, 0.1 * Math.Abs(cl0));
         Assert.InRange(Math.Abs(cl1 - cl0), 0, 0.05 * Math.Abs(cl0));
         // Отмечены прежде всего ячейки у передней кромки (наибольший градиент)
-        var m = p.Mesh;
+        var m = p.Mesh!;
         int le = Enumerable.Range(0, m.CellCount).Where(c => m.Level(c) > 0).Count(c => m.CellCenter[c].X < 0.1 && Math.Abs(m.CellCenter[c].Y) < 0.1);
         Assert.True(le > 0);
     }
@@ -166,7 +166,7 @@ public class AdaptationTests(ITestOutputHelper output)
         p.Unstructured.SurfacePoints = 140; p.Unstructured.MaxCellSize = 3;
         p.Setup.Methods.VenkatK = 5; // на треугольной сетке ограничитель должен быть сильнее, чем на C-сетке
         p.PrepareMesh();
-        var s = new FvSolver(p.Mesh, p.Setup); s.Initialize(); s.Run(400);
+        var s = new FvSolver(p.Mesh!, p.Setup); s.Initialize(); s.Run(400);
         double cl0 = s.Forces().Cl;
         p.Solver = s;
         p.Adaptation.Criterion = AdaptCriterion.Shock; p.Adaptation.RefineFraction = 0.03;
@@ -176,7 +176,7 @@ public class AdaptationTests(ITestOutputHelper output)
             output.WriteLine(rep.ToString());
             p.Solver!.Run(300);
         }
-        var m = p.Mesh;
+        var m = p.Mesh!;
         var fine = Enumerable.Range(0, m.CellCount).Where(c => m.Level(c) >= 2).Select(c => m.CellCenter[c]).ToList();
         output.WriteLine($"ячеек уровня 2: {fine.Count}; Cl = {cl0:F4} → {p.Solver.Forces().Cl:F4}");
         Assert.Contains(fine, x => x.X > 0.4 && x.X < 0.8 && x.Y > 0 && x.Y < 0.5);

@@ -232,7 +232,7 @@ public class ReportsAndPlotDataTests
     private static Project Solved()
     {
         var p = Cases.Structured("subsonic", 60, 16, 10);
-        p.Solver = new FvSolver(p.Mesh, p.Setup);
+        p.Solver = new FvSolver(p.Mesh!, p.Setup);
         p.Solver.Initialize(); p.Solver.Run(5);
         return p;
     }
@@ -305,7 +305,7 @@ public class ReportsAndPlotDataTests
     {
         var p = Cases.Structured("pitching", 60, 16, 10);
         p.Setup.Unsteady.InnerIterations = 3;
-        var s = new FvSolver(p.Mesh, p.Setup); s.Initialize();
+        var s = new FvSolver(p.Mesh!, p.Setup); s.Initialize();
         s.RunUnsteady(12);
         var r = Reports.Unsteady(s, p.Setup)!;
         Assert.StartsWith("Движение тела", r); // меньше периода — гармоники не определены
@@ -324,7 +324,7 @@ public class ReportsAndPlotDataTests
         var p = Cases.Structured("pitching", 60, 16, 10);
         p.Setup.Unsteady.InnerIterations = 3;
         p.Setup.Motion.PitchAmplitudeDeg = 0; p.Setup.Motion.PlungeAmplitude = 0.02;
-        var s = new FvSolver(p.Mesh, p.Setup); s.Initialize();
+        var s = new FvSolver(p.Mesh!, p.Setup); s.Initialize();
         s.RunUnsteady(60);
         var r = Reports.Unsteady(s, p.Setup)!;
         Assert.Contains("вертикальные колебания", r);

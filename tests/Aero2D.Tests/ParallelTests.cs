@@ -192,10 +192,10 @@ public class ParallelTests(ITestOutputHelper output)
             if (template == "rans-sa") p.Setup.Viscous = ViscousModel.KOmegaSst;
             p.PrepareMesh();
             p.Setup.Controls.Threads = threads;
-            var s = new FvSolver(p.Mesh, p.Setup); s.Initialize();
+            var s = new FvSolver(p.Mesh!, p.Setup); s.Initialize();
             var sw = Stopwatch.StartNew();
             for (int i = 0; i < 12; i++) s.Iterate();
-            ms = sw.Elapsed.TotalMilliseconds; cells = p.Mesh.CellCount;
+            ms = sw.Elapsed.TotalMilliseconds; cells = p.Mesh!.CellCount;
             return s.W.ToArray();
         }
         var a = Run(1, out double t1, out int nc);
@@ -216,10 +216,10 @@ public class ParallelTests(ITestOutputHelper output)
             p.Structured.SurfacePoints *= 2; p.Structured.NormalLayers *= 2; p.Structured.WakePoints *= 2;
             p.PrepareMesh();
             p.Setup.Controls.Threads = threads;
-            var s = new FvSolver(p.Mesh, p.Setup); s.Initialize();
+            var s = new FvSolver(p.Mesh!, p.Setup); s.Initialize();
             var sw = Stopwatch.StartNew();
             for (int i = 0; i < 30; i++) s.Iterate();
-            output.WriteLine($"потоков {Par.Resolve(threads)}: {sw.Elapsed.TotalSeconds:F1} с на 30 итераций ({p.Mesh.CellCount} ячеек); " +
+            output.WriteLine($"потоков {Par.Resolve(threads)}: {sw.Elapsed.TotalSeconds:F1} с на 30 итераций ({p.Mesh!.CellCount} ячеек); " +
                 $"якобиан {s.Timing[0] / 1000:F1} с, ILU {s.Timing[1] / 1000:F1} с, GMRES {s.Timing[2] / 1000:F1} с, невязка {s.Timing[3] / 1000:F1} с");
         }
     }

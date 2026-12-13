@@ -22,7 +22,7 @@ public class UnsteadyTests
         await w.Execute("anim");
         Assert.Contains("Записано кадров: 4", w.ConsoleLog);
         w.Open("animation");
-        Assert.Contains(w.TaskPanelTexts(), t => t.StartsWith("Кадр "));
+        Assert.Contains(w.TaskPanelTexts(), t => t.StartsWith("Кадр ", StringComparison.Ordinal));
         await Run(w, "anim кадр 2", "anim gif " + d.File("a.gif"), "anim png " + d.File("f.png"));
         Assert.Equal("GIF89a", System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(d.File("a.gif")), 0, 6));
         Assert.Equal(4, Directory.GetFiles(d.Path, "f_*.png").Length);

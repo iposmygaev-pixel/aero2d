@@ -43,7 +43,7 @@ public class ValidationTests(ITestOutputHelper output)
         foreach (var b in s.Boundaries) { b.Velocity = 1; b.FlowAngleDeg = 0; b.SlipWall = false; b.Pressure = 0; }
         p.UpdateReference();
         s.ConvergenceCriterion = 1e-6;
-        var f = new FvSolver(p.Mesh, s);
+        var f = new FvSolver(p.Mesh!, s);
         Assert.True(f.Run(400), "Расчёт не сошёлся");
         var fc = f.Forces();
 
@@ -77,7 +77,7 @@ public class ValidationTests(ITestOutputHelper output)
         foreach (var b in p.Setup.Boundaries) { b.Mach = 0.8; b.FlowAngleDeg = 1.25; }
         p.UpdateReference();
         p.Setup.ConvergenceCriterion = 1e-6;
-        var f = new FvSolver(p.Mesh, p.Setup);
+        var f = new FvSolver(p.Mesh!, p.Setup);
         Assert.True(f.Run(400), "Расчёт не сошёлся");
         var fc = f.Forces();
         var upper = Fields.WallDistribution(f, "wall").Where(w => w.Y > 0).OrderBy(w => w.X).ToList();
@@ -106,7 +106,7 @@ public class ValidationTests(ITestOutputHelper output)
             var p = new Project { MeshKind = kind };
             p.PrepareMesh();
             p.Setup.ConvergenceCriterion = 1e-7;
-            var f = new FvSolver(p.Mesh, p.Setup);
+            var f = new FvSolver(p.Mesh!, p.Setup);
             Assert.True(f.Run(500), $"{kind}: расчёт не сошёлся");
             it = f.Iteration;
             return f.Forces();
@@ -155,7 +155,7 @@ public class ValidationTests(ITestOutputHelper output)
         foreach (var b in s.Boundaries) { b.Mach = M; b.FlowAngleDeg = 0; b.Temperature = T; b.Pressure = rho * s.Material.R * T; b.SlipWall = false; }
         s.Controls.CflMax = 1000; // как в шаблоне rans-sa
         p.UpdateReference();
-        var f = new FvSolver(p.Mesh, s);
+        var f = new FvSolver(p.Mesh!, s);
         f.Run(900);
         var fc = f.Forces();
         output.WriteLine($"Cd = {fc.Cd:F5} (давление {fc.CdPressure:F5}, трение {fc.CdViscous:F5}), Cl = {fc.Cl:F5}, итераций {f.Iteration}, отклонено шагов {f.RejectedSteps}");

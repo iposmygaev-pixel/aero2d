@@ -28,7 +28,8 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Сборка
-        run: dotnet build Aero2D.sln -c Release
+        # предупреждения компилятора и анализаторов (.editorconfig) — ошибки сборки
+        run: dotnet build Aero2D.sln -c Release -warnaserror
       - name: Тесты расчётного ядра
         run: dotnet test tests/Aero2D.Tests -c Release --no-build --logger "trx;LogFileName=tests.trx" --results-directory TestResults
       - name: Тесты интерфейса (без дисплея)

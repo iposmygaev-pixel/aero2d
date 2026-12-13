@@ -58,7 +58,7 @@ public partial class MainWindow
         g.AddObject(_stream);
         g.Changed += _ => { if (Graphics.ProbeLine != null) Graphics.ProbeLine = (_stream.A, _stream.B); Graphics.Refresh(); };
         var row = Row();
-        row.Children.Add(MakeButton("Построить", () => _ = Safe(BuildStreamlines)));
+        row.Children.Add(MakeButton("Построить", BuildStreamlines));
         row.Children.Add(MakeButton("Задать гребёнку мышью", () => StartPick(_stream)));
         row.Children.Add(MakeButton("Убрать", () => { Graphics.Streamlines = null; Graphics.ProbeLine = null; Graphics.Refresh(); }));
         ((Button)row.Children[0]).Classes.Add("accent");
@@ -105,7 +105,7 @@ public partial class MainWindow
         var row = Row();
         row.Children.Add(MakeButton("Построить", PlotLine));
         row.Children.Add(MakeButton("Задать мышью", () => StartPick(_line)));
-        row.Children.Add(MakeButton("Экспорт CSV…", () => _ = Safe(ExportLine)));
+        row.Children.Add(MakeButton("Экспорт CSV…", ExportLine));
         ((Button)row.Children[0]).Classes.Add("accent");
         Note("Значения интерполируются из узлов сетки; точки внутри тел и вне области пропускаются. По оси X — расстояние от начала отрезка.");
         Graphics.ProbeLine = (_line.A, _line.B);

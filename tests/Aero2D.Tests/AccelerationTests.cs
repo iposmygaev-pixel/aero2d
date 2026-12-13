@@ -192,12 +192,12 @@ public class AccelerationTests(ITestOutputHelper output)
     {
         var p = Aero2D.Core.Case.CaseTemplates.Find(template)!.Create();
         p.PrepareMesh();
-        var s = new FvSolver(p.Mesh, p.Setup);
+        var s = new FvSolver(p.Mesh!, p.Setup);
         output.WriteLine($"{template}: M∞ = {s.FreestreamMach:F3}");
         Assert.Equal(expected, s.LowMachActive);
         Assert.Equal(s.FreestreamMach < FvSolver.LowMachLimit, s.LineOrderingActive);
         p.Setup.Controls.LowMachPreconditioning = false;
-        Assert.False(new FvSolver(p.Mesh, p.Setup).LowMachActive);
+        Assert.False(new FvSolver(p.Mesh!, p.Setup).LowMachActive);
     }
 
     private static Aero2D.Core.Case.Project CoarseCase(string template)
@@ -244,7 +244,7 @@ public class AccelerationTests(ITestOutputHelper output)
         var s = new FvSolver(p.Mesh!, p.Setup); s.Initialize();
         s.Run(150);
         var r = s.ResidualHistory[^1];
-        output.WriteLine($"отклонено шагов {s.RejectedSteps}, итераций {s.Iteration}, невязки {string.Join(" ", r.Select(x => x.ToString("E1")))}, Cd = {s.Forces().Cd:F5}");
+        output.WriteLine($"отклонено шагов {s.RejectedSteps}, итераций {s.Iteration}, невязки {string.Join(" ", r.Select(x => x.ToString("E1", System.Globalization.CultureInfo.InvariantCulture)))}, Cd = {s.Forces().Cd:F5}");
         Assert.True(s.RejectedSteps > 0);
         Assert.All(s.W, x => Assert.True(double.IsFinite(x)));
         Assert.True(r.Take(4).Max() < 1e-2); // уравнения течения

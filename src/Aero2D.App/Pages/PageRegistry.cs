@@ -262,8 +262,8 @@ public partial class MainWindow
     /// <summary>Иконка узла дерева по ключу страницы.</summary>
     private static string TreeIcon(string key)
     {
-        if (key.StartsWith("body:")) return "airfoil";
-        if (key.StartsWith("bc:")) return "zone-colors";
+        if (key.StartsWith("body:", StringComparison.Ordinal)) return "airfoil";
+        if (key.StartsWith("bc:", StringComparison.Ordinal)) return "zone-colors";
         return key switch
         {
             "geometry" => "airfoil", "mesh" => "show-mesh", "mesh-quality" => "mesh-quality", "zones" => "zones", "adapt" => "adapt",
@@ -387,11 +387,20 @@ public partial class MainWindow
         return s;
     }
 
-    private static Button MakeButton(string text, Action a)
+    /// <summary>Кнопка для строки <see cref="Row"/> (accent — основное действие страницы).</summary>
+    private static Button MakeButton(string text, Action a, bool accent = false)
     {
         var b = new Button { Content = Loc.T(text) };
+        if (accent) b.Classes.Add("accent");
         b.Click += (_, _) => a();
         return b;
+    }
+
+    /// <summary>Кнопка с асинхронным действием: ошибки выводятся в консоль и строку состояния.</summary>
+    private Button MakeButton(string text, Func<Task> a, bool accent = false)
+    {
+        Action run = () => _ = Safe(a); // явный тип: иначе лямбда снова подходит под эту же перегрузку
+        return MakeButton(text, run, accent);
     }
 
     private TextBox Report(string text)
@@ -413,5 +422,4 @@ public partial class MainWindow
         return c;
     }
 
-    private static string Labels(BodySource s) => Aero2D.App.Services.Labels.Enum(s);
 }

@@ -40,9 +40,9 @@ public class SamplerTests
         var p = new Project { MeshKind = MeshKind.CGrid };
         p.Structured.SurfacePoints = 100; p.Structured.NormalLayers = 32;
         p.PrepareMesh();
-        var f = new FvSolver(p.Mesh, p.Setup);
+        var f = new FvSolver(p.Mesh!, p.Setup);
         f.Run(150);
-        var m = p.Mesh;
+        var m = p.Mesh!;
         var u = Fields.ToNodes(m, Enumerable.Range(0, m.CellCount).Select(c => f.Velocity(c).X).ToArray());
         var v = Fields.ToNodes(m, Enumerable.Range(0, m.CellCount).Select(c => f.Velocity(c).Y).ToArray());
         var s = new FieldSampler(m);

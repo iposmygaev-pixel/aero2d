@@ -45,7 +45,7 @@ public class ExtensibilityTests
         try
         {
             CountingIntegrator.Steps = 0; CountingWall.Calls = 0;
-            var s = new FvSolver(p.Mesh, p.Setup);
+            var s = new FvSolver(p.Mesh!, p.Setup);
             Assert.IsType<CountingIntegrator>(s.Integrator);
             for (int i = 0; i < 3; i++) s.Iterate();
             Assert.Equal(3, CountingIntegrator.Steps);
