@@ -18,7 +18,7 @@ public class DesignStage23UiTests
         Assert.Contains("flap-optimize", w.OutlineTags());
         // без механизации — предупреждение на странице и отказ команды
         w.Open("flap-optimize");
-        Assert.Contains(w.TaskPanelTexts(), t => t.Contains("⚠") && t.Contains("механизация не задана"));
+        Assert.Contains(w.TaskPanelTexts(), t => t.Contains('⚠') && t.Contains("механизация не задана"));
         await Run(w, "optimize-flap");
         Assert.Contains("механизация не задана", w.ConsoleLog);
 
