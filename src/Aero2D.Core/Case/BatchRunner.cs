@@ -56,8 +56,39 @@ public sealed class BatchRunner
                 ?? throw new ArgumentException("Нет примера «" + a[1] + "» в " + dir);
             Project = CaseIO.Load(file); Say("Открыт пример «" + Project.Name + "»");
         });
-        Register("mesh", "mesh", "построить сетку", _ =>
+        Register("wizard", "wizard [naca=0012] [mach=0.5] [alpha=2] [re=6e6] [model=inviscid|laminar|sa|sst|transition] [mesh=coarse|medium|fine] [yplus=1]",
+            "новый проект мастером: профиль, режим, модель, густота C-сетки", a =>
         {
+            var w = new WizardSettings();
+            foreach (var x in a.Skip(1))
+            {
+                int eq = x.IndexOf('=');
+                if (eq <= 0) throw new ArgumentException("ожидалось КЛЮЧ=ЗНАЧЕНИЕ: " + x);
+                string k = x[..eq].ToLowerInvariant(), v = x[(eq + 1)..];
+                double N() => double.TryParse(v, NumberStyles.Float, Ci, out double d) ? d : throw new ArgumentException("ожидалось число: " + x);
+                switch (k)
+                {
+                    case "naca": w.NacaCode = v; break;
+                    case "chord": w.Chord = N(); break;
+                    case "mach": w.Mach = N(); break;
+                    case "alpha" or "aoa": w.AlphaDeg = N(); break;
+                    case "re": w.Reynolds = N(); break;
+                    case "yplus": w.TargetYPlus = N(); break;
+                    case "model": w.Model = ParseModel(v); break;
+                    case "mesh": w.Density = v.ToLowerInvariant() switch
+                    {
+                        "coarse" => MeshDensity.Coarse, "medium" => MeshDensity.Medium, "fine" => MeshDensity.Fine,
+                        _ => throw new ArgumentException("густота сетки: coarse, medium, fine"),
+                    }; break;
+                    default: throw new ArgumentException("неизвестный ключ мастера: " + k);
+                }
+            }
+            Project = TaskWizard.Create(w);
+            Say("Проект мастера: " + Project.Name);
+        });
+        Register("mesh", "mesh [auto]", "построить сетку (auto — только если её нет)", a =>
+        {
+            if (a.Length > 1 && a[1].Equals("auto", StringComparison.OrdinalIgnoreCase) && Project.Mesh != null) { Say("Сетка уже есть"); return; }
             var m = Project.PrepareMesh(); Project.Solver = null;
             Say($"Сетка: {m.CellCount} ячеек, {m.NodeCount} узлов");
         });
@@ -67,15 +98,7 @@ public sealed class BatchRunner
         Register("re", "re ЧИСЛО", "число Рейнольдса (по хорде)", a => SetFlow(SeriesParameter.Reynolds, Num(a, 1)));
         Register("viscous", "viscous inviscid|laminar|sa|sst|transition", "модель вязкости", a =>
         {
-            Project.Setup.Viscous = Arg(a, 1).ToLowerInvariant() switch
-            {
-                "inviscid" or "euler" => ViscousModel.Inviscid,
-                "laminar" => ViscousModel.Laminar,
-                "sa" => ViscousModel.SpalartAllmaras,
-                "sst" => ViscousModel.KOmegaSst,
-                "transition" => ViscousModel.TransitionSst,
-                var x => throw new ArgumentException("Неизвестная модель: " + x),
-            };
+            Project.Setup.Viscous = ParseModel(Arg(a, 1));
             Changed();
         });
         Register("cfl", "cfl НАЧ [МАКС]", "числа Куранта", a =>
@@ -342,6 +365,16 @@ public sealed class BatchRunner
         if (pi != null) pi.SetValue(o, v); else ((System.Collections.IList)o)[k] = v;
         return GetProperty(root, path);
     }
+
+    public static ViscousModel ParseModel(string s) => s.ToLowerInvariant() switch
+    {
+        "inviscid" or "euler" => ViscousModel.Inviscid,
+        "laminar" => ViscousModel.Laminar,
+        "sa" => ViscousModel.SpalartAllmaras,
+        "sst" => ViscousModel.KOmegaSst,
+        "transition" => ViscousModel.TransitionSst,
+        var x => throw new ArgumentException("Неизвестная модель: " + x),
+    };
 
     public static SeriesParameter ParseParameter(string s) => s.ToLowerInvariant() switch
     {
