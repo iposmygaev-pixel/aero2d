@@ -626,7 +626,7 @@ public sealed class GraphicsView : Control
     private static readonly Typeface Face = new(FontFamily.Default);
 
     private static FormattedText Text(string s, double size, IBrush? brush = null, bool bold = false) =>
-        new(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+        new(Aero2D.App.Services.Loc.T(s), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
             bold ? new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold) : Face, size, brush ?? Brushes.Black);
 
     private void DrawLegend(DrawingContext ctx)

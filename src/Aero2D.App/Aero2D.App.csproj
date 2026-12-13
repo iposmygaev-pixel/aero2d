@@ -17,6 +17,7 @@
     <AvaloniaResource Include="Assets/aero2d.ico;Assets/aero2d.png" />
     <!-- Значок пакета .app (Dotnet.Bundle берёт $(TargetName).icns из каталога публикации) -->
     <!-- Руководство пользователя: открывается из вкладки «Справка» -->
+    <EmbeddedResource Include="Services/en.txt" LogicalName="Aero2D.App.en.txt" />
     <None Include="../../docs/manual.md" Link="docs/manual.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../examples/*.a2d" Link="examples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../docs/manual/*.png" Link="docs/manual/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

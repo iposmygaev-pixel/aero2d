@@ -187,13 +187,13 @@ public partial class MainWindow : Window
     public void Log(string s)
     {
         if (!Dispatcher.UIThread.CheckAccess()) { Dispatcher.UIThread.Post(() => Log(s)); return; }
-        _log.AppendLine(s);
+        _log.AppendLine(Loc.Lines(s));
         if (_log.Length > 400_000) _log.Remove(0, _log.Length - 300_000);
         ConsoleText.Text = _log.ToString();
         ConsoleText.CaretIndex = ConsoleText.Text.Length;
     }
 
-    private void SetStatus(string s) => StatusText.Text = s;
+    private void SetStatus(string s) => StatusText.Text = Loc.T(s);
 
     private void SetBusy(bool busy, string? status = null)
     {
@@ -209,7 +209,7 @@ public partial class MainWindow : Window
     {
         var m = _p.Mesh;
         StatusMesh.Text = m == null ? Loc.T("Сетки нет")
-            : $"Ячеек: {m.CellCount}  Граней: {m.FaceCount}  Узлов: {m.NodeCount}";
+            : Loc.T($"Ячеек: {m.CellCount}  Граней: {m.FaceCount}  Узлов: {m.NodeCount}");
         UpdateTitle();
         SyncRibbon();
     }

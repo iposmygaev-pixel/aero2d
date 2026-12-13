@@ -61,7 +61,7 @@ public partial class MainWindow
     private void RegisterCommands()
     {
         RegisterCommand("help|?", "help", "список команд", _ =>
-            Log("Команды:\n" + string.Join("\n", _commands.Select(c => "  " + c.Usage.PadRight(22) + " — " + c.Help))));
+            Log(Loc.T("Команды:") + "\n" + string.Join("\n", _commands.Select(c => "  " + Loc.Usage(c.Usage).PadRight(22) + " — " + Loc.T(c.Help)))));
         RegisterCommand("mesh", "mesh", "построить сетку", _ => BuildMesh());
         RegisterCommand("check", "check", "проверка сетки", _ => MeshCheck());
         RegisterCommand("import-mesh", "import-mesh ФАЙЛ", "импорт сетки Gmsh (.msh), SU2 (.su2), CGNS (.cgns) или Plot3D", a =>
@@ -293,7 +293,7 @@ public partial class MainWindow
         {
             if (a.Length < 2)
             {
-                foreach (var t in CaseTemplates.All) Log($"  {t.Id,-10} {t.Title}");
+                foreach (var t in CaseTemplates.All) Log($"  {t.Id,-10} {Loc.T(t.Title)}");
                 return;
             }
             var tp = CaseTemplates.Find(a[1]);
@@ -306,7 +306,7 @@ public partial class MainWindow
             {
                 var files = Examples.Files();
                 if (files.Count == 0) Log("Папка примеров не найдена.");
-                foreach (var f in files) Log($"  {Examples.Id(f),-10} {Examples.Title(f)}");
+                foreach (var f in files) Log($"  {Examples.Id(f),-10} {Loc.T(Examples.Title(f))}");
                 return;
             }
             var ex = Examples.Find(a[1]);

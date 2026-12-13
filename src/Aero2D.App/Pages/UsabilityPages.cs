@@ -101,7 +101,7 @@ public partial class MainWindow
         r.Children.Add(MakeButton("Добавить сценарий…", AddScriptJob));
         var cur = MakeButton("Добавить текущий проект", AddCurrentJob);
         cur.IsEnabled = _path != null;
-        ToolTip.SetTip(cur, _path == null ? "Сначала сохраните проект" : "Сохранить и поставить в очередь " + Path.GetFileName(_path));
+        ToolTip.SetTip(cur, Loc.T(_path == null ? "Сначала сохраните проект" : "Сохранить и поставить в очередь " + Path.GetFileName(_path)));
         r.Children.Add(cur);
 
         var jobs = _queue.Jobs;

@@ -419,7 +419,7 @@ public partial class MainWindow
 
     private ComboBox Combo(PropertyGrid g, string label, IList<string> items, int selected, Action<int> changed)
     {
-        var c = new ComboBox { ItemsSource = items, SelectedIndex = selected, HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 24 };
+        var c = new ComboBox { ItemsSource = items.Select(Loc.T).ToList(), SelectedIndex = selected, HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 24 };
         c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) changed(c.SelectedIndex); };
         g.AddRow(new TextBlock { Text = Loc.T(label), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 8, 1) }, c);
         return c;

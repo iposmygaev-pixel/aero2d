@@ -38,7 +38,7 @@ public sealed class PlotView : Control
     private static readonly CultureInfo Ci = CultureInfo.InvariantCulture;
 
     private static FormattedText T(string s, double size, IBrush? b = null, bool bold = false) =>
-        new(s, Ci, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, FontStyle.Normal, bold ? FontWeight.SemiBold : FontWeight.Normal), size, b ?? Brushes.Black);
+        new(Aero2D.App.Services.Loc.T(s), Ci, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, FontStyle.Normal, bold ? FontWeight.SemiBold : FontWeight.Normal), size, b ?? Brushes.Black);
 
     public override void Render(DrawingContext ctx)
     {

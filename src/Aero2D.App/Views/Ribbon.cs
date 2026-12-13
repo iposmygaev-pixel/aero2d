@@ -202,7 +202,7 @@ public sealed class RibbonGroup
             foreach (var (t, tp, a) in items())
             {
                 var mi = new MenuItem { Header = Loc.T(t) };
-                if (tp != null) ToolTip.SetTip(mi, tp);
+                if (tp != null) ToolTip.SetTip(mi, Loc.T(tp));
                 mi.Click += (_, _) => a();
                 f.Items.Add(mi);
             }

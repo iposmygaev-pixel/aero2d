@@ -15,18 +15,148 @@ public static class Loc
     /// <summary>Перевод строки (или сама строка, если перевода нет или язык русский).</summary>
     public static string T(string ru)
     {
-        if (!English || string.IsNullOrEmpty(ru)) return ru;
-        if (En.TryGetValue(ru, out var en)) return en;
-        // «Граничное условие: wall», «Тело: main» — перевод префикса
+        if (!English || string.IsNullOrEmpty(ru) || !HasCyrillic(ru)) return ru;
+        return Translate(ru, 0) ?? ru;
+    }
+
+    /// <summary>Перевод многострочного текста (журнал, отчёты): построчно.</summary>
+    public static string Lines(string ru)
+    {
+        if (!English || string.IsNullOrEmpty(ru) || !HasCyrillic(ru)) return ru;
+        if (!ru.Contains('\n')) return T(ru);
+        return string.Join('\n', ru.Split('\n').Select(l => l.EndsWith('\r') ? T(l[..^1]) + "\r" : T(l)));
+    }
+
+    public static bool HasCyrillic(string s)
+    {
+        foreach (char ch in s) if (ch is >= 'А' and <= 'я' or 'Ё' or 'ё') return true;
+        return false;
+    }
+
+    /// <summary>Перевод или null. Порядок: словарь, шаблоны с подстановками, разбор составной строки по разделителям.</summary>
+    private static string? Translate(string ru, int depth)
+    {
+        if (!HasCyrillic(ru)) return ru;
+        if (En.TryGetValue(ru, out var en) || Extra.Value.Exact.TryGetValue(ru, out en)) return en;
+        // предложение в середине абзаца (после разбиения по «. ») — без точки; в словаре — с точкой
+        if (!ru.EndsWith('.') && Extra.Value.Exact.TryGetValue(ru + ".", out en) && en.EndsWith('.')) return en[..^1];
+        if (ru.EndsWith('.') && !ru.EndsWith("..", StringComparison.Ordinal) && (En.TryGetValue(ru[..^1], out en) || Extra.Value.Exact.TryGetValue(ru[..^1], out en))) return en + ".";
+        // ведущие и замыкающие пробелы, маркеры «⚠ », «  » сохраняются
+        string trimmed = ru.TrimStart(' ', '⚠', '•', '—').TrimEnd(' ');
+        if (trimmed.Length != ru.Length && trimmed.Length > 0)
+        {
+            int lead = ru.IndexOf(trimmed, StringComparison.Ordinal);
+            if (lead >= 0 && Translate(trimmed, depth + 1) is { } t)
+                return ru[..lead] + t + ru[(lead + trimmed.Length)..];
+        }
+        foreach (var (rx, fmt) in Extra.Value.Templates)
+        {
+            var m = rx.Match(ru);
+            if (!m.Success) continue;
+            var args = new object[m.Groups.Count - 1];
+            bool ok = true;
+            for (int g = 1; g < m.Groups.Count; g++)
+            {
+                var v = m.Groups[g].Value;
+                var tv = depth < 6 ? Translate(v, depth + 1) : null;
+                if (tv == null) { ok = false; break; }
+                args[g - 1] = tv;
+            }
+            if (ok) return string.Format(System.Globalization.CultureInfo.InvariantCulture, fmt, args);
+        }
+        if (depth >= 6) return null;
+        // составная строка: части через разделители переводятся по отдельности
+        foreach (var sep in Separators)
+        {
+            int i = ru.IndexOf(sep, StringComparison.Ordinal);
+            if (i <= 0 || i + sep.Length >= ru.Length) continue;
+            var a = Translate(ru[..i], depth + 1);
+            if (a == null) continue;
+            var b = Translate(ru[(i + sep.Length)..], depth + 1);
+            if (b != null) return a + sep + b;
+        }
+        // «Граничное условие: wall», «Тело: main» — перевод префикса; «11520 яч.» — единицы
         int sp = ru.LastIndexOf(' ');
-        if (sp > 0 && Units.TryGetValue(ru[(sp + 1)..], out var unit)) return ru[..sp] + " " + unit;
-        int c = ru.IndexOf(": ", StringComparison.Ordinal);
-        if (c > 0 && En.TryGetValue(ru[..(c + 1)], out var pre)) return pre + ru[(c + 1)..];
-        return ru;
+        if (sp > 0 && Units.TryGetValue(ru[(sp + 1)..], out var unit) && !HasCyrillic(ru[..sp])) return ru[..sp] + " " + unit;
+        if (sp > 0 && Units.TryGetValue(ru[(sp + 1)..], out unit) && Translate(ru[..sp], depth + 1) is { } head) return head + " " + unit;
+        return null;
+    }
+
+    private static readonly string[] Separators = { "\n", " — ", "; ", ". ", ": ", ", ", " (", " · " };
+
+    /// <summary>Строка использования команды консоли: «aoa ГРАД» → «aoa DEG» (слова-заполнители по словарю).</summary>
+    public static string Usage(string ru)
+    {
+        if (!English || !HasCyrillic(ru)) return ru;
+        return System.Text.RegularExpressions.Regex.Replace(ru, "[А-Яа-яЁё_]+\\.?", m =>
+            UsageWord(m.Value) ?? (m.Value.EndsWith('.') && UsageWord(m.Value[..^1]) is { } w ? w + "." : m.Value));
+    }
+
+    private static string? UsageWord(string w)
+    {
+        if (Extra.Value.Exact.TryGetValue("usage:" + w, out var e)) return e;
+        if (Extra.Value.Exact.TryGetValue("usage:" + w.ToLowerInvariant(), out e)) return char.IsUpper(w[0]) ? e.ToUpperInvariant() : e;
+        return null;
+    }
+
+    /// <summary>Записи словаря из ресурса en.txt: точные строки и шаблоны с {0}, {1}…</summary>
+    private sealed record Dictionaries(Dictionary<string, string> Exact, List<(System.Text.RegularExpressions.Regex Rx, string Fmt)> Templates);
+
+    private static readonly Lazy<Dictionaries> Extra = new(LoadExtra);
+
+    /// <summary>Пары (русская строка, перевод) из en.txt — для проверки словаря в тестах.</summary>
+    public static IReadOnlyList<(string Ru, string En)> Entries() => ParseEntries(ReadResource());
+
+    private static string ReadResource()
+    {
+        using var st = typeof(Loc).Assembly.GetManifestResourceStream("Aero2D.App.en.txt");
+        if (st == null) return "";
+        using var r = new StreamReader(st);
+        return r.ReadToEnd();
+    }
+
+    /// <summary>
+    /// Формат en.txt: строка «ru» и следующая за ней «= en»; пустые строки и строки с «#» в начале пропускаются.
+    /// В шаблонах {0}, {1}… — подстановки (перевод вставляется рекурсивно).
+    /// </summary>
+    internal static List<(string Ru, string En)> ParseEntries(string text)
+    {
+        var list = new List<(string, string)>();
+        string? ru = null;
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            if (line.StartsWith("= ", StringComparison.Ordinal) && ru != null) { list.Add((ru, line[2..])); ru = null; }
+            else ru = line;
+        }
+        return list;
+    }
+
+    private static Dictionaries LoadExtra()
+    {
+        var exact = new Dictionary<string, string>(StringComparer.Ordinal);
+        var templates = new List<(System.Text.RegularExpressions.Regex, string)>();
+        foreach (var (ru, en) in ParseEntries(ReadResource()))
+        {
+            if (System.Text.RegularExpressions.Regex.IsMatch(ru, @"\{\d\}"))
+            {
+                // «{0}» → группа; номера в переводе — по порядку групп в оригинале
+                var order = new List<int>();
+                var pattern = "^" + System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Escape(ru).Replace(@"\{", "{"),
+                    @"\{(\d)\}", m => { order.Add(m.Groups[1].Value[0] - '0'); return "(.+?)"; }) + "$";
+                var fmt = en;
+                for (int k = 0; k < order.Count; k++) fmt = fmt.Replace("{" + order[k] + "}", "{#" + k + "}", StringComparison.Ordinal);
+                fmt = fmt.Replace("{#", "{", StringComparison.Ordinal);
+                templates.Add((new System.Text.RegularExpressions.Regex(pattern, System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.CultureInvariant), fmt));
+            }
+            else exact[ru] = en;
+        }
+        return new Dictionaries(exact, templates);
     }
 
     /// <summary>Есть ли перевод (для проверки полноты словаря в тестах).</summary>
-    public static bool Has(string ru) => En.ContainsKey(ru);
+    public static bool Has(string ru) => En.ContainsKey(ru) || Extra.Value.Exact.ContainsKey(ru);
 
     /// <summary>Имя свойства или значения перечисления в читаемом виде: «IterationsPerPoint» → «Iterations per point».</summary>
     public static string Humanize(string name)
@@ -50,7 +180,8 @@ public static class Loc
     private static readonly Dictionary<string, string> Units = new()
     {
         ["яч."] = "cells", ["ит."] = "it.", ["т."] = "pts", ["ш."] = "steps", ["кадр."] = "frames", ["кр."] = "curves",
-        ["гот."] = "done", ["работе"] = "running",
+        ["гот."] = "done", ["работе"] = "running", ["р."] = "runs",
+        ["м"] = "m", ["с"] = "s", ["мс"] = "ms", ["Па"] = "Pa", ["К"] = "K", ["Гц"] = "Hz", ["Н/м"] = "N/m", ["кг/с"] = "kg/s", ["Вт"] = "W", ["м/с"] = "m/s", ["МБ"] = "MB",
     };
 
     private static readonly Dictionary<string, string> En = new()
