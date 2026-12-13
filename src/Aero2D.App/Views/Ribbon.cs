@@ -23,17 +23,15 @@ public sealed class Ribbon : DockPanel
 
     public Ribbon()
     {
-        var strip = new DockPanel { Background = new SolidColorBrush(Color.FromRgb(0xE6, 0xE9, 0xEE)) };
+        var strip = new DockPanel().Res(Panel.BackgroundProperty, "A2DRibbonStrip");
         strip.Children.Add(_quick); DockPanel.SetDock(_quick, Dock.Left);
         strip.Children.Add(_tabStrip);
         Children.Add(strip); DockPanel.SetDock(strip, Dock.Top);
         _body = new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(0xFA, 0xFB, 0xFC)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(0xC4, 0xCA, 0xD3)),
             BorderThickness = new Thickness(0, 1, 0, 1),
             Height = 96,
-        };
+        }.Res(Border.BackgroundProperty, "A2DRibbonBody").Res(Border.BorderBrushProperty, "A2DRibbonBorder");
         Children.Add(_body);
     }
 
@@ -49,7 +47,7 @@ public sealed class Ribbon : DockPanel
     }
 
     public void QuickSeparator() =>
-        _quick.Children.Add(new Border { Width = 1, Margin = new Thickness(3, 5), Background = new SolidColorBrush(Color.FromRgb(0xB8, 0xBE, 0xC8)) });
+        _quick.Children.Add(new Border { Width = 1, Margin = new Thickness(3, 5) }.Res(Border.BackgroundProperty, "A2DRibbonSeparator"));
 
     public RibbonTab Tab(string title, bool accent = false)
     {
@@ -131,17 +129,17 @@ public sealed class RibbonGroup
     {
         var caption = new TextBlock
         {
-            Text = Loc.T(title), FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(0x66, 0x6E, 0x7A)),
+            Text = Loc.T(title), FontSize = 11,
             HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 2),
-        };
+        }.Res(TextBlock.ForegroundProperty, "A2DRibbonCaption");
         var dp = new DockPanel { Margin = new Thickness(3, 2, 3, 0), MinWidth = 40 };
         dp.Children.Add(caption); DockPanel.SetDock(caption, Dock.Bottom);
         dp.Children.Add(_items);
         Root = new Border
         {
-            Child = dp, BorderBrush = new SolidColorBrush(Color.FromRgb(0xD4, 0xD9, 0xE0)), BorderThickness = new Thickness(0, 0, 1, 0),
+            Child = dp, BorderThickness = new Thickness(0, 0, 1, 0),
             Padding = new Thickness(0, 0, 2, 0), Margin = new Thickness(0, 0, 2, 4),
-        };
+        }.Res(Border.BorderBrushProperty, "A2DRibbonGroupBorder");
     }
 
     private static Control LargeContent(string icon, string text) => new StackPanel

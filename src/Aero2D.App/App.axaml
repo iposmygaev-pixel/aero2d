@@ -3,10 +3,76 @@
              x:Class="Aero2D.App.App"
              RequestedThemeVariant="Light">
   <Application.Resources>
-    <x:Double x:Key="TreeViewItemIndent">14</x:Double>
-    <x:Double x:Key="TreeViewItemMinHeight">20</x:Double>
-    <x:Double x:Key="TreeViewItemExpandCollapseChevronSize">9</x:Double>
-    <Thickness x:Key="TreeViewItemExpandCollapseChevronMargin">3,0,3,0</Thickness>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="A2DWindowBg" Color="#EEF0F3"/>
+          <SolidColorBrush x:Key="A2DStatusBg" Color="#E4E8EE"/>
+          <SolidColorBrush x:Key="A2DStatusBorder" Color="#C9CED6"/>
+          <SolidColorBrush x:Key="A2DStatusFg" Color="#404650"/>
+          <SolidColorBrush x:Key="A2DPanelBg" Color="White"/>
+          <SolidColorBrush x:Key="A2DPanelBorder" Color="#B8BEC8"/>
+          <SolidColorBrush x:Key="A2DTitleBg" Color="#E4E8EE"/>
+          <SolidColorBrush x:Key="A2DInfoFg" Color="#7C8592"/>
+          <SolidColorBrush x:Key="A2DInfoSelFg" Color="#2E3A48"/>
+          <SolidColorBrush x:Key="A2DConsoleBg" Color="#F7F8FA"/>
+          <SolidColorBrush x:Key="A2DText" Color="Black"/>
+          <SolidColorBrush x:Key="A2DDimText" Color="DimGray"/>
+          <SolidColorBrush x:Key="A2DErrorText" Color="Firebrick"/>
+          <SolidColorBrush x:Key="A2DRibbonStrip" Color="#E6E9EE"/>
+          <SolidColorBrush x:Key="A2DRibbonBody" Color="#FAFBFC"/>
+          <SolidColorBrush x:Key="A2DRibbonBorder" Color="#C4CAD3"/>
+          <SolidColorBrush x:Key="A2DRibbonSeparator" Color="#B8BEC8"/>
+          <SolidColorBrush x:Key="A2DRibbonCaption" Color="#666E7A"/>
+          <SolidColorBrush x:Key="A2DRibbonGroupBorder" Color="#D4D9E0"/>
+          <SolidColorBrush x:Key="A2DRbHoverBg" Color="#DDEAF8"/>
+          <SolidColorBrush x:Key="A2DRbHoverBorder" Color="#9EC1E8"/>
+          <SolidColorBrush x:Key="A2DRbPressedBg" Color="#C4DAF3"/>
+          <SolidColorBrush x:Key="A2DRbPressedBorder" Color="#7FAADB"/>
+          <SolidColorBrush x:Key="A2DRbCheckedBg" Color="#CFE1F6"/>
+          <SolidColorBrush x:Key="A2DRbCheckedBorder" Color="#6E9FD6"/>
+          <SolidColorBrush x:Key="A2DTabHoverBg" Color="#F2F4F7"/>
+          <SolidColorBrush x:Key="A2DTabCheckedBg" Color="#FAFBFC"/>
+          <SolidColorBrush x:Key="A2DTabCheckedBorder" Color="#C4CAD3"/>
+          <SolidColorBrush x:Key="A2DTabCheckedFg" Color="#1F5FAF"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="A2DWindowBg" Color="#1E2228"/>
+          <SolidColorBrush x:Key="A2DStatusBg" Color="#2A2F37"/>
+          <SolidColorBrush x:Key="A2DStatusBorder" Color="#3A414B"/>
+          <SolidColorBrush x:Key="A2DStatusFg" Color="#C8CED6"/>
+          <SolidColorBrush x:Key="A2DPanelBg" Color="#23272E"/>
+          <SolidColorBrush x:Key="A2DPanelBorder" Color="#3A414B"/>
+          <SolidColorBrush x:Key="A2DTitleBg" Color="#2C323A"/>
+          <SolidColorBrush x:Key="A2DInfoFg" Color="#8C96A3"/>
+          <SolidColorBrush x:Key="A2DInfoSelFg" Color="#DCE3EA"/>
+          <SolidColorBrush x:Key="A2DConsoleBg" Color="#1B1F24"/>
+          <SolidColorBrush x:Key="A2DText" Color="#E4E8EC"/>
+          <SolidColorBrush x:Key="A2DDimText" Color="#9AA3AE"/>
+          <SolidColorBrush x:Key="A2DErrorText" Color="#F07070"/>
+          <SolidColorBrush x:Key="A2DRibbonStrip" Color="#2A2F37"/>
+          <SolidColorBrush x:Key="A2DRibbonBody" Color="#23272E"/>
+          <SolidColorBrush x:Key="A2DRibbonBorder" Color="#3A414B"/>
+          <SolidColorBrush x:Key="A2DRibbonSeparator" Color="#4A525D"/>
+          <SolidColorBrush x:Key="A2DRibbonCaption" Color="#9AA3AE"/>
+          <SolidColorBrush x:Key="A2DRibbonGroupBorder" Color="#3A414B"/>
+          <SolidColorBrush x:Key="A2DRbHoverBg" Color="#2F3E52"/>
+          <SolidColorBrush x:Key="A2DRbHoverBorder" Color="#4A6C96"/>
+          <SolidColorBrush x:Key="A2DRbPressedBg" Color="#35506F"/>
+          <SolidColorBrush x:Key="A2DRbPressedBorder" Color="#5C8CC4"/>
+          <SolidColorBrush x:Key="A2DRbCheckedBg" Color="#2D4A6B"/>
+          <SolidColorBrush x:Key="A2DRbCheckedBorder" Color="#5C8CC4"/>
+          <SolidColorBrush x:Key="A2DTabHoverBg" Color="#323842"/>
+          <SolidColorBrush x:Key="A2DTabCheckedBg" Color="#23272E"/>
+          <SolidColorBrush x:Key="A2DTabCheckedBorder" Color="#3A414B"/>
+          <SolidColorBrush x:Key="A2DTabCheckedFg" Color="#7FB2F0"/>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <x:Double x:Key="TreeViewItemIndent">14</x:Double>
+      <x:Double x:Key="TreeViewItemMinHeight">20</x:Double>
+      <x:Double x:Key="TreeViewItemExpandCollapseChevronSize">9</x:Double>
+      <Thickness x:Key="TreeViewItemExpandCollapseChevronMargin">3,0,3,0</Thickness>
+    </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>
     <FluentTheme DensityStyle="Compact" />
@@ -15,10 +81,10 @@
       <Setter Property="FontSize" Value="12"/>
     </Style>
     <Style Selector="TextBlock.tinfo">
-      <Setter Property="Foreground" Value="#7C8592"/>
+      <Setter Property="Foreground" Value="{DynamicResource A2DInfoFg}"/>
     </Style>
     <Style Selector="TreeViewItem:selected TextBlock.tinfo">
-      <Setter Property="Foreground" Value="#2E3A48"/>
+      <Setter Property="Foreground" Value="{DynamicResource A2DInfoSelFg}"/>
     </Style>
     <Style Selector="TabItem">
       <Setter Property="FontSize" Value="13"/>
@@ -47,14 +113,14 @@
       <Setter Property="Padding" Value="8,3"/>
     </Style>
     <Style Selector="Border.panel">
-      <Setter Property="BorderBrush" Value="#B8BEC8"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource A2DPanelBorder}"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Background" Value="White"/>
+      <Setter Property="Background" Value="{DynamicResource A2DPanelBg}"/>
     </Style>
     <Style Selector="Border.title">
-      <Setter Property="Background" Value="#E4E8EE"/>
+      <Setter Property="Background" Value="{DynamicResource A2DTitleBg}"/>
       <Setter Property="Padding" Value="6,3"/>
-      <Setter Property="BorderBrush" Value="#B8BEC8"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource A2DPanelBorder}"/>
       <Setter Property="BorderThickness" Value="0,0,0,1"/>
     </Style>
     <!-- Лента -->
@@ -79,19 +145,19 @@
       <Setter Property="HorizontalContentAlignment" Value="Left"/>
     </Style>
     <Style Selector=":is(Button).rb:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#DDEAF8"/>
-      <Setter Property="BorderBrush" Value="#9EC1E8"/>
+      <Setter Property="Background" Value="{DynamicResource A2DRbHoverBg}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource A2DRbHoverBorder}"/>
     </Style>
     <Style Selector=":is(Button).rb:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#C4DAF3"/>
-      <Setter Property="BorderBrush" Value="#7FAADB"/>
+      <Setter Property="Background" Value="{DynamicResource A2DRbPressedBg}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource A2DRbPressedBorder}"/>
     </Style>
     <Style Selector="ToggleButton.rb:checked /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#CFE1F6"/>
-      <Setter Property="BorderBrush" Value="#6E9FD6"/>
+      <Setter Property="Background" Value="{DynamicResource A2DRbCheckedBg}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource A2DRbCheckedBorder}"/>
     </Style>
     <Style Selector=":is(Button).rb:pointerover TextBlock, :is(Button).rb:pressed TextBlock, ToggleButton.rb:checked TextBlock">
-      <Setter Property="Foreground" Value="Black"/>
+      <Setter Property="Foreground" Value="{DynamicResource A2DText}"/>
     </Style>
     <Style Selector=":is(Button).rb:disabled /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent"/>
@@ -105,13 +171,13 @@
       <Setter Property="MinHeight" Value="26"/>
     </Style>
     <Style Selector="ToggleButton.rtab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#F2F4F7"/>
+      <Setter Property="Background" Value="{DynamicResource A2DTabHoverBg}"/>
       <Setter Property="BorderBrush" Value="Transparent"/>
     </Style>
     <Style Selector="ToggleButton.rtab:checked /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#FAFBFC"/>
-      <Setter Property="BorderBrush" Value="#C4CAD3"/>
-      <Setter Property="Foreground" Value="#1F5FAF"/>
+      <Setter Property="Background" Value="{DynamicResource A2DTabCheckedBg}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource A2DTabCheckedBorder}"/>
+      <Setter Property="Foreground" Value="{DynamicResource A2DTabCheckedFg}"/>
     </Style>
     <Style Selector="ToggleButton.rtab.raccent /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#2363B4"/>

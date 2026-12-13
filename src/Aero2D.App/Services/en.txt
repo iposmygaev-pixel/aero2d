@@ -1582,3 +1582,97 @@ NACA 0012, качание ±2°, k = 0.1
 = Sphere, Re = {0} (axisymmetric)
 Профиль с однощелевым закрылком (SA)
 = Airfoil with a single-slotted flap (SA)
+
+# ---------- этап 24: тема, клавиши, справка ----------
+Построить сетку
+= Build mesh
+Запуск расчёта
+= Run calculation
+Справка по текущей странице
+= Help for the current page
+Руководство пользователя
+= User manual
+Отменить
+= Undo
+Повторить
+= Redo
+Вписать вид
+= Fit view
+Светлая / тёмная тема
+= Light / dark theme
+Тема
+= Theme
+Светлая
+= Light
+Тёмная
+= Dark
+Как в системе
+= As in the system
+Тёмная тема
+= Dark theme
+Светлая тема
+= Light theme
+Тема как в системе
+= Theme as in the system
+Сочетания клавиш
+= Keyboard shortcuts
+Сочетания клавиш:
+= Keyboard shortcuts:
+Например: F5, Ctrl+Shift+S; пусто — без клавиши. По умолчанию: {0}
+= For example: F5, Ctrl+Shift+S; empty — no shortcut. Default: {0}
+Клавиша не изменена: {0}
+= Shortcut not changed: {0}
+Клавиши сохранены
+= Shortcuts saved
+Одна клавиша у двух действий: {0} и {1} ({2})
+= One shortcut for two actions: {0} and {1} ({2})
+Клавиши — по умолчанию.
+= Shortcuts reset to defaults.
+Клавиши — по умолчанию
+= Shortcuts reset to defaults
+Нет действия «{0}». Список: hotkey
+= No action «{0}». List: hotkey
+нет действия «{0}»
+= no action «{0}»
+не указана клавиша
+= no key given
+не удалось разобрать «{0}»
+= could not parse «{0}»
+Клавиша сохраняется при выходе из поля или по Enter. Ctrl и ⌘ (macOS) равноценны; Ctrl+Shift+Z — тоже повтор. Пустое поле — действие без клавиши. Команда консоли hotkey показывает и меняет клавиши.
+= A shortcut is saved when you leave the field or press Enter. Ctrl and ⌘ (macOS) are equivalent; Ctrl+Shift+Z also redoes. An empty field means no shortcut. The console command hotkey lists and changes shortcuts.
+Клавиши по умолчанию
+= Default shortcuts
+Язык всего интерфейса: лента, дерево проекта, страницы, пояснения, журнал и графики. Руководство — на русском.
+= Language of the whole interface: ribbon, project tree, pages, hints, log and plots. The manual is in Russian.
+Автосохранение пишет копию несохранённого проекта в {0}. После сбоя программа предложит восстановить проект при следующем запуске. Копия удаляется при сохранении и при закрытии.
+= Autosave writes a copy of the unsaved project to {0}. After a crash the program offers to restore the project at the next start. The copy is deleted on save and on close.
+Параметры программы
+= Program settings
+Справка по этой странице
+= Help for this page
+Справка
+= Help
+Клавиши
+= Shortcuts
+Справка по текущей странице (F1)
+= Help for the current page (F1)
+Руководство пользователя (Shift+F1)
+= User manual (Shift+F1)
+Сочетания клавиш и тема: Параметры программы
+= Keyboard shortcuts and theme: Program settings
+сочетания клавиш: список, изменить (пусто — без клавиши, default — по умолчанию)
+= keyboard shortcuts: list, change (empty — no shortcut, default — reset)
+тема оформления: светлая, тёмная или как в системе
+= colour theme: light, dark or as in the system
+Тема: light, dark или system. Сейчас: {0}
+= Theme: light, dark or system. Current: {0}
+руководство: целиком или раздел по заголовку; без раздела на странице — справка по ней
+= manual: whole or a section by heading; without a section — help for the current page
+Справка: раздел «{0}» — {1}
+= Help: section «{0}» — {1}
+usage:ДЕЙСТВИЕ
+= ACTION
+usage:КЛАВИША
+= KEY
+usage:РАЗДЕЛ
+= SECTION

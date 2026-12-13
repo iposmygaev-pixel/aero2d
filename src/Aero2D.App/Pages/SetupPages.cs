@@ -260,7 +260,7 @@ public partial class MainWindow
         var bad = s.Boundaries.Where(b => b.Type is not (BcType.Wall or BcType.PressureFarfield or BcType.Symmetry)).Select(b => b.Zone).ToList();
         if (bad.Count > 0) problems.Add("допустимы только стенка, дальнее поле и симметрия (зоны: " + string.Join(", ", bad) + ")");
         if (!s.Unsteady.Enabled) problems.Add("включите нестационарный расчёт (страница «Время»)");
-        if (problems.Count > 0) Note("Требуется: " + string.Join("; ", problems) + ".", false).Foreground = Brushes.Firebrick;
+        if (problems.Count > 0) Note("Требуется: " + string.Join("; ", problems) + ".", false).Res(TextBlock.ForegroundProperty, "A2DErrorText");
         var r = Row();
         r.Children.Add(MakeButton("Шаг: 48 на период", () =>
         {

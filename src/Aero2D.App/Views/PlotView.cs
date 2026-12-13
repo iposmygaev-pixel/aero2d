@@ -37,22 +37,26 @@ public sealed class PlotView : Control
 
     private static readonly CultureInfo Ci = CultureInfo.InvariantCulture;
 
+    /// <summary>Очень тёмные кривые (экспериментальные точки, серые линии) на тёмном фоне рисуются светлыми.</summary>
+    private static Color Visible(Color c) =>
+        ViewPalette.Dark && Math.Max(c.R, Math.Max(c.G, c.B)) < 0x60 ? Color.FromRgb((byte)(255 - c.R / 2), (byte)(255 - c.G / 2), (byte)(255 - c.B / 2)) : c;
+
     private static FormattedText T(string s, double size, IBrush? b = null, bool bold = false) =>
-        new(Aero2D.App.Services.Loc.T(s), Ci, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, FontStyle.Normal, bold ? FontWeight.SemiBold : FontWeight.Normal), size, b ?? Brushes.Black);
+        new(Aero2D.App.Services.Loc.T(s), Ci, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, FontStyle.Normal, bold ? FontWeight.SemiBold : FontWeight.Normal), size, b ?? ViewPalette.Ink);
 
     public override void Render(DrawingContext ctx)
     {
         var B = Bounds;
-        ctx.FillRectangle(Brushes.White, new Rect(B.Size));
+        ctx.FillRectangle(ViewPalette.Paper, new Rect(B.Size));
         double l = 70, r = 16, t = 30, bo = 42;
         var area = new Rect(l, t, Math.Max(10, B.Width - l - r), Math.Max(10, B.Height - t - bo));
         if (!string.IsNullOrEmpty(Title)) ctx.DrawText(T(Title, 13, null, true), new Point(l, 7));
 
         var pts = Series.SelectMany(s => s.Points).Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y) && (!LogY || p.Y > 0)).ToList();
-        ctx.DrawRectangle(new Pen(Brushes.Gray, 1), area);
+        ctx.DrawRectangle(new Pen(ViewPalette.Frame, 1), area);
         if (pts.Count == 0)
         {
-            var ft = T("Нет данных", 12, Brushes.Gray);
+            var ft = T("Нет данных", 12, ViewPalette.Frame);
             ctx.DrawText(ft, new Point(area.Center.X - ft.Width / 2, area.Center.Y - ft.Height / 2));
             return;
         }
@@ -82,7 +86,7 @@ public sealed class PlotView : Control
             return area.Bottom - f * area.Height;
         }
 
-        var grid = new Pen(new SolidColorBrush(Color.FromRgb(0xE2, 0xE5, 0xEA)), 1);
+        var grid = new Pen(ViewPalette.Grid, 1);
         // ось X
         for (double x = x0; x <= x1 + 1e-9 * xs; x += xs)
         {
@@ -113,7 +117,7 @@ public sealed class PlotView : Control
                 ctx.DrawText(ft, new Point(area.Left - ft.Width - 4, py - ft.Height / 2));
             }
         }
-        ctx.DrawRectangle(new Pen(Brushes.Gray, 1), area);
+        ctx.DrawRectangle(new Pen(ViewPalette.Frame, 1), area);
         if (!string.IsNullOrEmpty(XLabel))
         {
             var ft = T(XLabel, 11);
@@ -130,7 +134,7 @@ public sealed class PlotView : Control
         {
             foreach (var s in Series)
             {
-                var pen = new Pen(new SolidColorBrush(s.Color), s.Dashed ? 1.6 : 1.3) { DashStyle = s.Dashed ? new DashStyle(new[] { 5.0, 3.0 }, 0) : null };
+                var pen = new Pen(new SolidColorBrush(Visible(s.Color)), s.Dashed ? 1.6 : 1.3) { DashStyle = s.Dashed ? new DashStyle(new[] { 5.0, 3.0 }, 0) : null };
                 var valid = s.Points.Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y) && (!LogY || p.Y > 0)).ToList();
                 if (s.Line && valid.Count > 1)
                 {
@@ -153,17 +157,17 @@ public sealed class PlotView : Control
         double lw = Series.Count == 0 ? 0 : Series.Max(s => T(s.Name, 11).Width) + 34;
         if (Series.Count > 0)
         {
-            ctx.FillRectangle(Brushes.White, new Rect(area.Right - lw - 6, ly - 2, lw, Series.Count * 16 + 4));
+            ctx.FillRectangle(ViewPalette.Paper, new Rect(area.Right - lw - 6, ly - 2, lw, Series.Count * 16 + 4));
             foreach (var s in Series)
             {
-                var pen = new Pen(new SolidColorBrush(s.Color), 2) { DashStyle = s.Dashed ? new DashStyle(new[] { 3.0, 2.0 }, 0) : null };
+                var pen = new Pen(new SolidColorBrush(Visible(s.Color)), 2) { DashStyle = s.Dashed ? new DashStyle(new[] { 3.0, 2.0 }, 0) : null };
                 double lx = area.Right - lw;
                 if (s.Line) ctx.DrawLine(pen, new Point(lx, ly + 7), new Point(lx + 20, ly + 7));
                 if (s.Markers) ctx.DrawEllipse(null, pen, new Point(lx + 10, ly + 7), 2.5, 2.5);
                 // текст легенды — геометрией: DrawText здесь пропадает при отрисовке в RenderTargetBitmap (экспорт PNG)
                 var ft = T(s.Name, 11);
                 var geo = ft.BuildGeometry(new Point(lx + 26, ly));
-                if (geo != null) ctx.DrawGeometry(Brushes.Black, null, geo); else ctx.DrawText(ft, new Point(lx + 26, ly));
+                if (geo != null) ctx.DrawGeometry(ViewPalette.Ink, null, geo); else ctx.DrawText(ft, new Point(lx + 26, ly));
                 ly += 16;
             }
         }

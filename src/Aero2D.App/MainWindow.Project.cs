@@ -235,13 +235,17 @@ public partial class MainWindow
     {
         var size = new PixelSize(Math.Max(1, (int)(view.Bounds.Width * scale)), Math.Max(1, (int)(view.Bounds.Height * scale)));
         using var bmp = new Avalonia.Media.Imaging.RenderTargetBitmap(size, new Vector(96 * scale, 96 * scale));
-        bmp.Render(view);
+        // снимки — в светлой палитре и в тёмной теме (для отчётов и статей)
+        ViewPalette.ForceLight = true;
+        try { bmp.Render(view); }
+        finally { ViewPalette.ForceLight = false; if (view is GraphicsView gv) gv.Refresh(); else view.InvalidateVisual(); }
         bmp.Save(path);
     }
 
     /// <summary>Руководство пользователя: docs/manual.md переводится в HTML и открывается в браузере.</summary>
-    private Task ShowManual()
+    private Task ShowManual(string? section = null)
     {
+        LastHelpSection = section;
         string? md = null;
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null && md == null; d = d.Parent)
         {
@@ -256,10 +260,16 @@ public partial class MainWindow
         }
         var dir = Path.GetDirectoryName(md)!;
         var html = MarkdownHtml.Convert(File.ReadAllText(md), "Aero2D — руководство пользователя", new Uri(dir + Path.DirectorySeparatorChar).AbsoluteUri);
+        if (section != null)
+        {
+            // контекстная справка: страница открывается на разделе (якорь в адресе файла браузеры при запуске отбрасывают)
+            var anchor = ManualAnchor(section);
+            html = html.Replace("</body>", "<script>location.hash = '" + anchor + "';</script>\n</body>", StringComparison.Ordinal);
+        }
         var outPath = Path.Combine(Path.GetTempPath(), "aero2d-manual.html");
         File.WriteAllText(outPath, html);
         OpenExternal(outPath);
-        Log("Руководство: " + md);
+        Log(section == null ? "Руководство: " + md : "Справка: раздел «" + section + "» — " + md);
         return Task.CompletedTask;
     }
 
@@ -294,7 +304,7 @@ public partial class MainWindow
                         "Численное решение двумерных задач аэродинамики: построение геометрии и сеток (O/C, треугольные, гибридные), " +
                         "панельный метод с пограничным слоем, метод конечных объёмов (Эйлер, Навье–Стокс, RANS Спаларта–Аллмараса и k-ω SST, " +
                         "несжимаемый вариант), постобработка и экспорт в VTK/CSV." },
-                    new TextBlock { Foreground = Brushes.DimGray, Text = ".NET " + Environment.Version + ", " + System.Runtime.InteropServices.RuntimeInformation.OSDescription },
+                    new TextBlock { Text = ".NET " + Environment.Version + ", " + System.Runtime.InteropServices.RuntimeInformation.OSDescription }.Res(TextBlock.ForegroundProperty, "A2DDimText"),
                 },
             },
         };

@@ -3,18 +3,18 @@
         xmlns:v="using:Aero2D.App.Views"
         x:Class="Aero2D.App.MainWindow"
         Title="Aero2D" Icon="/Assets/aero2d.ico" Width="1400" Height="880" MinWidth="900" MinHeight="600"
-        WindowStartupLocation="CenterScreen" Background="#EEF0F3">
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource A2DWindowBg}">
   <DockPanel>
     <!-- Лента команд (строится в MainWindow.Ribbon.cs) -->
     <v:Ribbon x:Name="RibbonBar" DockPanel.Dock="Top"/>
 
     <!-- Строка состояния -->
-    <Border DockPanel.Dock="Bottom" Background="#E4E8EE" BorderBrush="#C9CED6" BorderThickness="0,1,0,0" Padding="6,2">
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource A2DStatusBg}" BorderBrush="{DynamicResource A2DStatusBorder}" BorderThickness="0,1,0,0" Padding="6,2">
       <Grid ColumnDefinitions="*,Auto,Auto,Auto">
         <TextBlock x:Name="StatusText" Text="Готово"/>
         <ProgressBar x:Name="StatusProgress" Grid.Column="1" Width="160" Height="10" MinHeight="10" Margin="8,0" IsVisible="False" IsIndeterminate="True"/>
-        <TextBlock x:Name="StatusMesh" Grid.Column="2" Margin="16,0" Foreground="#404650"/>
-        <TextBlock x:Name="StatusCursor" Grid.Column="3" MinWidth="320" Foreground="#404650" FontFamily="Consolas,Menlo,monospace"/>
+        <TextBlock x:Name="StatusMesh" Grid.Column="2" Margin="16,0" Foreground="{DynamicResource A2DStatusFg}"/>
+        <TextBlock x:Name="StatusCursor" Grid.Column="3" MinWidth="320" Foreground="{DynamicResource A2DStatusFg}" FontFamily="Consolas,Menlo,monospace"/>
       </Grid>
     </Border>
 
@@ -62,13 +62,13 @@
         <Border Classes="panel" Grid.Row="2">
           <DockPanel>
             <Border Classes="title" DockPanel.Dock="Top"><TextBlock Text="Консоль" FontWeight="SemiBold"/></Border>
-            <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*" Background="#F7F8FA">
+            <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*" Background="{DynamicResource A2DConsoleBg}">
               <TextBlock Text=">" Margin="6,0,4,0" VerticalAlignment="Center" FontFamily="Consolas,Menlo,monospace"/>
               <TextBox x:Name="ConsoleInput" Grid.Column="1" BorderThickness="0" Background="Transparent"
                        FontFamily="Consolas,Menlo,monospace" Watermark="команда (help — список команд)"/>
             </Grid>
             <TextBox x:Name="ConsoleText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" BorderThickness="0"
-                     FontFamily="Consolas,Menlo,monospace" FontSize="11.5" Background="White"
+                     FontFamily="Consolas,Menlo,monospace" FontSize="11.5" Background="{DynamicResource A2DPanelBg}"
                      ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
           </DockPanel>
         </Border>

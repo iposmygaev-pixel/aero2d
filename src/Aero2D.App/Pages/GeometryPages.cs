@@ -34,8 +34,8 @@ public partial class MainWindow
             var b = _p.Bodies[i];
             var r = Row();
             r.Children.Add(MakeButton(b.Name, () => SelectPage("body:" + k)));
-            r.Children.Add(new TextBlock { VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.DimGray,
-                Text = $"{Services.Labels.Enum(b.Source)}{(b.Source == BodySource.Naca ? " " + b.NacaCode : b.Source == BodySource.Cst ? $" ({b.Cst.Upper.Count}+{b.Cst.Lower.Count} весов)" : "")}, хорда {b.Chord.ToString(Ci)} м, зона «{b.Zone}»" });
+            r.Children.Add(new TextBlock { VerticalAlignment = VerticalAlignment.Center,
+                Text = $"{Services.Labels.Enum(b.Source)}{(b.Source == BodySource.Naca ? " " + b.NacaCode : b.Source == BodySource.Cst ? $" ({b.Cst.Upper.Count}+{b.Cst.Lower.Count} весов)" : "")}, хорда {b.Chord.ToString(Ci)} м, зона «{b.Zone}»" }.Res(TextBlock.ForegroundProperty, "A2DDimText"));
         }
         var row = Row();
         row.Children.Add(MakeButton("Добавить тело", AddBody));

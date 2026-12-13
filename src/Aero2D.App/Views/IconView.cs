@@ -20,9 +20,9 @@ public sealed class IconView : Control
     public IconView(string kind, double size) { Kind = kind; Width = Height = size; }
 
     // палитра
-    private static readonly Color Blue = Color.FromRgb(0x23, 0x63, 0xB4);
+    private static Color Blue => ViewPalette.Dark ? Color.FromRgb(0x5A, 0x9B, 0xE6) : Color.FromRgb(0x23, 0x63, 0xB4);
     private static readonly Color LightBlue = Color.FromRgb(0xCF, 0xE0, 0xF5);
-    private static readonly Color Dark = Color.FromRgb(0x37, 0x42, 0x50);
+    private static Color Dark => ViewPalette.Dark ? Color.FromRgb(0xC8, 0xD0, 0xDA) : Color.FromRgb(0x37, 0x42, 0x50);
     private static readonly Color Gray = Color.FromRgb(0x8A, 0x94, 0xA2);
     private static readonly Color Body = Color.FromRgb(0xB8, 0xC4, 0xD4);
     private static readonly Color Green = Color.FromRgb(0x2E, 0x9A, 0x48);
@@ -223,6 +223,13 @@ public sealed class IconView : Control
                 Poly(Blue, Blue, 0.6, 29, 11, 21, 5, 21, 17);
                 break;
             case "info": Circle(Blue, null, 16, 16, 12); Text("i", 16, 16.5, 17, Paper); break;
+            case "help": Circle(Blue, null, 16, 16, 12); Text("?", 16, 16.5, 17, Paper); break;
+            case "keyboard":
+                Rect(LightBlue, Dark, 2, 8, 28, 17, 2, 1.4);
+                for (int r = 0; r < 2; r++)
+                    for (int c = 0; c < 5; c++) Rect(Paper, Dark, 5 + c * 4.6, 11 + r * 4.6, 3.2, 3.2, 0.5, 0.8);
+                Rect(Paper, Dark, 9, 20.5, 14, 2.8, 0.5, 0.8);
+                break;
             case "exit":
                 Rect(LightBlue, Dark, 5, 4, 14, 24, 1, 1.4);
                 Arrow(Red, 2.4, 13, 16, 29, 16, 4);
@@ -234,7 +241,7 @@ public sealed class IconView : Control
                 Text("?", 17, 16.5, 15, Blue);
                 break;
             case "console":
-                Rect(Dark, null, 3, 5, 26, 22, 2);
+                Rect(Color.FromRgb(0x37, 0x42, 0x50), null, 3, 5, 26, 22, 2);
                 Line(Paper, 1.8, 8, 12, 12, 16, 8, 20); Line(Paper, 1.8, 14, 21, 21, 21);
                 break;
 

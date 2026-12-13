@@ -363,7 +363,8 @@ public partial class MainWindow
 
     private TextBlock Note(string text, bool dim = true)
     {
-        var t = new TextBlock { Text = Loc.T(text), TextWrapping = TextWrapping.Wrap, Foreground = dim ? Brushes.DimGray : Brushes.Black, Margin = new Thickness(0, 2) };
+        var t = new TextBlock { Text = Loc.T(text), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2) }
+            .Res(TextBlock.ForegroundProperty, dim ? "A2DDimText" : "A2DText");
         TaskPanel.Children.Add(t);
         return t;
     }
