@@ -24,6 +24,7 @@ public sealed class BatchRunner
 {
     private static readonly CultureInfo Ci = CultureInfo.InvariantCulture;
     private readonly Action<string> _log;
+    private Comparison? _comparison;
     private readonly Dictionary<string, (string Usage, string Help, Action<string[]> Run)> _cmds = new();
 
     /// <summary>Текущий проект.</summary>
@@ -134,6 +135,30 @@ public sealed class BatchRunner
             }
             var r = ShapeOptimizer.Run(Project, o, st => Say(string.Create(Ci, $"  шаг {st.Iteration,3}: Cl = {st.Cl:F5}  Cd = {st.Cd:F6}  t = {st.Thickness:F4}{(st.Accepted ? "" : "  (отклонён)")}")), Say, Cancellation);
             Say(r.Report());
+        });
+        Register("report", "report ФАЙЛ.html|ФАЙЛ.pdf", "отчёт по расчёту (PDF — печатью в браузере Chrome/Edge/Chromium)", a =>
+        {
+            var f = PathArg(a, 1);
+            HtmlReport.Save(f, Project, new ReportExtras { Comparison = _comparison });
+            Say("Записан " + f);
+        });
+        Register("compare", "compare ФАЙЛ.a2d | off", "сравнение с другим расчётом (таблица сил; в отчёте — Cp и разность полей)", a =>
+        {
+            if (Arg(a, 1).Equals("off", StringComparison.OrdinalIgnoreCase)) { _comparison = null; return; }
+            _comparison = Comparison.WithFile(Project, PathArg(a, 1));
+            Say(_comparison.ForceTable());
+        });
+        Register("exp", "exp ФАЙЛ.csv cp|cf|cl|cd|cm|clcd|series", "экспериментальные точки для графиков отчёта", a =>
+        {
+            var t = Arg(a, 2).ToLowerInvariant() switch
+            {
+                "cp" => ExperimentTarget.Cp, "cf" => ExperimentTarget.Cf, "cl" => ExperimentTarget.ClAlpha, "cd" => ExperimentTarget.CdAlpha,
+                "cm" => ExperimentTarget.CmAlpha, "clcd" => ExperimentTarget.ClCd, "series" => ExperimentTarget.Series,
+                var x => throw new ArgumentException("вид графика: cp, cf, cl, cd, cm, clcd, series (не " + x + ")"),
+            };
+            var lines = ExperimentData.Load(PathArg(a, 1));
+            foreach (var l in lines) Project.Experiments.Add(ExperimentCurve.From(l, t));
+            Say($"Загружено кривых: {lines.Count}");
         });
         Register("export", "export vtk|csv|hist|wall|polar|series|sensitivity|optimization|msh|su2 ФАЙЛ", "экспорт", a => Export(Arg(a, 1).ToLowerInvariant(), PathArg(a, 2)));
         Register("save", "save ФАЙЛ.a2d", "сохранить проект (с сеткой и решением)", a => { var f = PathArg(a, 1); CaseIO.Save(f, Project); Say("Записан " + f); });

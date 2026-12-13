@@ -59,6 +59,10 @@ public partial class MainWindow
         g.Small("mesh-export", "Сетка (Gmsh)", "Сетка в формате Gmsh 2.2 (*.msh) с зонами границ", A(() => Export("msh")));
         g.Small("mesh-export", "Сетка (SU2)", "Сетка в формате SU2 (*.su2) с зонами границ", A(() => Export("su2")));
         g.Large("image", "Изображение", "Сохранить текущий вид в PNG (Ctrl+P)", A(SaveImage));
+        g = t.Group("Отчёт и сравнение");
+        g.Large("report", "Отчёт", "Отчёт по расчёту одним файлом: HTML или PDF", () => SelectPage("report"));
+        g.Large("compare", "Сравнение", "Сравнить с другим расчётом: силы, Cp, разность полей", () => SelectPage("compare"));
+        g.Large("experiment", "Эксперимент", "Экспериментальные точки из CSV на графиках", () => SelectPage("experiments"));
         g = t.Group("Программа");
         g.Small("info", "О программе", "", A(About));
         g.Small("exit", "Выход", "", Close);
@@ -142,7 +146,7 @@ public partial class MainWindow
         g.Large("contours", "Контуры", "Заливка поля величины", () => SelectPage("contours"));
         g.Large("vectors", "Векторы", "Векторы скорости", () => SelectPage("vectors"));
         g.Large("streamlines", "Линии тока", "Линии тока от гребёнки", () => SelectPage("streamlines"));
-        g.Large("animation", "Анимация", "Кадры нестационарного расчёта: просмотр, GIF, PNG", () => SelectPage("animation"));
+        g.Large("animation", "Анимация", "Кадры нестационарного расчёта: просмотр, GIF, MP4, PNG", () => SelectPage("animation"));
         g = t.Group("Графики");
         g.Large("wallplot", "По стенке", "Cp, Cf, y+ по стенке", () => SelectPage("xy"));
         g.Large("lineplot", "Вдоль линии", "Величина вдоль произвольного отрезка", () => SelectPage("line-plot"));

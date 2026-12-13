@@ -108,6 +108,7 @@ public partial class MainWindow
         XyPlot.Title = "Серия: " + SeriesPlotNames[_seriesPlot];
         XyPlot.XLabel = ParameterSeries.Title(par); XyPlot.YLabel = SeriesPlotNames[_seriesPlot];
         XyPlot.Series.Add(Series(new PlotLine(_p.Name, pts.Select(p => (p.Value, y(p))).ToList()), 0, markers: true));
+        if (_seriesPlot == 0) AddExperimentSeries(ExperimentTarget.Series, null);
         XyPlot.Refresh();
         ViewTabs.SelectedIndex = 2;
     }

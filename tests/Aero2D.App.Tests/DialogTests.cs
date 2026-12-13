@@ -43,7 +43,7 @@ internal sealed class FakeDialogs : IFileDialogs
 /// <summary>Команды, которые идут через диалоги выбора файла, и выбор отрезка мышью.</summary>
 public class DialogTests
 {
-    private static async Task Click(MainWindow w, Button b)
+    internal static async Task Click(MainWindow w, Button b)
     {
         b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         for (int i = 0; i < 4000; i++)
@@ -60,7 +60,7 @@ public class DialogTests
         w.RibbonControl.Commands().Where(c => Ribbon.IconOf(c.Button)?.Kind == kind).Select(c => c.Button)
             .GroupBy(b => b.Tag ?? ToolTip.GetTip(b)?.ToString() ?? b.GetHashCode().ToString()).Select(g => g.First()).ToList();
 
-    private static Button TaskButton(MainWindow w, string text)
+    internal static Button TaskButton(MainWindow w, string text)
     {
         Button? found = null;
         void Walk(Avalonia.LogicalTree.ILogical c)

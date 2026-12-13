@@ -12,6 +12,8 @@ public sealed class PlotSeries
     public List<Point> Points { get; } = new();
     public bool Markers { get; set; }
     public bool Line { get; set; } = true;
+    /// <summary>Пунктирная линия (второй расчёт при сравнении).</summary>
+    public bool Dashed { get; set; }
 }
 
 /// <summary>XY-график: невязки (логарифмическая ось), распределения по стенке, история сил.</summary>
@@ -128,7 +130,7 @@ public sealed class PlotView : Control
         {
             foreach (var s in Series)
             {
-                var pen = new Pen(new SolidColorBrush(s.Color), 1.3);
+                var pen = new Pen(new SolidColorBrush(s.Color), s.Dashed ? 1.6 : 1.3) { DashStyle = s.Dashed ? new DashStyle(new[] { 5.0, 3.0 }, 0) : null };
                 var valid = s.Points.Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y) && (!LogY || p.Y > 0)).ToList();
                 if (s.Line && valid.Count > 1)
                 {
@@ -154,7 +156,7 @@ public sealed class PlotView : Control
             ctx.FillRectangle(Brushes.White, new Rect(area.Right - lw - 6, ly - 2, lw, Series.Count * 16 + 4));
             foreach (var s in Series)
             {
-                var pen = new Pen(new SolidColorBrush(s.Color), 2);
+                var pen = new Pen(new SolidColorBrush(s.Color), 2) { DashStyle = s.Dashed ? new DashStyle(new[] { 3.0, 2.0 }, 0) : null };
                 double lx = area.Right - lw;
                 if (s.Line) ctx.DrawLine(pen, new Point(lx, ly + 7), new Point(lx + 20, ly + 7));
                 if (s.Markers) ctx.DrawEllipse(null, pen, new Point(lx + 10, ly + 7), 2.5, 2.5);

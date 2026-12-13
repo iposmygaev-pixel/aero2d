@@ -161,8 +161,9 @@ public partial class MainWindow
         r.Children.Add(MakeButton("▶", () => slider.Value = Math.Min(n - 1, slider.Value + 1)));
         r.Children.Add(MakeButton("Текущее решение", () => { EndAnimation(true); play.Content = "▶ Воспроизвести"; }));
         var r2 = Row();
-        r2.Children.Add(MakeButton("Сохранить GIF…", () => _ = Safe(() => ExportAnimation(gif: true))));
-        r2.Children.Add(MakeButton("Кадры PNG…", () => _ = Safe(() => ExportAnimation(gif: false))));
+        r2.Children.Add(MakeButton("Сохранить GIF…", () => _ = Safe(() => ExportAnimation("gif"))));
+        r2.Children.Add(MakeButton("Видео MP4…", () => _ = Safe(() => ExportAnimation("mp4"))));
+        r2.Children.Add(MakeButton("Кадры PNG…", () => _ = Safe(() => ExportAnimation("png"))));
         r2.Children.Add(MakeButton("Удалить кадры", () => { EndAnimation(true); lock (_recorder) _recorder.Clear(); _animRange = null; ShowPage(tag); }));
         if (_animFrame < 0) ShowFrame(n - 1);
     }
@@ -175,18 +176,24 @@ public partial class MainWindow
         _animSlider.Value = _animSlider.Value >= _animSlider.Maximum ? 0 : _animSlider.Value + 1;
     }
 
-    /// <summary>Экспорт всех кадров: анимированный GIF или PNG с номерами кадров.</summary>
-    private async Task ExportAnimation(bool gif)
+    /// <summary>Экспорт всех кадров: анимированный GIF, видео MP4 (через ffmpeg) или PNG с номерами кадров.</summary>
+    private async Task ExportAnimation(string format)
     {
         int n; lock (_recorder) n = _recorder.Count;
         if (n == 0 || _p.Solver == null) { Log("Нет записанных кадров."); return; }
-        string? path = await AskSavePath(gif ? "Сохранить анимацию" : "Сохранить кадры (к имени добавится номер)", _p.Name + "_anim", gif ? "gif" : "png");
-        if (path != null) await ExportAnimationTo(path, gif);
+        if (format == "mp4" && ExternalTools.FindFfmpeg() == null)
+        {
+            Log("Для MP4 нужна программа ffmpeg (https://ffmpeg.org) в PATH или в переменной AERO2D_FFMPEG. Без неё анимацию можно сохранить в GIF.");
+            return;
+        }
+        string? path = await AskSavePath(format == "png" ? "Сохранить кадры (к имени добавится номер)" : "Сохранить анимацию", _p.Name + "_anim", format);
+        if (path != null) await ExportAnimationTo(path, format);
     }
 
-    /// <summary>Записать все кадры в анимированный GIF или в PNG с номерами (ИМЯ_0001.png …).</summary>
-    private async Task ExportAnimationTo(string path, bool gif)
+    /// <summary>Записать все кадры в анимированный GIF, MP4 или в PNG с номерами (ИМЯ_0001.png …).</summary>
+    private async Task ExportAnimationTo(string path, string format)
     {
+        bool gif = format is "gif" or "mp4";
         int n; lock (_recorder) n = _recorder.Count;
         if (n == 0 || _p.Solver == null) { Log("Нет записанных кадров."); return; }
         _animTimer?.Stop();
@@ -210,10 +217,20 @@ public partial class MainWindow
                 SaveControlPng(Graphics, Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(path)}_{i + 1:D4}.png"));
             }
         }
-        if (gif)
+        int fps = Math.Clamp(_anim.FramesPerSecond, 1, 60);
+        if (format == "mp4")
+        {
+            try
+            {
+                await Task.Run(() => ExternalTools.WriteMp4(path, frames, w, h, fps));
+                Log($"Записан {path} ({frames.Count} кадров, {w}×{h}, {fps} кадр/с)");
+            }
+            catch (InvalidOperationException ex) { Log("MP4 не записан: " + ex.Message); }
+        }
+        else if (gif)
         {
             await using var fs = File.Create(path);
-            GifWriter.Write(fs, frames, w, h, 1000 / Math.Clamp(_anim.FramesPerSecond, 1, 60));
+            GifWriter.Write(fs, frames, w, h, 1000 / fps);
             Log($"Записан {path} ({frames.Count} кадров, {w}×{h})");
         }
         else Log($"Записано {n} кадров PNG: {Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path))}_0001.png …");
