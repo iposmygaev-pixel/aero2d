@@ -132,6 +132,7 @@ public sealed class JobQueue
             }
             Changed?.Invoke(job);
             Run(job);
+            lock (_lock) { job.Cts?.Dispose(); job.Cts = null; } // отмена после окончания — без действия
             job.Finished = DateTime.Now;
             Changed?.Invoke(job);
         }
