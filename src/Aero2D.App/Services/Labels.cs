@@ -141,7 +141,7 @@ public static class Labels
         ["ReferenceValues.FlowAngleDeg"] = "Угол потока, °",
         // Методы
         ["SolutionMethods.Flux"] = "Схема потока", ["SolutionMethods.Order"] = "Порядок (поток)",
-        ["SolutionMethods.Limiter"] = "Ограничитель градиента", ["SolutionMethods.VenkatK"] = "Параметр K Венкатакришнана", ["SolutionMethods.Stencil"] = "Шаблон градиента", ["SolutionMethods.FreezeLimiter"] = "Замораживать ограничитель при застое", ["SolutionMethods.FreezeLimiterBelow"] = "Заморозка ниже невязки", ["SolutionMethods.LowMachCorrection"] = "Поправка Роу для малых M",
+        ["SolutionMethods.Limiter"] = "Ограничитель градиента", ["SolutionMethods.VenkatK"] = "Параметр K Венкатакришнана", ["SolutionMethods.Stencil"] = "Шаблон градиента", ["SolutionMethods.FreezeLimiter"] = "Замораживать ограничитель при застое", ["SolutionMethods.FreezeLimiterBelow"] = "Заморозка ниже невязки", ["SolutionMethods.LowMachCorrection"] = "Поправка Роу для малых M", ["SolutionMethods.FarfieldVortex"] = "Поправка дальнего поля на циркуляцию",
         ["SolutionMethods.TurbulenceOrder"] = "Порядок (турбулентность)", ["SolutionMethods.SstSustainingTerms"] = "SST: поддержка турбулентности набегающего потока",
         ["SolutionControls.PreconditionerReuse"] = "Шагов на один предобуславливатель (при наибольшем CFL)",
         // Управление

@@ -200,6 +200,12 @@ public sealed class SolutionMethods
     /// устойчивое ламинарное решение, и расчёт профиля может к нему прийти; эталоны TMR получены стандартным SST.
     /// </summary>
     public bool SstSustainingTerms { get; set; }
+    /// <summary>
+    /// Поправка дальнего поля на циркуляцию (сжимаемый стационарный расчёт): набегающий поток на внешней границе
+    /// берётся из поля точечного вихря с циркуляцией по текущей подъёмной силе. Без неё при границе в 20 хордах
+    /// Cl занижен на несколько процентов.
+    /// </summary>
+    public bool FarfieldVortex { get; set; } = true;
     /// <summary>Порядок для уравнения турбулентности.</summary>
     public SpatialOrder TurbulenceOrder { get; set; } = SpatialOrder.First;
 }

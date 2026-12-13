@@ -31,6 +31,7 @@ public partial class MainWindow
         if (s.Methods.Limiter != LimiterKind.None) g.AddObject(s.Methods, "FreezeLimiter");
         if (s.Methods.Limiter != LimiterKind.None && s.Methods.FreezeLimiter) g.AddObject(s.Methods, "FreezeLimiterBelow");
         if (s.Solver == SolverKind.DensityBased && s.Methods.Flux == FluxScheme.Roe) g.AddObject(s.Methods, "LowMachCorrection");
+        if (s.Solver == SolverKind.DensityBased && !s.Axisymmetric) g.AddObject(s.Methods, "FarfieldVortex");
         if (s.IsTurbulent) g.AddObject(s.Methods, "TurbulenceOrder");
         if (s.IsSst) g.AddObject(s.Methods, "SstSustainingTerms");
         g.Changed += n => { SetupChanged(); if (n is "Limiter" or "Flux" or "FreezeLimiter") ShowPage(tag); };

@@ -56,7 +56,14 @@ public static class CaseTemplates
         // SST выдерживает тот же CFL, что и SA; турбулентность набегающего потока — по NASA TMR
         Register(new("rans-sst", "Профиль, турбулентное течение (RANS k-ω SST)",
             "NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, модель k-ω SST (Ментер, 2003; NASA TMR). Сетка со сгущением к стенке, y⁺ ≈ 1. Расчёт длительный.",
-            () => Rans("NACA 0012, M = 0.15, Re = 6e6 (SST)", ViscousModel.KOmegaSst, b => { b.TurbViscosityRatio = 0.01; b.TurbIntensity = 0.05; })));
+            () =>
+            {
+                var p = Rans("NACA 0012, M = 0.15, Re = 6e6 (SST)", ViscousModel.KOmegaSst, b => { b.TurbViscosityRatio = 0.01; b.TurbIntensity = 0.05; });
+                // SST: GMRES достигает допуска 0.05 за ~20 итераций, а сходимость по шагам не меняется и при 15 —
+                // расчёт на 50 тыс. ячеек на 30 % быстрее (у SA при 15 итерациях шагов втрое больше — там 30)
+                p.Setup.Controls.GmresMaxIterations = 15;
+                return p;
+            }));
 
         Register(new("cylinder", "Цилиндр, ламинарное несжимаемое течение",
             "Круговой цилиндр, Re = 40, несжимаемый решатель, гибридная сетка. Эталон: Cd ≈ 1.5–1.6, длина зоны возврата L/D ≈ 2.2.",
@@ -162,6 +169,24 @@ public static class CaseTemplates
             "NACA 4412 с закрылком NACA 4415 (хорда 0.4, как в опытах Адэра и Хорна), отклонение 20°, зазор 2 %, перекрытие 1 %, " +
             "угол установки 4°. M = 0.2, уравнения Эйлера, треугольная сетка. Зазор, перекрытие и углы меняются в узле «Геометрия».",
             () => SlottedFlap("Профиль с однощелевым закрылком", FlapKind.SingleSlotted)));
+
+        Register(new("flap1-sa", "Профиль с однощелевым закрылком, RANS SA",
+            "Тот же профиль с закрылком, что в шаблоне «flap1», в вязком турбулентном течении: M = 0.15, Re = 1.8·10⁶, " +
+            "модель Спаларта–Аллмараса, гибридная сетка с призматическим слоем (y⁺ ≈ 1). Сходится по силам за ~350 итераций (~2 мин). " +
+            "Невязкий расчёт завышает Cl: 3.25 против 2.69 с вязкостью.",
+            () =>
+            {
+                var p = SlottedFlap("Профиль с однощелевым закрылком (SA)", FlapKind.SingleSlotted);
+                p.MeshKind = MeshKind.Hybrid;
+                p.Unstructured.TargetYPlus = 1;
+                var s = p.Setup;
+                s.Viscous = ViscousModel.SpalartAllmaras;
+                double T = 300, M = 0.15, V = M * Math.Sqrt(s.Material.Gamma * s.Material.R * T);
+                double rho = 1.8e6 * s.Material.Mu(T) / V;
+                foreach (var b in s.Boundaries) { b.Mach = M; b.Temperature = T; b.Pressure = rho * s.Material.R * T; b.SlipWall = false; }
+                s.Controls.CflMax = 200;
+                return p;
+            }));
 
         Register(new("flap2", "Профиль с двухщелевым закрылком",
             "NACA 4412, дефлектор NACA 4412 (хорда 0.15, 15°) и закрылок NACA 4415 (хорда 0.3, 35°), зазоры 1.5 и 2 %, " +
