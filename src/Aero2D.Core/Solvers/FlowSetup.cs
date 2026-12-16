@@ -85,6 +85,11 @@ public sealed class Material
     /// вода — 4182). Сжимаемый решатель берёт cp = γR/(γ − 1).
     /// </summary>
     public double SpecificHeat { get; set; } = 1004.675;
+    /// <summary>
+    /// Коэффициент объёмного теплового расширения β, 1/К, для плавучести в приближении Буссинеска
+    /// (по умолчанию — воздух при 20 °C, 1/T ≈ 3.41·10⁻³; вода при 20 °C — 2.07·10⁻⁴).
+    /// </summary>
+    public double ThermalExpansion { get; set; } = 3.41e-3;
 
     public double Cp => Gamma * R / (Gamma - 1);
 
@@ -370,6 +375,73 @@ public sealed class FlowSetup
     /// Плотность и вязкость от температуры не зависят. Сжимаемый решатель решает уравнение энергии всегда.
     /// </summary>
     public bool EnergyEquation { get; set; }
+    /// <summary>
+    /// Плавучесть в приближении Буссинеска (несжимаемый решатель с уравнением энергии): в уравнениях импульса
+    /// источник −β·(T − T₀)·g, плотность в остальном постоянна. Давление — без гидростатической части ρ₀g·x.
+    /// </summary>
+    public bool Buoyancy { get; set; }
+    /// <summary>Ускорение свободного падения g, м/с² (вектор; по умолчанию вниз по оси y).</summary>
+    public Vec2 Gravity { get; set; } = new(0, -9.81);
+    /// <summary>
+    /// Опорная температура T₀ приближения Буссинеска, К; NaN — середина между наименьшей и наибольшей температурой
+    /// в граничных условиях.
+    /// </summary>
+    public double BuoyancyReferenceTemperature { get; set; } = double.NaN;
+    /// <summary>Плавучесть действует: включена, несжимаемый решатель, уравнение энергии.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool BuoyancyActive => Buoyancy && Solver == SolverKind.PressureBasedIncompressible && EnergyEquation;
+
+    /// <summary>
+    /// Наименьшая и наибольшая температура в граничных условиях (стенки с заданной температурой, внешняя температура
+    /// теплоотдачи, входы, выходы); NaN — температур нет.
+    /// </summary>
+    public (double Min, double Max) BoundaryTemperatureRange()
+    {
+        double lo = double.MaxValue, hi = double.MinValue;
+        void Add(double t) { if (double.IsFinite(t)) { lo = Math.Min(lo, t); hi = Math.Max(hi, t); } }
+        foreach (var b in Boundaries)
+        {
+            if (b.Type == BcType.Wall)
+            {
+                if (b.Thermal == WallThermal.Temperature) Add(b.WallTemperature);
+                else if (b.Thermal == WallThermal.Convection) Add(b.ExternalTemperature);
+            }
+            else if (b.Type is BcType.PressureInlet or BcType.MassFlowInlet) Add(b.TotalTemperature);
+            else if (b.Type != BcType.Symmetry && b.Type != BcType.Interior) Add(b.Temperature);
+        }
+        return hi >= lo ? (lo, hi) : (double.NaN, double.NaN);
+    }
+
+    /// <summary>
+    /// Опорная температура Буссинеска T₀ и перепад ΔT (по граничным условиям; не меньше 1 К). Без температур в
+    /// граничных условиях T₀ = опорная температура задачи.
+    /// </summary>
+    public (double T0, double DeltaT) BuoyancyTemperatures()
+    {
+        var (lo, hi) = BoundaryTemperatureRange();
+        double t0 = double.IsFinite(BuoyancyReferenceTemperature) ? BuoyancyReferenceTemperature
+            : double.IsFinite(lo) ? 0.5 * (lo + hi) : Reference.Temperature;
+        return (t0, double.IsFinite(lo) ? Math.Max(hi - lo, 1) : 1);
+    }
+
+    /// <summary>
+    /// Масштаб скорости естественной конвекции U = √(|g|·β·ΔT·L) (L — опорная длина), м/с.
+    /// </summary>
+    public double BuoyancyVelocity()
+    {
+        double g = Gravity.Length, dt = BuoyancyTemperatures().DeltaT;
+        return Math.Sqrt(Math.Max(g * Material.ThermalExpansion * dt * Reference.Length, 0));
+    }
+
+    /// <summary>
+    /// Число Рэлея Ra = |g|·β·ΔT·L³/(ν·a), a = ν/Pr, и число Прандтля (несжимаемая жидкость, L — опорная длина).
+    /// </summary>
+    public (double Ra, double Pr) RayleighNumber()
+    {
+        double nu = Material.Viscosity / Material.Density, pr = Material.Prandtl, L = Reference.Length;
+        double g = Gravity.Length, dt = BuoyancyTemperatures().DeltaT;
+        return (g * Material.ThermalExpansion * dt * L * L * L / (nu * nu / pr), pr);
+    }
     /// <summary>Уравнение энергии решается: всегда в сжимаемом решателе, по выбору — в несжимаемом.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool SolvesEnergy => Solver == SolverKind.DensityBased || EnergyEquation;
     /// <summary>Течение турбулентное (RANS): SA, SST, SST с моделью перехода или k-ε.</summary>
@@ -435,6 +507,13 @@ public sealed class FlowSetup
         {
             Need(Pos(m.Density), "Плотность жидкости должна быть положительной");
             if (EnergyEquation) Need(Pos(m.SpecificHeat), "Удельная теплоёмкость cp должна быть положительной");
+        }
+        if (Buoyancy)
+        {
+            Need(!compressible && EnergyEquation, "Плавучесть (Буссинеск) — только в несжимаемом решателе с уравнением энергии");
+            Need(Pos(m.ThermalExpansion), "Коэффициент теплового расширения β должен быть положительным");
+            Need(double.IsFinite(Gravity.X) && double.IsFinite(Gravity.Y) && Gravity.Length > 0, "Ускорение свободного падения g должно быть ненулевым");
+            Need(double.IsNaN(BuoyancyReferenceTemperature) || Pos(BuoyancyReferenceTemperature), "Опорная температура T₀ должна быть положительной");
         }
         if (Viscous != ViscousModel.Inviscid)
         {

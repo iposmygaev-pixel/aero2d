@@ -175,12 +175,18 @@ public partial class MainWindow
         {
             var ge = NewGrid();
             ge.AddObject(s, "EnergyEquation");
-            ge.Changed += _ => Changed();
+            ge.Changed += _ =>
+            {
+                // плавучесть без уравнения энергии не действует — выключается тем же шагом истории
+                if (!s.EnergyEquation && s.Buoyancy) { s.Buoyancy = false; _history.Amend(_p); }
+                Changed();
+            };
             Note(s.EnergyEquation
                 ? "Температура переносится как пассивный скаляр: ∂T/∂t + ∇·(uT) = ∇·((ν/Pr + νt/Prt)∇T); плотность и вязкость от неё не зависят. " +
                   "cp и Pr — в «Материалах», температура на входах и тепловые условия стенок — в «Граничных условиях»; " +
                   "результаты — поле температуры, тепловой поток, St и Nu."
                 : "Без уравнения энергии несжимаемый решатель считает только поле скорости и давления (T = 288.15 К всюду).");
+            if (s.EnergyEquation) PageModelsBuoyancy(s, Changed);
         }
 
         if (s.Viscous != ViscousModel.Inviscid && _p.Mesh != null && ModelInfo.WallYPlus(s, _p.Mesh, _p.Solver) is { } yp)
@@ -203,6 +209,37 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// «Модели», несжимаемый решатель с уравнением энергии: плавучесть по Буссинеску — g, опорная температура T₀,
+    /// справка с числами Рэлея и Прандтля, перепадом температур и масштабом скорости естественной конвекции.
+    /// </summary>
+    private void PageModelsBuoyancy(FlowSetup s, Action changed)
+    {
+        Header("Плавучесть");
+        var gb = NewGrid();
+        gb.AddObject(s, "Buoyancy");
+        if (s.Buoyancy) gb.AddObject(s, "Gravity", "BuoyancyReferenceTemperature");
+        gb.Changed += n =>
+        {
+            if (n == "Buoyancy") Log(s.Buoyancy ? "Плавучесть (Буссинеск) включена" : "Плавучесть выключена");
+            changed();
+        };
+        if (!s.Buoyancy)
+        {
+            Note("Естественная и смешанная конвекция: в уравнения импульса добавляется сила −β·(T − T₀)·g (приближение Буссинеска; " +
+                 "плотность в остальном постоянна).");
+            return;
+        }
+        var (t0, dT) = s.BuoyancyTemperatures();
+        var (ra, pr) = s.RayleighNumber();
+        Note(string.Create(Ci, $"Сила плавучести −β·(T − T₀)·g, β = {s.Material.ThermalExpansion:G3} 1/К (в «Материалах»), T₀ = {t0:G5} К, ΔT = {dT:G4} К (по граничным условиям)."));
+        Note(string.Create(Ci, $"Ra = gβΔT·L³/(ν·a) = {Reports.Sci(ra)}, Pr = {pr:G3} (L = {s.Reference.Length:G4} м — опорная длина), масштаб скорости U = √(gβΔT·L) = {s.BuoyancyVelocity():G3} м/с."));
+        Note(ra > 1e8
+            ? "⚠ Ra > 10⁸: в вертикальном слое возможен переход к турбулентности — ламинарное решение может не установиться."
+            : "Давление в решении — без гидростатической части ρ₀·g·x. Каверна de Vahl Davis на сетке 48×48 со сгущением к стенкам " +
+              "при Ra = 10⁵ сходится примерно за 300 итераций.", ra <= 1e8);
+    }
+
     private void PageMaterials(string tag)
     {
         var s = _p.Setup;
@@ -220,6 +257,7 @@ public partial class MainWindow
             g.AddObject(s.Material, "Name", "Density", "Viscosity");
             if (s.EnergyEquation) g.AddObject(s.Material, "SpecificHeat", "Prandtl");
             if (s.EnergyEquation && s.IsTurbulent) g.AddObject(s.Material, "TurbulentPrandtl");
+            if (s.BuoyancyActive) g.AddObject(s.Material, "ThermalExpansion");
             Note(s.EnergyEquation
                 ? "Уравнение энергии: температуропроводность α = ν/Pr, теплопроводность λ = ρ·cp·ν/Pr (вода при 20 °C: cp = 4182, Pr ≈ 7)."
                 : "Уравнение энергии выключено (Модели) — теплоёмкость и число Прандтля не нужны.");

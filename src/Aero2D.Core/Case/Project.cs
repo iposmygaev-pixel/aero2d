@@ -115,6 +115,11 @@ public sealed class ChannelSpec
     public double BumpEnd { get; set; } = 2;
     /// <summary>Замкнутая каверна: зоны left-wall, right-wall, bottom-wall и lid (подвижная крышка).</summary>
     public bool Cavity { get; set; } = false;
+    /// <summary>
+    /// Сгущение сетки каверны ко всем четырём стенкам (tanh), параметр δ: 0 — равномерно, 3 — шаг у стенки в ~3.3 раза
+    /// меньше среднего (пограничные слои естественной конвекции).
+    /// </summary>
+    public double CavityClustering { get; set; } = 0;
 }
 
 /// <summary>Проект: геометрия, сетка, постановка, результаты (аналог case + data).</summary>
@@ -219,7 +224,7 @@ public sealed class Project
                     : null;
                 if (c.Cavity)
                     return StructuredGenerator.Rectangle(new Vec2(0, 0), new Vec2(c.Length, c.Height), c.Nx, c.Ny, c.WallGrowth,
-                        "left-wall", "right-wall", "bottom-wall", "lid", bump);
+                        "left-wall", "right-wall", "bottom-wall", "lid", bump, Math.Max(c.CavityClustering, 0));
                 // в осесимметричной задаче нижняя сторона канала — ось трубы
                 return StructuredGenerator.Rectangle(new Vec2(0, 0), new Vec2(c.Length, c.Height), c.Nx, c.Ny, c.WallGrowth,
                     "inlet", "outlet", Setup.Axisymmetric ? AxisCut.AxisZone : "bottom-wall", "top-wall", bump);

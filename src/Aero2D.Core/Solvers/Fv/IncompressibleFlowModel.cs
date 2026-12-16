@@ -10,16 +10,32 @@ namespace Aero2D.Core.Solvers;
 public sealed class IncompressibleFlowModel : IFlowModel
 {
     private readonly Material _mat;
-    private readonly double _rho, _beta, _tScale;
-    private readonly bool _energy;
+    private readonly double _rho, _beta, _tScale, _uBuoy, _t0;
+    private readonly bool _energy, _buoy;
+    private readonly Vec2 _gBeta;
 
     public IncompressibleFlowModel(FlowSetup setup, BoundaryCondition free)
     {
         _mat = setup.Material; _rho = setup.Material.Density;
-        double uref = Math.Max(Math.Abs(free.Velocity), 1e-3);
-        _beta = setup.Controls.ArtificialCompressibility * uref * uref;
         _energy = setup.EnergyEquation;
         _tScale = TemperatureScale(setup);
+        _buoy = setup.BuoyancyActive;
+        if (_buoy)
+        {
+            _t0 = setup.BuoyancyTemperatures().T0;
+            _gBeta = setup.Gravity * setup.Material.ThermalExpansion;
+            _uBuoy = setup.BuoyancyVelocity();
+        }
+        // скорость отсчёта — набегающий поток (или подвижная стенка каверны). С плавучестью скорости естественной конвекции
+        // ~0.1–0.3·U_b (U_b = √(|g|βΔT·L)): β не меньше AC·4·U_b², а в замкнутой области без потока — ровно столько
+        double uref = Math.Abs(free.Velocity);
+        if (_buoy)
+        {
+            bool through = free.Type is not BcType.Wall and not BcType.Symmetry and not BcType.Interior;
+            uref = through ? Math.Max(uref, 2 * _uBuoy) : 2 * _uBuoy;
+        }
+        uref = Math.Max(uref, 1e-3);
+        _beta = setup.Controls.ArtificialCompressibility * uref * uref;
         EquationNames = _energy
             ? new[] { "continuity", "x-velocity", "y-velocity", "energy" }
             : new[] { "continuity", "x-velocity", "y-velocity" };
@@ -31,20 +47,16 @@ public sealed class IncompressibleFlowModel : IFlowModel
     /// </summary>
     private static double TemperatureScale(FlowSetup s)
     {
-        double lo = double.MaxValue, hi = double.MinValue;
-        void Add(double t) { if (double.IsFinite(t)) { lo = Math.Min(lo, t); hi = Math.Max(hi, t); } }
-        foreach (var b in s.Boundaries)
-        {
-            if (b.Type == BcType.Wall)
-            {
-                if (b.Thermal == WallThermal.Temperature) Add(b.WallTemperature);
-                else if (b.Thermal == WallThermal.Convection) Add(b.ExternalTemperature);
-            }
-            else if (b.Type is BcType.PressureInlet or BcType.MassFlowInlet) Add(b.TotalTemperature);
-            else if (b.Type != BcType.Symmetry && b.Type != BcType.Interior) Add(b.Temperature);
-        }
+        var (lo, hi) = s.BoundaryTemperatureRange();
         return hi > lo ? Math.Max(hi - lo, 1) : 1;
     }
+
+    /// <summary>Плавучесть (Буссинеск) действует.</summary>
+    public bool HasBuoyancy => _buoy;
+    /// <summary>Опорная температура Буссинеска T₀, К.</summary>
+    public double BuoyancyReferenceTemperature => _t0;
+    /// <summary>β·g, м/(с²·К): источник импульса −β·(T − T₀)·g.</summary>
+    public Vec2 GravityExpansion => _gBeta;
 
     /// <summary>Параметр искусственной сжимаемости β, м²/с².</summary>
     public double Beta => _beta;
@@ -146,7 +158,8 @@ public sealed class IncompressibleFlowModel : IFlowModel
         }
         if (bc.Type == BcType.MassFlowInlet) { V = bc.MassFlux / _rho; q[0] = bc.Pressure / _rho; }
         q[1] = V * dir.X; q[2] = V * dir.Y;
-        if (_energy) q[3] = InflowTemperature(bc);
+        // замкнутая область с плавучестью: начальная температура — опорная T₀ (у стенок своей температуры потока нет)
+        if (_energy) q[3] = _buoy && bc.Type == BcType.Wall ? _t0 : InflowTemperature(bc);
     }
 
     /// <summary>Температура втекающей жидкости: на входах по давлению и расходу — полная (в несжимаемой жидкости равна статической).</summary>
@@ -157,7 +170,7 @@ public sealed class IncompressibleFlowModel : IFlowModel
 
     public void Scales(ReadOnlySpan<double> qf, Span<double> qs, Span<double> ws)
     {
-        double vref = Math.Max(Math.Sqrt(qf[1] * qf[1] + qf[2] * qf[2]), 1e-3);
+        double vref = Math.Max(Math.Max(Math.Sqrt(qf[1] * qf[1] + qf[2] * qf[2]), _uBuoy), 1e-3);
         qs[0] = vref * vref; qs[1] = qs[2] = vref;
         if (_energy) qs[3] = _tScale;
         for (int k = 0; k < NFlow; k++) ws[k] = qs[k];

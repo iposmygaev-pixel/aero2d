@@ -208,6 +208,13 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
             blk[1 * nv + 2] = -s.Frame.OmegaZ; blk[2 * nv + 1] = s.Frame.OmegaZ;
             for (int c = 0; c < nc; c++) J.Add(c, c, blk, s.CellVolume[c]);
         }
+        if (s.Flow is IncompressibleFlowModel { HasBuoyancy: true } inc)
+        {
+            // плавучесть: ∂R_u/∂T = β·g_x·V, ∂R_v/∂T = β·g_y·V — связь импульса с температурой в предобусловливателе
+            var blk = new double[nn];
+            blk[1 * nv + 3] = inc.GravityExpansion.X; blk[2 * nv + 3] = inc.GravityExpansion.Y;
+            for (int c = 0; c < nc; c++) J.Add(c, c, blk, s.CellVolume[c]);
+        }
         if (s.Axisymmetric)
         {
             // источник давления в уравнении радиального импульса: −A·∂p/∂W (у оси сравним с потоками)

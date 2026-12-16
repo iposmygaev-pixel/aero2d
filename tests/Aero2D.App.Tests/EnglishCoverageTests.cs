@@ -104,6 +104,7 @@ public class EnglishCoverageTests(ITestOutputHelper output)
             await Visit("template cylinder", "set setup.energyequation true");
             await Visit("template rans-sa-wf", "mesh", "it 3", "viscous sst-wf", "viscous ke-std", "viscous ke-rlz", "viscous ke-wf");
             await Visit("template rans-ke-wf", "viscous sa", "viscous transition");
+            await Visit("template cavity-natural", "set channel.nx 12", "set channel.ny 12", "mesh", "it 3", "heat", "contour t");
             logs.Add(w.ConsoleLog);
             if (includeLog) Grab(logs);
         }

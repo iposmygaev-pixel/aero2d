@@ -1,3 +1,4 @@
+using Aero2D.Core.Geometry;
 using Aero2D.Core.Mesh;
 using Aero2D.Core.Solvers;
 
@@ -177,6 +178,12 @@ public static class CaseTemplates
             "Квадратная каверна, крышка движется со скоростью 1 м/с, несжимаемый ламинарный решатель. Эталон: профили скорости Ghia et al. (1982).",
             () => Cavity(100)));
 
+        Register(new("cavity-natural", "Естественная конвекция в каверне, Ra = 10⁵",
+            "Квадратная каверна 1×1 м: левая стенка 305 К, правая 295 К, верх и низ теплоизолированы. Несжимаемый ламинарный " +
+            "решатель с уравнением энергии и плавучестью (приближение Буссинеска), Pr = 0.71, Ra = 10⁵, сетка 48×48 со сгущением к стенкам. " +
+            "Эталон de Vahl Davis (1983): среднее число Нуссельта горячей стенки 4.519.",
+            () => NaturalConvectionCavity(1e5)));
+
         Register(new("multi", "Два тела, неструктурированная сетка",
             "Профиль NACA 4412 и закрылок NACA 0012 за ним, M = 0.3, α = 4°, уравнения Эйлера, треугольная сетка.",
             () =>
@@ -352,6 +359,41 @@ public static class CaseTemplates
         s.ConvergenceCriterion = 1e-6;
         s.Controls.CflMax = 200;
         p.IterationsToRun = 1500;
+        return p;
+    }
+
+    /// <summary>
+    /// Естественная конвекция в квадратной каверне (de Vahl Davis, 1983): L = 1 м, левая стенка T_h = 305 К, правая
+    /// T_c = 295 К, верх и низ теплоизолированы, Pr = 0.71, g = 9.81 м/с², β = 1/300 К⁻¹; вязкость — по числу Рэлея
+    /// Ra = gβΔT·L³·Pr/ν². Опорная температура для Nu — T_c: число Нуссельта горячей стенки совпадает с эталоном.
+    /// Сетка n×n со сгущением к стенкам.
+    /// </summary>
+    public static Project NaturalConvectionCavity(double ra, int n = 48)
+    {
+        var p = new Project { Name = "Естественная конвекция в каверне, Ra = " + Aero2D.Core.Post.Reports.Sci(ra), MeshKind = MeshKind.Channel };
+        var c = p.Channel;
+        c.Cavity = true; c.Length = 1; c.Height = 1; c.Nx = n; c.Ny = n; c.BumpHeight = 0; c.WallGrowth = 1;
+        c.CavityClustering = ra >= 5e5 ? 3.5 : 2.5;
+        var s = p.Setup;
+        s.Solver = SolverKind.PressureBasedIncompressible; s.Viscous = ViscousModel.Laminar;
+        s.EnergyEquation = true; s.Buoyancy = true;
+        s.Gravity = new Vec2(0, -9.81);
+        const double th = 305, tc = 295, pr = 0.71;
+        var m = s.Material;
+        m.Density = 1; m.SpecificHeat = 1000; m.Prandtl = pr; m.ThermalExpansion = 1.0 / 300;
+        m.ViscosityLaw = ViscosityLaw.Constant;
+        m.Viscosity = Math.Sqrt(9.81 * m.ThermalExpansion * (th - tc) * pr / ra); // ρ = 1: μ = ν
+        s.Boundaries.Clear();
+        s.Boundaries.Add(new BoundaryCondition { Zone = "left-wall", Type = BcType.Wall, Thermal = WallThermal.Temperature, WallTemperature = th });
+        s.Boundaries.Add(new BoundaryCondition { Zone = "right-wall", Type = BcType.Wall, Thermal = WallThermal.Temperature, WallTemperature = tc });
+        s.Boundaries.Add(new BoundaryCondition { Zone = "bottom-wall", Type = BcType.Wall });
+        s.Boundaries.Add(new BoundaryCondition { Zone = "lid", Type = BcType.Wall });
+        s.Reference.Length = 1; s.Reference.Area = 1; s.Reference.Density = 1; s.Reference.Pressure = 0;
+        s.Reference.Temperature = tc;
+        s.Reference.Velocity = s.BuoyancyVelocity();
+        s.ForceZones.Clear(); s.ForceZones.Add("left-wall");
+        s.ConvergenceCriterion = 1e-6;
+        p.IterationsToRun = 600;
         return p;
     }
 

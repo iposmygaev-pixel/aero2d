@@ -332,16 +332,19 @@ public static class StructuredGenerator
 
     /// <summary>Прямоугольная структурированная сетка канала (для тестов и задач во внутренних течениях).</summary>
     public static Mesh2D Rectangle(Vec2 min, Vec2 max, int nx, int ny, double yGrowth = 1.0,
-        string left = "inlet", string right = "outlet", string bottom = "bottom", string top = "top", Func<double, double>? bottomShape = null)
+        string left = "inlet", string right = "outlet", string bottom = "bottom", string top = "top", Func<double, double>? bottomShape = null,
+        double cluster = 0)
     {
         var nodes = new List<Vec2>();
         double[] ys = new double[ny + 1];
-        if (Math.Abs(yGrowth - 1) < 1e-12) for (int j = 0; j <= ny; j++) ys[j] = (double)j / ny;
+        if (cluster > 0) for (int j = 0; j <= ny; j++) ys[j] = TanhCluster((double)j / ny, cluster);
+        else if (Math.Abs(yGrowth - 1) < 1e-12) for (int j = 0; j <= ny; j++) ys[j] = (double)j / ny;
         else { double s = 0; var h = new double[ny]; for (int j = 0; j < ny; j++) { h[j] = Math.Pow(yGrowth, j); s += h[j]; } double a = 0; for (int j = 0; j < ny; j++) { ys[j] = a / s; a += h[j]; } ys[ny] = 1; }
         for (int j = 0; j <= ny; j++)
             for (int i = 0; i <= nx; i++)
             {
-                double x = min.X + (max.X - min.X) * i / nx;
+                double xi = (double)i / nx;
+                double x = min.X + (max.X - min.X) * (cluster > 0 ? TanhCluster(xi, cluster) : xi);
                 double yb = min.Y + (bottomShape?.Invoke(x) ?? 0);
                 nodes.Add(new Vec2(x, yb + (max.Y - yb) * ys[j]));
             }
@@ -358,6 +361,13 @@ public static class StructuredGenerator
         }
         return new Mesh2D(nodes, cells, Tag);
     }
+
+    /// <summary>
+    /// Симметричное сгущение к обоим концам отрезка [0, 1]: s(ξ) = ½·(1 + tanh(δ·(ξ − ½))/tanh(δ/2)), δ — параметр
+    /// (δ → 0 — равномерно; δ = 3 — шаг у стенки в ~3.3 раза меньше равномерного).
+    /// </summary>
+    public static double TanhCluster(double xi, double delta) =>
+        delta > 1e-9 ? 0.5 * (1 + Math.Tanh(delta * (xi - 0.5)) / Math.Tanh(0.5 * delta)) : xi;
 
     internal static long Key(int a, int b) => EdgeKey.Of(a, b);
 }

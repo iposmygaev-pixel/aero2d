@@ -12,6 +12,38 @@ public static class Reports
     private static readonly CultureInfo Ci = CultureInfo.InvariantCulture;
 
     /// <summary>Силы и коэффициенты текущего решения; <paramref name="iterations"/> — номер итерации для подписи.</summary>
+    /// <summary>
+    /// Число для подписи: точная степень десяти — «10⁵», большие и малые — «2.5·10⁶» (три значащие цифры),
+    /// остальные — четыре значащие цифры.
+    /// </summary>
+    public static string Sci(double v)
+    {
+        if (!double.IsFinite(v) || v == 0) return v.ToString("G4", Ci);
+        int e = (int)Math.Floor(Math.Log10(Math.Abs(v)));
+        if (e is >= -2 and <= 3) return v.ToString("G4", Ci);
+        double m = v / Math.Pow(10, e);
+        if (Math.Abs(m) >= 9.995) { m /= 10; e++; }
+        string pow = "10" + string.Concat(e.ToString(Ci).Select(ch => ch == '-' ? '⁻' : "⁰¹²³⁴⁵⁶⁷⁸⁹"[ch - '0']));
+        return Math.Abs(Math.Abs(m) - 1) < 5e-4 ? (m < 0 ? "−" : "") + pow : m.ToString("0.##", Ci) + "·" + pow;
+    }
+
+    /// <summary>
+    /// Теплообмен стенок: тепловой поток зоны Q (Вт на 1 м размаха), средние q̄ и T_w, среднее число Нуссельта
+    /// по опорной длине и температуре (для каверны с естественной конвекцией — сравнение с де Валь Дэвисом).
+    /// </summary>
+    public static string HeatTransfer(FvSolver sv)
+    {
+        var sb = new StringBuilder();
+        var s = sv.Setup;
+        sb.AppendLine(string.Create(Ci, $"Теплообмен стенок (T_ref = {s.Reference.Temperature:G5} К, L = {s.Reference.Length:G4} м)"));
+        foreach (var b in s.Boundaries.Where(b => b.Type == BcType.Wall && sv.Mesh.FindZone(b.Zone) != null))
+        {
+            var (q, tw, nu) = sv.ZoneHeatTransfer(b.Zone);
+            sb.AppendLine(string.Create(Ci, $"  {b.Zone,-14} Q = {sv.ZoneHeatFlow(b.Zone),12:G6} Вт/м, q̄ = {q,11:G5} Вт/м², T_w = {tw,9:G6} К, Nu = {nu:G5}"));
+        }
+        return sb.ToString().TrimEnd();
+    }
+
     public static string Forces(ForceCoefficients f, ReferenceValues rf, int iterations)
     {
         var sb = new StringBuilder();
