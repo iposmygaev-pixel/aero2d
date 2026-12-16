@@ -49,11 +49,11 @@ public sealed class Mesh2D
     public int[]? CellLevel { get; set; }
     public int Level(int c) => CellLevel?[c] ?? 0;
 
-    /// <summary>Имена зон граничных рёбер: ключ ребра (DelaunayMesher.Key) → имя зоны.</summary>
+    /// <summary>Имена зон граничных рёбер: ключ ребра (EdgeKey.Of) → имя зоны.</summary>
     public Dictionary<long, string> BoundaryTags()
     {
-        var d = new Dictionary<long, string>();
-        for (int f = InternalFaceCount; f < FaceCount; f++) d[DelaunayMesher.Key(FaceN0[f], FaceN1[f])] = Zones[FaceZoneId[f]].Name;
+        var d = EdgeKey.Map<string>();
+        for (int f = InternalFaceCount; f < FaceCount; f++) d[EdgeKey.Of(FaceN0[f], FaceN1[f])] = Zones[FaceZoneId[f]].Name;
         return d;
     }
 
@@ -80,33 +80,52 @@ public sealed class Mesh2D
         return 0.5 * a;
     }
 
+    /// <summary>
+    /// Грани по рёбрам ячеек за линейное время без хэширования: рёбра раскладываются по меньшему узлу (сортировка
+    /// подсчётом), повтор ребра ищется среди немногих рёбер того же узла. Грань получает номер по первому появлению
+    /// (в порядке ячеек), затем грани упорядочиваются: внутренние, потом граничные по зонам.
+    /// </summary>
     private void BuildFaces(Func<int, int, string?> boundaryTag)
     {
-        var map = new Dictionary<long, int>();
-        var n0 = new List<int>(); var n1 = new List<int>(); var own = new List<int>(); var nei = new List<int>();
-        for (int c = 0; c < Cells.Length; c++)
+        int nn = Nodes.Length, nc = Cells.Length;
+        var start = new int[nn + 1];
+        foreach (var cell in Cells)
+            for (int k = 0; k < cell.Length; k++)
+            {
+                int a = cell[k], b = cell[(k + 1) % cell.Length];
+                if ((uint)a >= (uint)nn || (uint)b >= (uint)nn) throw new InvalidOperationException($"Номер узла вне диапазона: {a}-{b}");
+                start[Math.Min(a, b) + 1]++;
+            }
+        for (int i = 0; i < nn; i++) start[i + 1] += start[i];
+        int total = start[nn];
+        var fill = new int[nn]; Array.Copy(start, fill, nn);
+        var slotHi = new int[total]; var slotFace = new int[total];
+        var n0 = new int[total]; var n1 = new int[total]; var own = new int[total]; var nei = new int[total];
+        int nf0 = 0;
+        for (int c = 0; c < nc; c++)
         {
             var cell = Cells[c];
             for (int k = 0; k < cell.Length; k++)
             {
                 int a = cell[k], b = cell[(k + 1) % cell.Length];
-                long key = a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
-                if (map.TryGetValue(key, out int f))
+                int lo = Math.Min(a, b), hi = Math.Max(a, b), f = -1;
+                for (int q = start[lo]; q < fill[lo]; q++) if (slotHi[q] == hi) { f = slotFace[q]; break; }
+                if (f >= 0)
                 {
                     if (nei[f] >= 0) throw new InvalidOperationException($"Неманифолдное ребро {a}-{b}");
                     nei[f] = c;
                 }
                 else
                 {
-                    map[key] = n0.Count;
-                    n0.Add(a); n1.Add(b); own.Add(c); nei.Add(-1);
+                    slotHi[fill[lo]] = hi; slotFace[fill[lo]++] = nf0;
+                    n0[nf0] = a; n1[nf0] = b; own[nf0] = c; nei[nf0] = -1; nf0++;
                 }
             }
         }
-        // Упорядочить: внутренние, затем граничные по зонам
+        // Упорядочить: внутренние, затем граничные по зонам (устойчиво — внутри группы по номеру)
         var zoneIndex = new Dictionary<string, int>();
-        var bzone = new int[n0.Count];
-        for (int f = 0; f < n0.Count; f++)
+        var bzone = new int[nf0];
+        for (int f = 0; f < nf0; f++)
         {
             if (nei[f] >= 0) { bzone[f] = -1; continue; }
             string name = boundaryTag(n0[f], n1[f]) ?? DefaultZone;
@@ -114,19 +133,23 @@ public sealed class Mesh2D
             bzone[f] = z;
             Zones[z].FaceCount++;
         }
-        var order = Enumerable.Range(0, n0.Count).OrderBy(f => bzone[f]).ThenBy(f => f).ToArray();
-        int nf = order.Length;
-        FaceN0 = new int[nf]; FaceN1 = new int[nf]; Owner = new int[nf]; Neighbour = new int[nf]; FaceZoneId = new int[nf];
-        for (int i = 0; i < nf; i++)
+        var pos = new int[Zones.Count + 2];
+        for (int f = 0; f < nf0; f++) pos[bzone[f] + 2]++;
+        for (int z = 0; z <= Zones.Count; z++) pos[z + 1] += pos[z];
+        InternalFaceCount = pos[1];
+        FaceN0 = new int[nf0]; FaceN1 = new int[nf0]; Owner = new int[nf0]; Neighbour = new int[nf0]; FaceZoneId = new int[nf0];
+        for (int f = 0; f < nf0; f++)
         {
-            int f = order[i];
+            int i = pos[bzone[f] + 1]++;
             FaceN0[i] = n0[f]; FaceN1[i] = n1[f]; Owner[i] = own[f]; Neighbour[i] = nei[f]; FaceZoneId[i] = bzone[f];
         }
-        InternalFaceCount = bzone.Count(z => z < 0);
-        var cf = new List<int>[Cells.Length];
-        for (int c = 0; c < cf.Length; c++) cf[c] = new List<int>(4);
-        for (int f = 0; f < nf; f++) { cf[Owner[f]].Add(f); if (Neighbour[f] >= 0) cf[Neighbour[f]].Add(f); }
-        CellFaces = cf.Select(l => l.ToArray()).ToArray();
+        var count = new int[nc];
+        for (int f = 0; f < nf0; f++) { count[Owner[f]]++; if (Neighbour[f] >= 0) count[Neighbour[f]]++; }
+        var cf = new int[nc][];
+        for (int c = 0; c < nc; c++) cf[c] = new int[count[c]];
+        Array.Clear(count);
+        for (int f = 0; f < nf0; f++) { cf[Owner[f]][count[Owner[f]]++] = f; if (Neighbour[f] >= 0) cf[Neighbour[f]][count[Neighbour[f]]++] = f; }
+        CellFaces = cf;
     }
 
     private void ComputeGeometry()

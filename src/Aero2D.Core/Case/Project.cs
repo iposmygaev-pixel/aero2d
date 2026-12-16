@@ -354,7 +354,7 @@ public static class CaseIO
         {
             var nodes = new List<Vec2>();
             for (int i = 0; i + 1 < md.Xy.Length; i += 2) nodes.Add(new Vec2(md.Xy[i], md.Xy[i + 1]));
-            var tags = new Dictionary<long, string>();
+            var tags = EdgeKey.Map<string>();
             for (int i = 0; i + 2 < md.Boundary.Length; i += 3) tags[DelaunayMesher.Key(md.Boundary[i], md.Boundary[i + 1])] = md.Zones[md.Boundary[i + 2]];
             p.Mesh = new Mesh2D(nodes, md.Cells, (a, b) => tags.TryGetValue(DelaunayMesher.Key(a, b), out var z) ? z : null);
             if (md.Levels is { } lv && lv.Length == p.Mesh.CellCount) p.Mesh.CellLevel = lv;

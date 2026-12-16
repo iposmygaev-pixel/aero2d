@@ -57,7 +57,7 @@ public partial class MainWindow
         TaskTitle.Text = "Управление решением";
         var g = NewGrid();
         g.AddObject(s.Controls, "TimeScheme", "Cfl", "CflMax", "CflRamp", "FirstOrderIterations");
-        if (s.Controls.TimeScheme == TimeScheme.ImplicitGmres) g.AddObject(s.Controls, "MatrixFree", "GmresRestart", "GmresMaxIterations", "GmresTolerance", "LineOrdering", "LowMachPreconditioning", "Multigrid");
+        if (s.Controls.TimeScheme == TimeScheme.ImplicitGmres) g.AddObject(s.Controls, "MatrixFree", "GmresRestart", "GmresMaxIterations", "GmresTolerance", "PreconditionerFill", "LineOrdering", "LowMachPreconditioning", "Multigrid");
         if (s.Controls.TimeScheme == TimeScheme.ImplicitGmres && s.Controls.MatrixFree) g.AddObject(s.Controls, "PreconditionerReuse");
         if (s.Controls.TimeScheme == TimeScheme.ImplicitLuSgs) g.AddObject(s.Controls, "ImplicitSweeps");
         if (s.Solver == SolverKind.PressureBasedIncompressible) g.AddObject(s.Controls, "ArtificialCompressibility");
@@ -67,13 +67,13 @@ public partial class MainWindow
         g.Changed += n => { SetupChanged(); if (n == "TimeScheme") ShowPage(tag); };
         Note(s.Controls.TimeScheme switch
         {
-            TimeScheme.ImplicitGmres => "Ньютон–Крылов: GMRES с ILU(0) якобиана первого порядка; в безматричном режиме GMRES работает с точным якобианом второго порядка (устойчивее, особенно на треугольных сетках, но итерация дороже). CFL растёт до максимального — сходимость за десятки–сотни итераций. " +
-                "Ускорение: ILU(0) исключает ячейки по линиям пограничного слоя и по направлению потока; предобусловливание малых M (Вайсс–Смит, только в псевдовремени, решение не меняется) допускает CFL до ~1000 при M < 0.3. Многосеточный предобуславливатель — экспериментальный.",
+            TimeScheme.ImplicitGmres => "Ньютон–Крылов: GMRES с ILU(k) якобиана первого порядка; в безматричном режиме GMRES работает с точным якобианом второго порядка (устойчивее, особенно на треугольных сетках, но итерация дороже). CFL растёт до максимального — сходимость за десятки–сотни итераций. " +
+                "Ускорение: ILU(1) без модели турбулентности сокращает время расчёта на 10–40 %; ILU исключает ячейки по линиям пограничного слоя и по направлению потока; предобусловливание малых M (Вайсс–Смит, только в псевдовремени, решение не меняется) допускает CFL до ~1000 при M < 0.3. Многосеточный предобуславливатель — экспериментальный.",
             TimeScheme.ImplicitLuSgs => "LU-SGS: дешёвая неявная схема, CFL до ~10–50.",
             _ => "Явная схема Рунге–Кутты: CFL ≤ 2, медленная сходимость; для проверки и отладки.",
         });
-        Note($"Параллельный счёт: невязка, сборка якобиана, ILU(0) (по подобластям сетки) и GMRES выполняются на {Par.Resolve(s.Controls.Threads)} из {Environment.ProcessorCount} логических ядер. " +
-             "Результат не зависит от числа потоков. Сетка крупнее ~5 тыс. ячеек разбивается на подобласти для параллельного ILU(0).");
+        Note($"Параллельный счёт: невязка, сборка якобиана, ILU (по подобластям сетки) и GMRES выполняются на {Par.Resolve(s.Controls.Threads)} из {Environment.ProcessorCount} логических ядер. " +
+             "Результат не зависит от числа потоков. Сетка крупнее ~5 тыс. ячеек разбивается на подобласти для параллельного ILU.");
     }
 
     private void PageUnsteady(string tag)
@@ -160,7 +160,7 @@ public partial class MainWindow
         if (_p.Solver != null)
         {
             var t0 = _p.Solver.Timing;
-            Note(string.Create(Ci, $"Время по этапам (с): сборка якобиана {t0[0] / 1000:F1}, ILU(0) {t0[1] / 1000:F1}, GMRES {t0[2] / 1000:F1}, невязка {t0[3] / 1000:F1}; потоков {Par.Resolve(_p.Setup.Controls.Threads)}"));
+            Note(string.Create(Ci, $"Время по этапам (с): сборка якобиана {t0[0] / 1000:F1}, ILU {t0[1] / 1000:F1}, GMRES {t0[2] / 1000:F1}, невязка {t0[3] / 1000:F1}; потоков {Par.Resolve(_p.Setup.Controls.Threads)}"));
         }
     }
 

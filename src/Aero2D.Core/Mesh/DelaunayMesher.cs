@@ -20,7 +20,7 @@ public sealed class DelaunayMesher
     // ---- сегменты ----
     private sealed class Seg { public int A, B, Orig; public string Zone = ""; }
     private readonly List<Seg> _segs = new();
-    private readonly Dictionary<long, Seg> _segByKey = new();
+    private readonly Dictionary<long, Seg> _segByKey = EdgeKey.Map<Seg>();
     private bool _walls;
 
     private readonly List<Polyline> _outer = new();
@@ -53,7 +53,7 @@ public sealed class DelaunayMesher
     {
         public List<Vec2> Nodes = new();
         public List<int[]> Triangles = new();
-        public Dictionary<long, string> BoundaryTags = new();
+        public Dictionary<long, string> BoundaryTags = EdgeKey.Map<string>();
         /// <summary>Для каждого исходного сегмента — цепочка узлов (после дробления), от A к B.</summary>
         public List<int[]> SegmentChains = new();
     }
@@ -331,7 +331,7 @@ public sealed class DelaunayMesher
 
     private HashSet<long> EdgeSet()
     {
-        var set = new HashSet<long>();
+        var set = EdgeKey.Set();
         for (int t = 0; t < _alive.Count; t++)
             if (_alive[t]) for (int k = 0; k < 3; k++) set.Add(Key(_v[3 * t + k], _v[3 * t + (k + 1) % 3]));
         return set;
@@ -361,5 +361,5 @@ public sealed class DelaunayMesher
         return (new(x0, y0), new(x1, y1));
     }
 
-    public static long Key(int a, int b) => a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
+    public static long Key(int a, int b) => EdgeKey.Of(a, b);
 }

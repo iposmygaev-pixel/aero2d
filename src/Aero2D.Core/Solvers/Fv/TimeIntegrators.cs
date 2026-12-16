@@ -122,7 +122,7 @@ public sealed class LuSgsIntegrator : ITimeIntegrator
 
 /// <summary>
 /// Неявная схема Ньютона–Крылова: якобиан первого порядка (конечные разности по граням, включая
-/// двухточечный вязкий поток), ILU(0), GMRES с правым предобуславливанием.
+/// двухточечный вязкий поток), ILU(k), GMRES с правым предобуславливанием.
 /// </summary>
 public sealed class NewtonKrylovIntegrator : ITimeIntegrator
 {
@@ -171,7 +171,13 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
     /// <summary>Число шагов, на которых предобуславливатель взят с предыдущего шага.</summary>
     public int PreconditionerReuses { get; private set; }
 
-    /// <summary>Якобиан первого порядка с псевдовременным членом и его ILU(0) (или многосеточный цикл).</summary>
+    /// <summary>
+    /// Заполнение ILU снижено до ILU(0) до конца расчёта: GMRES с ILU(k) разрушился (нечисловая поправка или рост
+    /// невязки системы — множители неполного разложения с заполнением неустойчивы на этой матрице).
+    /// </summary>
+    public bool FillReduced { get; private set; }
+
+    /// <summary>Якобиан первого порядка с псевдовременным членом и его ILU(k) (или многосеточный цикл).</summary>
     private void AssemblePreconditioner(FvSolver s, BlockSparse J)
     {
         var mesh = s.Mesh;
@@ -274,7 +280,11 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
             _mg.Update();
             J.Preconditioner = _mg.Apply;
         }
-        else { J.FactorIlu0(); J.Preconditioner = null; }
+        else
+        {
+            J.FillLevel = FillReduced ? 0 : s.Setup.Controls.IluFillFor(s.NVar > s.Flow.NFlow);
+            J.FactorIlu(); J.Preconditioner = null;
+        }
     }
 
     private double[]? _rhs, _dW;
@@ -295,11 +305,14 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
         s.LastLinearResidual = J.LastRelativeResidual;
         // разрушение предобуславливателя (неустойчивые множители ILU) даёт нечисловую поправку: шаг пропускается,
         // невязка системы считается несниженной — CFL уменьшится
-        if (!double.IsFinite(s.LastLinearResidual) || dW.Any(x => !double.IsFinite(x)))
+        bool broken = !double.IsFinite(s.LastLinearResidual) || dW.Any(x => !double.IsFinite(x));
+        if (broken)
         {
             Array.Clear(dW);
             s.LastLinearResidual = 1;
         }
+        // GMRES не увеличивает невязку системы; её рост — признак неустойчивых множителей ILU(k): дальше ILU(0)
+        if (J.FillLevel > 0 && J.Preconditioner == null && (broken || J.LastRelativeResidual > 2)) FillReduced = true;
         s.Timing[2] += _sw.Elapsed.TotalMilliseconds; _sw.Restart();
         s.ApplyUpdate(dW, ctl.UnderRelaxation);
     }

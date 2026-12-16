@@ -151,7 +151,7 @@ public static class Labels
         // Управление
         ["SolutionControls.TimeScheme"] = "Схема по псевдовремени", ["SolutionControls.GmresRestart"] = "GMRES: перезапуск",
         ["SolutionControls.GmresMaxIterations"] = "GMRES: макс. итераций", ["SolutionControls.GmresTolerance"] = "GMRES: относит. точность", ["SolutionControls.MatrixFree"] = "Безматричный якобиан",
-        ["SolutionControls.LineOrdering"] = "ILU(0): порядок по линиям и потоку", ["SolutionControls.Multigrid"] = "Многосеточный предобуславливатель",
+        ["SolutionControls.LineOrdering"] = "ILU: порядок по линиям и потоку", ["SolutionControls.PreconditionerFill"] = "ILU: уровень заполнения", ["SolutionControls.Multigrid"] = "Многосеточный предобуславливатель",
         ["SolutionControls.LowMachPreconditioning"] = "Предобусловливание малых M",
         ["SolutionControls.ImplicitSweeps"] = "LU-SGS: проходов", ["SolutionControls.Cfl"] = "Число Куранта (начальное)",
         ["SolutionControls.CflMax"] = "Число Куранта (макс.)", ["SolutionControls.CflRamp"] = "Рост CFL за итерацию",
@@ -204,7 +204,7 @@ public static class Labels
         ["ViscousModel.SpalartAllmaras"] = "Спаларт–Аллмарас (RANS)", ["ViscousModel.KOmegaSst"] = "k-ω SST (RANS)", ["ViscousModel.TransitionSst"] = "SST + переход γ–Reθ",
         ["FluxScheme.Roe"] = "Роу", ["FluxScheme.Rusanov"] = "Русанов", ["FluxScheme.AusmPlusUp"] = "AUSM+-up", ["FluxScheme.Hllc"] = "HLLC",
         ["SpatialOrder.First"] = "Первый, против потока", ["SpatialOrder.Second"] = "Второй, против потока",
-        ["TimeScheme.ImplicitGmres"] = "Неявная, Ньютон–Крылов (GMRES+ILU0)", ["TimeScheme.ImplicitLuSgs"] = "Неявная, LU-SGS",
+        ["TimeScheme.ImplicitGmres"] = "Неявная, Ньютон–Крылов (GMRES+ILU)", ["TimeScheme.ImplicitLuSgs"] = "Неявная, LU-SGS",
         ["TimeScheme.ExplicitRungeKutta"] = "Явная, Рунге–Кутта 4 ст.",
         ["GradientStencil.Auto"] = "Авто (треугольники — по узлам)", ["GradientStencil.Faces"] = "По граням", ["GradientStencil.Nodes"] = "По узлам",
         ["LimiterKind.None"] = "Нет", ["LimiterKind.Venkatakrishnan"] = "Венкатакришнан", ["LimiterKind.Barth"] = "Барт–Йесперсен",
@@ -214,6 +214,8 @@ public static class Labels
         ["BoundaryCondition.MassFlux"] = "Плотность потока массы G, кг/(с·м²)", ["BcType.Interior"] = "Внутренняя",
         ["MeshDensity.Coarse"] = "Грубая (быстро)", ["MeshDensity.Medium"] = "Средняя", ["MeshDensity.Fine"] = "Подробная",
         ["ViscosityLaw.Constant"] = "Постоянная", ["ViscosityLaw.Sutherland"] = "Сазерленд",
+        ["IluFillLevel.Auto"] = "Авто: ILU(1), с турбулентностью ILU(0)", ["IluFillLevel.Ilu0"] = "ILU(0)", ["IluFillLevel.Ilu1"] = "ILU(1)",
+        ["IluFillLevel.Ilu2"] = "ILU(2)", ["IluFillLevel.Ilu3"] = "ILU(3)",
     };
 
     /// <summary>Подписи значений на английском, где имя в коде не читается (k-ω SST, AUSM+-up).</summary>
@@ -223,11 +225,13 @@ public static class Labels
         ["ViscousModel.SpalartAllmaras"] = "Spalart–Allmaras (RANS)", ["ViscousModel.KOmegaSst"] = "k-ω SST (RANS)",
         ["ViscousModel.TransitionSst"] = "SST + γ–Reθ transition", ["FluxScheme.AusmPlusUp"] = "AUSM+-up", ["FluxScheme.Hllc"] = "HLLC",
         ["MeshKind.OGrid"] = "Structured O-grid", ["MeshKind.CGrid"] = "Structured C-grid", ["BodySource.Naca"] = "NACA airfoil",
-        ["BodySource.Cst"] = "CST airfoil", ["BodySource.Parsec"] = "PARSEC airfoil", ["TimeScheme.ImplicitGmres"] = "Implicit, Newton–Krylov (GMRES+ILU0)",
+        ["BodySource.Cst"] = "CST airfoil", ["BodySource.Parsec"] = "PARSEC airfoil", ["TimeScheme.ImplicitGmres"] = "Implicit, Newton–Krylov (GMRES+ILU)",
         ["TimeScheme.ImplicitLuSgs"] = "Implicit, LU-SGS", ["TimeScheme.ExplicitRungeKutta"] = "Explicit, Runge–Kutta",
         ["TimeOrder.FirstOrder"] = "BDF1", ["TimeOrder.SecondOrder"] = "BDF2", ["DesignObjective.LiftToDrag"] = "Cl/Cd",
         ["DesignObjective.Lift"] = "Cl", ["DesignObjective.Drag"] = "Cd", ["DesignObjective.Moment"] = "Cm",
         ["SeriesParameter.AngleOfAttack"] = "Angle of attack α",
+        ["IluFillLevel.Auto"] = "Auto: ILU(1), ILU(0) with turbulence", ["IluFillLevel.Ilu0"] = "ILU(0)", ["IluFillLevel.Ilu1"] = "ILU(1)",
+        ["IluFillLevel.Ilu2"] = "ILU(2)", ["IluFillLevel.Ilu3"] = "ILU(3)",
     };
 
     /// <summary>Подпись свойства: по-русски из словаря, по-английски — имя свойства в читаемом виде.</summary>

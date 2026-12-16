@@ -124,7 +124,7 @@ public static class UnstructuredGenerator
 
         var nodes = res.Nodes;
         var cells = new List<int[]>(res.Triangles);
-        var tags = new Dictionary<long, string>(res.BoundaryTags);
+        var tags = EdgeKey.Map(res.BoundaryTags);
 
         // Призматические слои: добавить четырёхугольники, сшить с треугольниками по цепочкам сегментов
         if (layerData.Count > 0)

@@ -1262,14 +1262,14 @@ AUSM+-up: расщепление на конвективный поток и д�
 = Rusanov: the most dissipative and most robust scheme; smears boundary layers and shocks.
 Для несжимаемого решателя схемы AUSM+-up и HLLC заменяются схемой Роу для искусственной сжимаемости.
 = For the incompressible solver, AUSM+-up and HLLC are replaced by the artificial-compressibility Roe scheme.
-Ньютон–Крылов: GMRES с ILU(0) якобиана первого порядка; в безматричном режиме GMRES работает с точным якобианом второго порядка (устойчивее, особенно на треугольных сетках, но итерация дороже). CFL растёт до максимального — сходимость за десятки–сотни итераций. Ускорение: ILU(0) исключает ячейки по линиям пограничного слоя и по направлению потока; предобусловливание малых M (Вайсс–Смит, только в псевдовремени, решение не меняется) допускает CFL до ~1000 при M < 0.3. Многосеточный предобуславливатель — экспериментальный.
-= Newton–Krylov: GMRES with ILU(0) of the first-order Jacobian; in matrix-free mode GMRES works with the exact second-order Jacobian (more robust, especially on triangular meshes, but each iteration costs more). CFL grows to the maximum — convergence in tens to hundreds of iterations. Acceleration: ILU(0) eliminates cells along boundary-layer lines and along the flow; low-Mach preconditioning (Weiss–Smith, pseudo-time only, the solution is unchanged) allows CFL up to ~1000 at M < 0.3. The multigrid preconditioner is experimental.
+Ньютон–Крылов: GMRES с ILU(k) якобиана первого порядка; в безматричном режиме GMRES работает с точным якобианом второго порядка (устойчивее, особенно на треугольных сетках, но итерация дороже). CFL растёт до максимального — сходимость за десятки–сотни итераций. Ускорение: ILU(1) без модели турбулентности сокращает время расчёта на 10–40 %; ILU исключает ячейки по линиям пограничного слоя и по направлению потока; предобусловливание малых M (Вайсс–Смит, только в псевдовремени, решение не меняется) допускает CFL до ~1000 при M < 0.3. Многосеточный предобуславливатель — экспериментальный.
+= Newton–Krylov: GMRES with ILU(k) of the first-order Jacobian; in matrix-free mode GMRES works with the exact second-order Jacobian (more robust, especially on triangular meshes, but each iteration costs more). CFL grows to the maximum — convergence in tens to hundreds of iterations. Acceleration: ILU(1) without a turbulence model cuts the run time by 10–40 %; ILU eliminates cells along boundary-layer lines and along the flow; low-Mach preconditioning (Weiss–Smith, pseudo-time only, the solution is unchanged) allows CFL up to ~1000 at M < 0.3. The multigrid preconditioner is experimental.
 LU-SGS: дешёвая неявная схема, CFL до ~10–50.
 = LU-SGS: cheap implicit scheme, CFL up to ~10–50.
 Явная схема Рунге–Кутты: CFL ≤ 2, медленная сходимость; для проверки и отладки.
 = Explicit Runge–Kutta scheme: CFL ≤ 2, slow convergence; for verification and debugging.
-Параллельный счёт: невязка, сборка якобиана, ILU(0) (по подобластям сетки) и GMRES выполняются на {0} из {1} логических ядер. Результат не зависит от числа потоков. Сетка крупнее ~5 тыс. ячеек разбивается на подобласти для параллельного ILU(0).
-= Parallel computing: residual, Jacobian assembly, ILU(0) (by mesh subdomains) and GMRES run on {0} of {1} logical cores. The result does not depend on the number of threads. Meshes larger than ~5 thousand cells are split into subdomains for parallel ILU(0).
+Параллельный счёт: невязка, сборка якобиана, ILU (по подобластям сетки) и GMRES выполняются на {0} из {1} логических ядер. Результат не зависит от числа потоков. Сетка крупнее ~5 тыс. ячеек разбивается на подобласти для параллельного ILU.
+= Parallel computing: residual, Jacobian assembly, ILU (by mesh subdomains) and GMRES run on {0} of {1} logical cores. The result does not depend on the number of threads. Meshes larger than ~5 thousand cells are split into subdomains for parallel ILU.
 Стационарный расчёт: итерации по псевдовремени до сходимости.
 = Steady calculation: pseudo-time iterations until convergence.
 Двойной шаг по времени: производная по физическому времени аппроксимируется неявно (BDF2 — второй порядок, первый шаг — BDF1), на каждом шаге решатель выполняет внутренние итерации по псевдовремени. Внутренние итерации прекращаются, когда сумма нормированных невязок уменьшилась в 1/«допуск» раз. Шаг выбирают так, чтобы на период процесса приходилось 30–100 шагов.
@@ -1294,8 +1294,8 @@ LU-SGS: дешёвая неявная схема, CFL до ~10–50.
 = The solution will be initialized automatically.
 Текущая итерация: {0}. Расчёт продолжится с текущего поля.
 = Current iteration: {0}. The calculation will continue from the current field.
-Время по этапам (с): сборка якобиана {0}, ILU(0) {1}, GMRES {2}, невязка {3}; потоков {4}
-= Time by stage (s): Jacobian assembly {0}, ILU(0) {1}, GMRES {2}, residual {3}; threads {4}
+Время по этапам (с): сборка якобиана {0}, ILU {1}, GMRES {2}, невязка {3}; потоков {4}
+= Time by stage (s): Jacobian assembly {0}, ILU {1}, GMRES {2}, residual {3}; threads {4}
 Метод Хесса–Смита (источники + вихрь, условие Кутты) с поправкой Кармана–Цяня; пограничный слой: Туэйтс → переход по Мишелю → турбулентный слой Хеда; сопротивление по Сквайру–Янгу. Расчёт занимает доли секунды. Угол атаки отсчитывается от хорды профиля «Тело 1» без угла установки.
 = Hess–Smith method (sources + vortex, Kutta condition) with the Kármán–Tsien correction; boundary layer: Thwaites → Michel transition → Head turbulent layer; drag by Squire–Young. The calculation takes a fraction of a second. The angle of attack is measured from the chord of airfoil «Body 1» without incidence.
 Взять α, M, Re из постановки

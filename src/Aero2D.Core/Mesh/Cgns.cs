@@ -243,7 +243,7 @@ public static class Cgns
         int N(long k) => k >= 1 && k <= nv ? node[k - 1] : throw new InvalidDataException($"CGNS: номер узла {k} вне диапазона 1…{nv} в зоне «{Name(z)}»");
 
         var edgeOfElement = new Dictionary<long, long>(); // номер элемента → ключ ребра
-        var edgeSection = new Dictionary<long, string>();
+        var edgeSection = EdgeKey.Map<string>();
         foreach (var e in Groups(z).Where(g => Label(g) == "Elements_t"))
         {
             var hdr = Ints(e) ?? throw new InvalidDataException($"CGNS: раздел «{Name(e)}» без типа элементов");
@@ -313,14 +313,15 @@ public static class Cgns
     /// <summary>Рёбра, принадлежащие одной ячейке (граница), плюс заданные отрезками.</summary>
     private static HashSet<long> BoundaryEdges(MeshImport.RawMesh raw, IEnumerable<long> bars)
     {
-        var count = new Dictionary<long, int>();
+        var count = EdgeKey.Map<int>();
         foreach (var c in raw.Cells)
             for (int k = 0; k < c.Length; k++)
             {
                 long key = DelaunayMesher.Key(c[k], c[(k + 1) % c.Length]);
                 count[key] = count.GetValueOrDefault(key) + 1;
             }
-        var set = count.Where(kv => kv.Value == 1).Select(kv => kv.Key).ToHashSet();
+        var set = EdgeKey.Set();
+        foreach (var (key, n) in count) if (n == 1) set.Add(key);
         set.UnionWith(bars);
         return set;
     }

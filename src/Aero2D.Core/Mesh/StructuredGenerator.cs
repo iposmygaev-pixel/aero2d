@@ -174,9 +174,9 @@ public static class StructuredGenerator
         for (int j = 0; j < nj - 1; j++)
             for (int i = 0; i < ni - 1; i++)
                 cells.Add(new[] { id[j, i], id[j + 1, i], id[j + 1, i + 1], id[j, i + 1] });
-        var wallSet = new HashSet<long>();
+        var wallSet = EdgeKey.Set();
         for (int i = teLow; i < teUp; i++) wallSet.Add(Key(id[0, i], id[0, i + 1]));
-        var outletSet = new HashSet<long>();
+        var outletSet = EdgeKey.Set();
         for (int j = 0; j < nj - 1; j++) { outletSet.Add(Key(id[j, 0], id[j + 1, 0])); outletSet.Add(Key(id[j, ni - 1], id[j + 1, ni - 1])); }
         string? Tag(int a, int b)
         {
@@ -359,5 +359,5 @@ public static class StructuredGenerator
         return new Mesh2D(nodes, cells, Tag);
     }
 
-    internal static long Key(int a, int b) => a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
+    internal static long Key(int a, int b) => EdgeKey.Of(a, b);
 }

@@ -20,6 +20,12 @@ public enum SpatialOrder { First, Second }
 
 public enum TimeScheme { ImplicitGmres, ImplicitLuSgs, ExplicitRungeKutta }
 
+/// <summary>
+/// Уровень заполнения неполного разложения ILU(k) предобуславливателя GMRES. Авто: ILU(1) для уравнений Эйлера
+/// и ламинарных течений, ILU(0) с моделью турбулентности.
+/// </summary>
+public enum IluFillLevel { Auto, Ilu0, Ilu1, Ilu2, Ilu3 }
+
 public enum LimiterKind { None, Venkatakrishnan, Barth }
 
 /// <summary>Шаблон МНК-градиента: авто (треугольники — по узлам), по граням, по узлам.</summary>
@@ -243,14 +249,24 @@ public sealed class SolutionControls
     /// </summary>
     public bool MatrixFree { get; set; } = true;
     /// <summary>
-    /// Порядок исключения ILU(0) по линиям сильной связи (цепочки вытянутых ячеек пограничного слоя и следа идут подряд):
+    /// Уровень заполнения неполного разложения ILU(k) предобуславливателя. Заполнение уровня 1 (блоки между соседями
+    /// соседей) делает предобуславливатель ближе к точному обращению на вытянутых ячейках и при большом CFL:
+    /// без модели турбулентности расчёт быстрее на 10–40 %. С моделью турбулентности ILU(1) меняет путь установления
+    /// (на k-ω SST — вплоть до застревания в ламинарном состоянии), поэтому «Авто» берёт для RANS ILU(0).
+    /// </summary>
+    public IluFillLevel PreconditionerFill { get; set; } = IluFillLevel.Auto;
+
+    /// <summary>Уровень k разложения ILU(k) для течения без (false) или с (true) моделью турбулентности.</summary>
+    public int IluFillFor(bool turbulent) => PreconditionerFill == IluFillLevel.Auto ? (turbulent ? 0 : 1) : (int)PreconditionerFill - 1;
+    /// <summary>
+    /// Порядок исключения ILU по линиям сильной связи (цепочки вытянутых ячеек пограничного слоя и следа идут подряд):
     /// предобуславливатель близок к неявному решателю по линиям, GMRES сходится быстрее на сетках с y⁺ ≈ 1. Применяется при M∞ &lt; 0.5.
     /// </summary>
     public bool LineOrdering { get; set; } = true;
     /// <summary>
     /// Многосеточный (агломерационный) предобуславливатель GMRES: ILU(0) — сглаживатель, грубые уровни гасят
     /// глобальные составляющие ошибки. Экспериментальный: на RANS-сетках с y⁺ ≈ 1 V-цикл дороже, а нелинейная
-    /// сходимость не лучше, чем с одним ILU(0) по линиям, поэтому по умолчанию выключен.
+    /// сходимость не лучше, чем с одним ILU по линиям, поэтому по умолчанию выключен.
     /// </summary>
     public bool Multigrid { get; set; } = false;
     /// <summary>
@@ -277,7 +293,7 @@ public sealed class SolutionControls
     /// <summary>Нижняя релаксация (0..1] шага по псевдовремени.</summary>
     public double UnderRelaxation { get; set; } = 1.0;
     /// <summary>
-    /// Число потоков решателя: 0 — все логические ядра. Сборка якобиана, ILU(0), GMRES и невязка выполняются
+    /// Число потоков решателя: 0 — все логические ядра. Сборка якобиана, ILU, GMRES и невязка выполняются
     /// параллельно; результат от числа потоков не зависит (побитово).
     /// </summary>
     public int Threads { get; set; }
@@ -417,6 +433,7 @@ public sealed class FlowSetup
         {
             Need(c.GmresRestart >= 1 && c.GmresMaxIterations >= 1, "Размер базиса и число итераций GMRES должны быть не меньше 1");
             Need(c.GmresTolerance is > 0 and < 1, "Допуск GMRES — от 0 до 1");
+            Need(Enum.IsDefined(c.PreconditionerFill), "Уровень заполнения ILU — авто или от 0 до 3");
             Need(c.PreconditionerReuse >= 1, "Повторное использование предобуславливателя — не меньше 1 шага");
         }
         if (c.TimeScheme == TimeScheme.ImplicitLuSgs) Need(c.ImplicitSweeps >= 1, "Число проходов LU-SGS должно быть не меньше 1");

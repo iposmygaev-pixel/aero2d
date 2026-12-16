@@ -41,7 +41,7 @@ public static class AxisCut
         if (keep.Count == 0) throw new InvalidOperationException("Над осью симметрии нет ячеек сетки.");
 
         // зоны прежних граничных граней по паре узлов
-        var tags = new Dictionary<long, string>();
+        var tags = EdgeKey.Map<string>();
         for (int f = m.InternalFaceCount; f < m.FaceCount; f++)
             tags[DelaunayMesher.Key(m.FaceN0[f], m.FaceN1[f])] = m.Zones[m.FaceZoneId[f]].Name;
 

@@ -57,19 +57,19 @@ public sealed partial class FvSolver
             bh = _zone[Mesh.FaceZoneId[f]];
             BoundaryState(f, qL, qR);
         }
-        double lamC = ConvectiveFlux(f, bh, qL, qR, nx, ny, F, true);
+        // спектральный радиус нужен только для шага по псевдовремени — в возмущённой невязке (безматричное
+        // умножение) он не считается
+        bool lambda = !_perturbing;
+        double lamC = ConvectiveFlux(f, bh, qL, qR, nx, ny, F, lambda);
 
         if (_viscous && (bh == null || bh.HasViscousFlux))
         {
             ViscousFlux(f, cL, cR, nx, ny, bh, Fv);
             for (int k = 0; k < nv; k++) F[k] -= Fv[k];
         }
-        FaceSpectralRadius[f] = 0.5 * lamC + (_viscous ? ViscousLambda(f, cL, cR) : 0);
-        for (int k = 0; k < nv; k++)
-        {
-            double fk = F[k] * FaceArea[f];
-            _faceFlux[f * nv + k] = fk;
-        }
+        if (lambda) FaceSpectralRadius[f] = 0.5 * lamC + (_viscous ? ViscousLambda(f, cL, cR) : 0);
+        double area = FaceArea[f];
+        for (int k = 0; k < nv; k++) _faceFlux[f * nv + k] = F[k] * area;
     }
 
     private bool _perturbing;
