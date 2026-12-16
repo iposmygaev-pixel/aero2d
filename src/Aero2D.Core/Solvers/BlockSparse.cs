@@ -400,31 +400,35 @@ public sealed class BlockSparse
     }
 
     /// <summary>Строка k разложения (в пространстве рангов: столбцы упорядочены по возрастанию).</summary>
-    private void FactorRow(int k)
+    private unsafe void FactorRow(int k)
     {
         int b = B, bb = b * b;
-        var lu = _lu!; var rp = _pRowPtr!; var col = _pCol!; var diag = _pDiag!;
-        Span<double> tmp = stackalloc double[bb];
-        for (int p = rp[k]; p < diag[k]; p++)
+        var rp = _pRowPtr!; var col = _pCol!; var diag = _pDiag!;
+        double* tmp = stackalloc double[bb];
+        int end = rp[k + 1];
+        fixed (double* lu = _lu!)
         {
-            int c = col[p];
-            // L_kc = A_kc * inv(U_cc)  (U_cc хранится уже обращённым)
-            MatMul(lu, p * bb, lu, diag[c] * bb, tmp, b);
-            tmp.CopyTo(lu.AsSpan(p * bb, bb));
-            // A_kj -= L_kc * U_cj для j > c, присутствующих в строке k
-            int q = p + 1;
-            for (int pk = diag[c] + 1; pk < rp[c + 1]; pk++)
+            for (int p = rp[k]; p < diag[k]; p++)
             {
-                int j = col[pk];
-                while (q < rp[k + 1] && col[q] < j) q++;
-                if (q >= rp[k + 1]) break;
-                if (col[q] != j) continue;
-                MatMul(lu, p * bb, lu, pk * bb, tmp, b);
-                for (int t = 0; t < bb; t++) lu[q * bb + t] -= tmp[t];
+                int c = col[p];
+                double* lkc = lu + (long)p * bb;
+                // L_kc = A_kc · inv(U_cc)  (U_cc хранится уже обращённым)
+                BlockKernels.MatMul(lkc, lu + (long)diag[c] * bb, tmp, b);
+                for (int t = 0; t < bb; t++) lkc[t] = tmp[t];
+                // A_kj −= L_kc · U_cj для j > c, присутствующих в строке k
+                int q = p + 1;
+                for (int pk = diag[c] + 1; pk < rp[c + 1]; pk++)
+                {
+                    int j = col[pk];
+                    while (q < end && col[q] < j) q++;
+                    if (q >= end) break;
+                    if (col[q] != j) continue;
+                    BlockKernels.MulSub(lkc, lu + (long)pk * bb, lu + (long)q * bb, b);
+                }
             }
         }
         // Обратить диагональный блок
-        Invert(lu.AsSpan(diag[k] * bb, bb), b);
+        Invert(_lu.AsSpan(diag[k] * bb, bb), b);
     }
 
     public void SolveIlu(ReadOnlySpan<double> rhs, Span<double> x)
@@ -490,17 +494,6 @@ public sealed class BlockSparse
             BlockKernels.MulAdd(lu + (long)diag[k] * bb, s, t, b);
             for (int r = 0; r < b; r++) xp[k * b + r] = t[r];
         }
-    }
-
-    private static void MatMul(double[] A, int ao, double[] Bm, int bo, Span<double> C, int b)
-    {
-        for (int r = 0; r < b; r++)
-            for (int c = 0; c < b; c++)
-            {
-                double s = 0;
-                for (int k = 0; k < b; k++) s += A[ao + r * b + k] * Bm[bo + k * b + c];
-                C[r * b + c] = s;
-            }
     }
 
     /// <summary>Обращение малой матрицы методом Гаусса–Жордана с выбором ведущего элемента.</summary>

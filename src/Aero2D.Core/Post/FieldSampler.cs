@@ -4,9 +4,12 @@ using Aero2D.Core.Mesh;
 namespace Aero2D.Core.Post;
 
 /// <summary>
-/// Выборка поля в произвольной точке: поиск ячейки (равномерная сетка корзин + обход соседей)
-/// и интерполяция узловых значений координатами среднего значения (mean value coordinates).
-/// Интерполяция непрерывна через общие рёбра ячеек и точна в узлах.
+/// Выборка поля в произвольной точке: поиск ячейки и интерполяция узловых значений координатами среднего значения
+/// (mean value coordinates). Интерполяция непрерывна через общие рёбра ячеек и точна в узлах.
+/// <para>Поиск — «прыжок и обход» (Mücke, Saias, Zhu, 1996): от ячейки-подсказки или от ячейки-представителя корзины
+/// равномерной сетки — переход через грань, за которой лежит точка, пока точка не окажется внутри. На сетках со
+/// сгущением к стенке корзина у тела содержит тысячи ячеек, и перебор корзины (теперь — только запасной путь, если
+/// обход упёрся в границу области) был основной стоимостью поиска.</para>
 /// </summary>
 public sealed class FieldSampler
 {
@@ -15,7 +18,11 @@ public sealed class FieldSampler
     private readonly double _dx, _dy;
     private readonly int _nx, _ny;
     private readonly List<int>[] _bins;
+    /// <summary>Начало обхода для корзины: ячейка корзины с центром ближе всего к центру корзины (−1 — пустая).</summary>
+    private readonly int[] _binStart;
     private readonly int[][] _cellNeighbours;
+    /// <summary>Наибольшее число шагов обхода (дальше — перебор корзины).</summary>
+    private readonly int _maxWalk;
 
     public FieldSampler(Mesh2D m)
     {
@@ -41,6 +48,20 @@ public sealed class FieldSampler
                 for (int i = i0; i <= i1; i++)
                     (_bins[j * _nx + i] ??= new List<int>()).Add(c);
         }
+        _binStart = new int[_bins.Length];
+        for (int b = 0; b < _bins.Length; b++)
+        {
+            _binStart[b] = -1;
+            if (_bins[b] == null) continue;
+            var center = new Vec2(_min.X + (b % _nx + 0.5) * _dx, _min.Y + (b / _nx + 0.5) * _dy);
+            double best = double.MaxValue;
+            foreach (int c in _bins[b])
+            {
+                double d = (m.CellCenter[c] - center).LengthSq;
+                if (d < best) { best = d; _binStart[b] = c; }
+            }
+        }
+        _maxWalk = 64 + 4 * (int)Math.Sqrt(m.CellCount);
         _cellNeighbours = new int[m.CellCount][];
         for (int c = 0; c < m.CellCount; c++)
         {
@@ -66,9 +87,43 @@ public sealed class FieldSampler
             foreach (int nb in _cellNeighbours[hint]) if (Inside(nb, p)) return nb;
         }
         if (p.X < _min.X || p.Y < _min.Y || p.X > _min.X + _dx * _nx || p.Y > _min.Y + _dy * _ny) return -1;
-        var bin = _bins[By(p.Y) * _nx + Bx(p.X)];
+        int b = By(p.Y) * _nx + Bx(p.X);
+        var bin = _bins[b];
         if (bin == null) return -1;
+        // обход от подсказки (точка ушла недалеко), затем от представителя корзины
+        if (hint >= 0 && hint < Mesh.CellCount && Walk(hint, p) is var c1 && c1 >= 0) return c1;
+        if (Walk(_binStart[b], p) is var c2 && c2 >= 0) return c2;
         foreach (int c in bin) if (Inside(c, p)) return c;
+        return -1;
+    }
+
+    /// <summary>
+    /// Обход от ячейки c к точке p: переход через грань, по внешнюю сторону которой лежит точка (грани перебираются
+    /// с циклическим сдвигом — обход не зацикливается на невыпуклых конфигурациях). −1 — упёрлись в границу области
+    /// или исчерпали шаги.
+    /// </summary>
+    private int Walk(int c, Vec2 p)
+    {
+        var m = Mesh;
+        for (int step = 0; step < _maxWalk; step++)
+        {
+            var faces = m.CellFaces[c];
+            int next = -1, nf = faces.Length;
+            bool outside = false;
+            for (int kk = 0; kk < nf; kk++)
+            {
+                int f = faces[(kk + step) % nf];
+                bool own = m.Owner[f] == c;
+                var n = own ? m.FaceNormal[f] : -m.FaceNormal[f];
+                if (Vec2.Dot(n, p - m.FaceCenter[f]) <= 0) continue;
+                outside = true;
+                int nb = own ? m.Neighbour[f] : m.Owner[f];
+                if (nb >= 0) { next = nb; break; }
+            }
+            if (!outside) return Inside(c, p) ? c : -1;
+            if (next < 0) return -1;
+            c = next;
+        }
         return -1;
     }
 
