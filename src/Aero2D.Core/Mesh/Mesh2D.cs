@@ -49,11 +49,11 @@ public sealed class Mesh2D
     public int[]? CellLevel { get; set; }
     public int Level(int c) => CellLevel?[c] ?? 0;
 
-    /// <summary>Имена зон граничных рёбер: ключ ребра (DelaunayMesher.Key) → имя зоны.</summary>
+    /// <summary>Имена зон граничных рёбер: ключ ребра (EdgeKey.Of) → имя зоны.</summary>
     public Dictionary<long, string> BoundaryTags()
     {
         var d = EdgeKey.Map<string>();
-        for (int f = InternalFaceCount; f < FaceCount; f++) d[DelaunayMesher.Key(FaceN0[f], FaceN1[f])] = Zones[FaceZoneId[f]].Name;
+        for (int f = InternalFaceCount; f < FaceCount; f++) d[EdgeKey.Of(FaceN0[f], FaceN1[f])] = Zones[FaceZoneId[f]].Name;
         return d;
     }
 
