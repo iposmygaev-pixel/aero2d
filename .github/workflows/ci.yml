@@ -1,5 +1,6 @@
-# Сборка и тесты при каждом изменении; установщики для Windows (.exe), macOS (.dmg) и Linux (.deb, .tar.gz) —
-# в артефактах запуска. При публикации тега v* (например, v0.6.0) создаётся релиз с установщиками.
+# Сборка и тесты при каждом изменении; установщики для Windows (.exe), macOS (.zip, собирается на Linux) и Linux
+# (.deb, .tar.gz) — в артефактах запуска. Образ .dmg собирается на раннере macOS только для тегов v* и по запросу
+# (очередь раннеров macOS на GitHub бывает часами). При публикации тега v* создаётся релиз с установщиками.
 name: CI
 
 on:
@@ -9,6 +10,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      mac_dmg:
+        description: 'Собрать и образ .dmg на раннере macOS'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -87,9 +93,42 @@ jobs:
             artifacts/installer/*.deb
             artifacts/installer/*.tar.gz
 
+  mac-zip:
+    name: Архив macOS (.zip, сборка на Linux)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # SDK .NET 10 подписывает исполняемые файлы для macOS (ad-hoc) на любой ОС; приложение — по-прежнему net8.0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Самопроверка проверки подписей
+        run: python3 build/macho-check.py --self-test
+      - name: Сборка Aero2D.app (Apple Silicon и Intel) и архивов
+        # без подписи хотя бы одного файла Mach-O сборка завершается ошибкой
+        env:
+          REQUIRE_SIGNED: '1'
+        run: |
+          ./build/package-mac-zip.sh osx-arm64
+          ./build/package-mac-zip.sh osx-x64
+      - name: Подписи
+        if: always()
+        run: cat artifacts/publish/*/signatures.txt || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aero2D-macos-zip
+          path: artifacts/installer/*.zip
+
   mac:
     name: Установщик macOS (Apple Silicon, .dmg)
     needs: test
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.mac_dmg
+    # необязательный: архив .zip собирается без раннера macOS
+    continue-on-error: true
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -136,12 +175,15 @@ jobs:
 
   release:
     name: Релиз
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, mac, windows]
+    # образ .dmg — если раннер macOS успел; остальные установщики обязательны
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.linux.result == 'success' && needs.windows.result == 'success' && needs.mac-zip.result == 'success'
+    needs: [linux, mac-zip, mac, windows]
     runs-on: ubuntu-latest
     steps:
+      # только установщики (без результатов тестов и покрытия)
       - uses: actions/download-artifact@v4
         with:
+          pattern: Aero2D-*
           path: dist
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
