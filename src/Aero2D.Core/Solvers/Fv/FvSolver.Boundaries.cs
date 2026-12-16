@@ -22,7 +22,8 @@ public sealed partial class FvSolver
             qb[1] += vg.X; qb[2] += vg.Y;
         }
         else h.StateAt(Mesh.FaceCenter[f], n, qi, qb);
-        if (Turbulence != null && _viscous && h.IsNoSlipWall)
+        if (_wf && h.IsNoSlipWall) Turbulence!.WallFunctionWallValue(qb[_nFlow..], qi[_nFlow..]);
+        else if (Turbulence != null && _viscous && h.IsNoSlipWall)
         {
             int c = Mesh.Owner[f];
             double d = Math.Max(Math.Abs(Vec2.Dot(Mesh.CellCenter[c] - Mesh.FaceCenter[f], n)), 1e-14);
@@ -60,5 +61,6 @@ public sealed partial class FvSolver
             BoundaryState(f, Q.AsSpan(c * NVar, NVar), qb);
             qb.CopyTo(_qb.AsSpan((f - nInt) * NVar, NVar));
         }
+        if (_wf) UpdateWallFunctions();
     }
 }

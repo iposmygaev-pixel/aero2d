@@ -85,12 +85,21 @@ public static class TaskWizard
         if (turbulent) { s.ForceTolerance = 1e-3; s.Controls.CflMax = 1000; }
         if (w.Model is ViscousModel.KOmegaSst or ViscousModel.TransitionSst)
             foreach (var bc in s.Boundaries) { bc.TurbViscosityRatio = 0.01; bc.TurbIntensity = 0.05; }
-        if (w.Model == ViscousModel.KEpsilon) // низкорейнольдсовой k-ε нужна турбулентность набегающего потока
+        if (w.Model == ViscousModel.KEpsilon) // k-ε нужна турбулентность набегающего потока
             foreach (var bc in s.Boundaries) { bc.TurbViscosityRatio = 10; bc.TurbIntensity = 1; }
+        // y⁺ первой ячейки за пределами подслоя — пристенные функции (у k-ε — реализуемый вариант)
+        if (turbulent && w.TargetYPlus >= WallFunctionYPlus)
+        {
+            if (w.Model is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst) s.WallTreatment = WallTreatment.WallFunctions;
+            if (w.Model == ViscousModel.KEpsilon) s.KEpsilonVariant = KEpsilonVariant.Realizable;
+        }
         p.IterationsToRun = turbulent ? 900 : w.Mach > 0.7 ? 400 : 300;
         p.Name = Name(w);
         return p;
     }
+
+    /// <summary>Наименьший y⁺ первой ячейки, при котором мастер включает пристенные функции (SA, SST, k-ε).</summary>
+    public const double WallFunctionYPlus = 15;
 
     /// <summary>
     /// Высота первой ячейки, м. Эйлер — 2·10⁻³ хорды; ламинарное течение — 1/20 толщины пограничного слоя

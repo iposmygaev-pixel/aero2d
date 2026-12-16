@@ -14,6 +14,19 @@ public enum SolverKind
 /// <summary>Модель вязкости; <c>TransitionSst</c> — k-ω SST с моделью перехода γ–Re_θt (Лэнгтри–Ментер).</summary>
 public enum ViscousModel { Inviscid, Laminar, SpalartAllmaras, KOmegaSst, TransitionSst, KEpsilon }
 
+/// <summary>
+/// Обработка течения у стенки в моделях турбулентности: разрешение вязкого подслоя (сетка с y⁺ ≈ 1) или пристенные
+/// функции (y⁺ ≈ 30–300): напряжение трения по закону стенки Сполдинга, ω и ε в пристенной ячейке — по нему же.
+/// </summary>
+public enum WallTreatment { Resolved, WallFunctions }
+
+/// <summary>
+/// Вариант модели k-ε: низкорейнольдсовая Абэ–Кондо–Нагано (до стенки, y⁺ ≈ 1); стандартная высокорейнольдсовая
+/// (Launder–Spalding, 1974; C_μ = 0.09, C_ε1 = 1.44, C_ε2 = 1.92, σ_k = 1.0, σ_ε = 1.3) или реализуемая (Shih и др., 1995;
+/// переменный C_μ, порождение ε по модулю деформаций) — обе всегда с пристенными функциями.
+/// </summary>
+public enum KEpsilonVariant { LowReynolds, Standard, Realizable }
+
 public enum FluxScheme { Roe, Rusanov, AusmPlusUp, Hllc }
 
 public enum SpatialOrder { First, Second }
@@ -325,6 +338,26 @@ public sealed class FlowSetup
     /// на f_r1(r*, r̃). Снижает μt в вихрях и на выпуклых поверхностях, повышает на вогнутых.
     /// </summary>
     public bool SaRotationCurvature { get; set; }
+    /// <summary>
+    /// Обработка у стенки для SA, k-ω SST и k-ε: разрешение подслоя (y⁺ ≈ 1) или пристенные функции (y⁺ ≈ 30–300).
+    /// Модель перехода γ–Re_θt всегда разрешает подслой, стандартная k-ε всегда работает с пристенными функциями.
+    /// </summary>
+    public WallTreatment WallTreatment { get; set; } = WallTreatment.Resolved;
+    /// <summary>Вариант модели k-ε: низкорейнольдсовая (до стенки) или стандартная (с пристенными функциями).</summary>
+    public KEpsilonVariant KEpsilonVariant { get; set; } = KEpsilonVariant.LowReynolds;
+    /// <summary>
+    /// Пристенные функции действуют: SA или k-ω SST с выбранными пристенными функциями или высокорейнольдсовая k-ε
+    /// (стандартная, реализуемая). Низкорейнольдсовая k-ε и модель перехода всегда разрешают подслой.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool WallFunctionsActive => Viscous is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst
+        && WallTreatment == WallTreatment.WallFunctions || HighReKEpsilon;
+    /// <summary>Высокорейнольдсовая модель k-ε (стандартная или реализуемая) — с пристенными функциями.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HighReKEpsilon => Viscous == ViscousModel.KEpsilon && KEpsilonVariant != KEpsilonVariant.LowReynolds;
+    /// <summary>Выбор обработки у стенки доступен: SA или k-ω SST (у k-ε она задаётся вариантом модели).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool WallTreatmentSelectable => Viscous is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst;
     /// <summary>
     /// Осесимметричная постановка: ось симметрии — ось x (y = 0), y — радиус. Потоки через грани и объёмы ячеек
     /// берутся с весом r, в уравнение радиального импульса добавляются давление и окружное напряжение;

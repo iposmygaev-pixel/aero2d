@@ -173,6 +173,7 @@ public sealed partial class FvSolver
         BuildLeastSquares();
         WallDistance = ComputeWallDistance();
         Turbulence?.Attach(this);
+        SetupWallFunctions();
         PseudoTime = new PseudoTimeController(this);
         CreateFarfieldVortex();
         Initialize();
@@ -306,6 +307,7 @@ public sealed partial class FvSolver
             changed = true;
         }
         if (changed) UpdateViscosity();
+        if (InitializeWallFunctionCells()) UpdateViscosity();
     }
 
     /// <summary>Пересчитать μ и μt по текущим примитивным переменным.</summary>

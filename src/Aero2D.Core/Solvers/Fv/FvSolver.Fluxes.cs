@@ -38,6 +38,7 @@ public sealed partial class FvSolver
             }
         }, 512);
         Turbulence?.AddSources(this, Residual, SourceJacobian);
+        if (_wf) ApplyWallFunctionRows();
         if (Axisymmetric) AddAxisymmetricSource();
         if (_frameOn) AddFrameSource();
         if (_wn != null) AddPhysicalTimeTerm();
@@ -179,7 +180,7 @@ public sealed partial class FvSolver
             qf[k] = 0.5 * (Q[cL * nv + k] + val);
         }
         double mu = cR >= 0 ? 0.5 * (Mu[cL] + Mu[cR]) : Mu[cL];
-        double mut = cR >= 0 ? 0.5 * (MuT[cL] + MuT[cR]) : 0;
+        double mut = cR >= 0 ? 0.5 * (MuT[cL] + MuT[cR]) : BoundaryEddyViscosity(f);
         var heat = bh?.Heat ?? WallHeat.Computed;
         double dn = heat.Mode == WallHeatMode.Robin ? Math.Max(Math.Abs(dv.X * nx + dv.Y * ny), 1e-14) : 0;
         double radius = Axisymmetric ? Mesh.FaceCenter[f].Y : 0;
@@ -224,7 +225,7 @@ public sealed partial class FvSolver
         var dv = (cR >= 0 ? Mesh.CellCenter[cR] : Mesh.FaceCenter[f]) - Mesh.CellCenter[cL];
         double dn = Math.Max(Math.Abs(Vec2.Dot(dv, nrm)), 1e-14);
         double mu = cR >= 0 ? 0.5 * (Mu[cL] + Mu[cR]) : Mu[cL];
-        double mut = cR >= 0 ? 0.5 * (MuT[cL] + MuT[cR]) : 0;
+        double mut = cR >= 0 ? 0.5 * (MuT[cL] + MuT[cR]) : BoundaryEddyViscosity(f);
         Flow.CompactViscousFlux(qL, qR, nrm.X, nrm.Y, dn, mu, mut, bh?.Heat ?? WallHeat.Computed, Fv);
         if (Turbulence != null)
         {

@@ -22,9 +22,9 @@ public static class ModelInfo
     {
         ViscousModel.Inviscid => "Уравнения Эйлера: без вязкости и теплопроводности, на стенке — непротекание.",
         ViscousModel.Laminar => "Навье–Стокс без модели турбулентности. Сетка должна разрешать пограничный слой.",
-        ViscousModel.SpalartAllmaras => "1 уравнение (ν̃). Надёжна для внешнего обтекания с присоединённым слоем; y⁺ ≈ 1.",
-        ViscousModel.KOmegaSst => "2 уравнения (k, ω). Лучше предсказывает отрыв при положительном градиенте давления; y⁺ ≈ 1.",
-        ViscousModel.KEpsilon => "2 уравнения (k, ε), низкорейнольдсовая (Абэ–Кондо–Нагано). Нужна турбулентность набегающего потока Tu ≈ 1 %; y⁺ ≈ 1.",
+        ViscousModel.SpalartAllmaras => "1 уравнение (ν̃). Надёжна для внешнего обтекания с присоединённым слоем; y⁺ ≈ 1 или пристенные функции.",
+        ViscousModel.KOmegaSst => "2 уравнения (k, ω). Лучше предсказывает отрыв при положительном градиенте давления; y⁺ ≈ 1 или пристенные функции.",
+        ViscousModel.KEpsilon => "2 уравнения (k, ε): низкорейнольдсовая до стенки (y⁺ ≈ 1) или стандартная и реализуемая с пристенными функциями (y⁺ 30–300).",
         ViscousModel.TransitionSst => "4 уравнения (k, ω, γ, Re_θt). Ламинарно-турбулентный переход по Tu и градиенту давления.",
         _ => m.ToString(),
     };
@@ -74,6 +74,47 @@ public static class ModelInfo
                 ("c_e2", TransitionSstModel.Ce2), ("c_θt", TransitionSstModel.CThetaT), ("σ_θt", TransitionSstModel.SigmaThetaT),
             });
         return c.ToArray();
+    }
+
+    /// <summary>
+    /// Константы модели с учётом варианта k-ε; при пристенных функциях добавлены константы закона стенки (κ, B).
+    /// </summary>
+    public static IReadOnlyList<(string Symbol, double Value)> Constants(FlowSetup s)
+    {
+        var c = new List<(string, double)>();
+        if (s.Viscous == ViscousModel.KEpsilon && s.KEpsilonVariant != KEpsilonVariant.LowReynolds)
+        {
+            if (s.KEpsilonVariant == KEpsilonVariant.Realizable)
+                c.AddRange(new (string, double)[]
+                {
+                    ("A₀", KEpsilonModel.RlzA0), ("σ_k", KEpsilonModel.StdSigmaK), ("σ_ε", KEpsilonModel.RlzSigmaE), ("C₂", KEpsilonModel.RlzC2),
+                });
+            else
+                c.AddRange(new (string, double)[]
+                {
+                    ("C_μ", KEpsilonModel.Cmu), ("σ_k", KEpsilonModel.StdSigmaK), ("σ_ε", KEpsilonModel.StdSigmaE),
+                    ("C_ε1", KEpsilonModel.StdCe1), ("C_ε2", KEpsilonModel.StdCe2),
+                });
+        }
+        else c.AddRange(Constants(s.Viscous));
+        if (s.WallFunctionsActive) c.AddRange(new (string, double)[] { ("κ", WallLaw.Kappa), ("B", WallLaw.B) });
+        return c;
+    }
+
+    /// <summary>Краткое имя модели для дерева проекта: «SA», «SST + закон стенки», «k-ε реализуемая».</summary>
+    public static string ShortName(FlowSetup s)
+    {
+        string name = s.Viscous switch
+        {
+            ViscousModel.Inviscid => "Эйлер", ViscousModel.Laminar => "ламинарное", ViscousModel.SpalartAllmaras => "SA",
+            ViscousModel.KOmegaSst => "SST", ViscousModel.TransitionSst => "SST γ–Reθ",
+            ViscousModel.KEpsilon => s.KEpsilonVariant switch
+            {
+                KEpsilonVariant.Standard => "k-ε стандартная", KEpsilonVariant.Realizable => "k-ε реализуемая", _ => "k-ε (АКН)",
+            },
+            _ => s.Viscous.ToString(),
+        };
+        return s.WallFunctionsActive && s.WallTreatmentSelectable ? name + " + закон стенки" : name;
     }
 
     // ================= турбулентность набегающего потока =================
@@ -157,6 +198,35 @@ public static class ModelInfo
     }
 
     // ================= пристенный шаг сетки =================
+
+    /// <summary>
+    /// Совет по пристенному шагу для выбранной модели: текст и признак «шаг подходит». Модели, интегрируемые до стенки,
+    /// требуют y⁺ ≲ 1; пристенные функции SA и SST (закон Сполдинга непрерывен от подслоя до логарифмического слоя) —
+    /// y⁺ ≲ 300; высокорейнольдсовая k-ε — y⁺ 30–300 (без демпфирования ячейка в буферном слое завышает μt).
+    /// </summary>
+    public static (string Text, bool Ok) YPlusAdvice(FlowSetup s, YPlusInfo yp)
+    {
+        if (s.WallFunctionsActive)
+        {
+            if (yp.Max > 300)
+                return ("⚠ y⁺ > 300: пристенная ячейка выходит из логарифмического слоя — уменьшите высоту первой ячейки (y⁺ 30–300).", false);
+            if (s.HighReKEpsilon && yp.Median < 15)
+                return ("⚠ Высокорейнольдсовая k-ε: y⁺ < 15 — пристенная ячейка в вязком или буферном слое; увеличьте высоту первой ячейки " +
+                        "(y⁺ 30–300) или выберите низкорейнольдсовый вариант.", false);
+            return (s.HighReKEpsilon
+                ? "Шаг подходит для пристенных функций (y⁺ 30–300)."
+                : "Шаг подходит: закон стенки Сполдинга непрерывен от вязкого подслоя до логарифмического слоя (y⁺ ≲ 300).", true);
+        }
+        if (yp.Max <= 1.5) return ("Шаг достаточен для моделей, интегрируемых до стенки (y⁺ ≲ 1).", true);
+        return (s.Viscous switch
+        {
+            ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst =>
+                "⚠ Модель интегрируется до стенки и требует y⁺ ≲ 1 — уменьшите высоту первой ячейки или включите пристенные функции.",
+            ViscousModel.KEpsilon =>
+                "⚠ Низкорейнольдсовая k-ε требует y⁺ ≲ 1 — уменьшите высоту первой ячейки или выберите стандартную или реализуемую k-ε с пристенными функциями.",
+            _ => "⚠ Модель перехода требует y⁺ ≲ 1 — уменьшите высоту первой ячейки.",
+        }, false);
+    }
 
     /// <summary>y⁺ центров пристенных ячеек (наибольший, медиана) и откуда он взят.</summary>
     public readonly record struct YPlusInfo(double Max, double Median, bool FromSolution, int Faces);

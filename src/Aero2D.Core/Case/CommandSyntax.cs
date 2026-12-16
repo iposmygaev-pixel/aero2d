@@ -29,6 +29,30 @@ public static class CommandSyntax
         return r.ToArray();
     }
 
+    /// <summary>
+    /// Модель течения с вариантом: sa-wf, sst-wf — с пристенными функциями; ke — низкорейнольдсовая k-ε,
+    /// ke-std, ke-rlz — стандартная и реализуемая (с пристенными функциями). Без суффикса SA и SST разрешают подслой.
+    /// </summary>
+    public static void ApplyModel(FlowSetup s, string text)
+    {
+        string t = text.ToLowerInvariant();
+        bool wf = t.EndsWith("-wf", StringComparison.Ordinal);
+        if (wf) t = t[..^3];
+        var variant = t switch
+        {
+            "ke-std" or "ke-standard" => KEpsilonVariant.Standard,
+            "ke-rlz" or "ke-realizable" => KEpsilonVariant.Realizable,
+            _ => KEpsilonVariant.LowReynolds,
+        };
+        var model = variant == KEpsilonVariant.LowReynolds ? ParseModel(t) : ViscousModel.KEpsilon;
+        if (wf && model is not (ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst))
+            throw new ArgumentException("Пристенные функции (-wf) — только для sa и sst; у k-ε — варианты ke-std, ke-rlz");
+        s.Viscous = model;
+        if (model == ViscousModel.KEpsilon) s.KEpsilonVariant = variant;
+        if (model is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst)
+            s.WallTreatment = wf ? WallTreatment.WallFunctions : WallTreatment.Resolved;
+    }
+
     public static ViscousModel ParseModel(string s) => s.ToLowerInvariant() switch
     {
         "inviscid" or "euler" => ViscousModel.Inviscid,

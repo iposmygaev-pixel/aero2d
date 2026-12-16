@@ -78,7 +78,8 @@ public sealed partial class FvSolver
             double u = q[1] - uw.X, v = q[2] - uw.Y;
             double vn = u * nn.X + v * nn.Y;
             double ut = u - vn * nn.X, vt = v - vn * nn.Y;
-            tx = mu * ut / d * len; ty = mu * vt / d * len;
+            double muw = WallViscosity(f, q, mu, Math.Sqrt(ut * ut + vt * vt), d); // пристенные функции: μ_w по закону стенки
+            tx = muw * ut / d * len; ty = muw * vt / d * len;
         }
         double rw = RevolutionWeight(f);
         fx *= rw; fy *= rw; tx *= rw; ty *= rw;
@@ -164,7 +165,7 @@ public sealed partial class FvSolver
         double d = Math.Abs(Vec2.Dot(Mesh.CellCenter[c] - Mesh.FaceCenter[f], nn));
         var V = Velocity(c) - _zone[Mesh.FaceZoneId[f]].Condition.WallVelocity; double vn = Vec2.Dot(V, nn);
         double ut = (V - nn * vn).Length;
-        double tau = Mu[c] * ut / Math.Max(d, 1e-300);
+        double tau = WallViscosity(f, Cell(c), Mu[c], ut, Math.Max(d, 1e-300)) * ut / Math.Max(d, 1e-300);
         double rho = Density(c);
         double utau = Math.Sqrt(tau / rho);
         double nu = Math.Max(Mu[c], 1e-300) / rho;
@@ -187,6 +188,13 @@ public sealed partial class FvSolver
         double d = Math.Max(Math.Abs(Vec2.Dot(Mesh.CellCenter[c] - Mesh.FaceCenter[f], nn)), 1e-300);
         var mat = Setup.Material;
         double k = HeatCapacity * Mu[c] / mat.Prandtl; // у стенки μt = 0
+        if (_wf && SolvesEnergy)
+        {
+            // пристенные функции: теплопроводность по аналогии Рейнольдса с μt = μ_w − μ
+            var V = Velocity(c) - h.Condition.WallVelocity;
+            double ut = (V - nn * Vec2.Dot(V, nn)).Length;
+            k += HeatCapacity * (WallViscosity(f, Cell(c), Mu[c], ut, d) - Mu[c]) / mat.TurbulentPrandtl;
+        }
         double ti = TemperatureAt(c);
         var heat = h.Heat;
         if (heat.Mode == WallHeatMode.Computed)
