@@ -118,7 +118,7 @@ public partial class MainWindow
         t = r.Tab("Постановка");
         g = t.Group("Задача");
         g.Large("general", "Общие", "Тип решателя: на основе плотности или несжимаемый", () => SelectPage("general"));
-        g.Large("models", "Модели", "Невязкая, ламинарная, турбулентная (SA, k-ω SST)", () => SelectPage("models"));
+        g.Large("models", "Модели", "Невязкая, ламинарная, турбулентная (SA, k-ω SST, k-ε), уравнение энергии", () => SelectPage("models"));
         g.Large("material", "Материал", "Свойства газа или жидкости", () => SelectPage("materials"));
         g = t.Group("Условия");
         g.Large("bc", "Граничные условия", "Условия на зонах границы", () => SelectPage("bc"));

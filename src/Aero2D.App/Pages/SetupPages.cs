@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Aero2D.App.Services;
 using Aero2D.App.Views;
 using Aero2D.Core.Case;
 using Aero2D.Core.Geometry;
@@ -31,7 +32,7 @@ public partial class MainWindow
         g.Changed += n => { SetupChanged(); if (n == "Axisymmetric" && _p.Mesh != null) SetStatus("Постановка изменена — перестройте сетку (ось симметрии)"); ShowPage(tag); };
         Note(s.Solver == SolverKind.DensityBased
             ? "Сжимаемый решатель на основе плотности: консервативные переменные, схема Роу/Русанова, неявное интегрирование по псевдовремени. Подходит для дозвуковых и трансзвуковых течений."
-            : "Несжимаемый решатель (метод искусственной сжимаемости Чорина): переменные p/ρ, u, v. Граничные условия задаются скоростью, плотность постоянна.");
+            : "Несжимаемый решатель (метод искусственной сжимаемости Чорина): переменные p/ρ, u, v, с уравнением энергии — ещё T. Граничные условия задаются скоростью, плотность постоянна.");
         if (s.Axisymmetric)
             Note("Осесимметричная постановка: ось x — ось вращения, y — радиус. Считается полуплоскость y ≥ 0; сетка вокруг тела " +
                  "обрезается по оси автоматически (зона «axis», условие симметрии), у канала нижняя сторона становится осью трубы. " +
@@ -42,29 +43,145 @@ public partial class MainWindow
         Note(_p.Solver == null ? "Решение не инициализировано." : $"Выполнено итераций: {_itOffset + _p.Solver.Iteration}");
     }
 
+    /// <summary>
+    /// «Модели»: выбор модели течения списком с кратким описанием и числом уравнений, параметры выбранной модели,
+    /// турбулентность набегающего потока сразу во всех входных зонах (с рекомендуемыми значениями и производными
+    /// k∞, ω∞, ε∞, ν̃∞), уравнение энергии, проверка пристенного шага по y⁺ и справочные константы.
+    /// </summary>
     private void PageModels(string tag)
     {
         var s = _p.Setup;
         TaskTitle.Text = "Модели";
-        var g = NewGrid();
-        g.AddObject(s, "Viscous");
-        if (s.Viscous == ViscousModel.SpalartAllmaras) g.AddObject(s, "SaNegative", "SaRotationCurvature");
-        g.Changed += _ => { SetupChanged(); ShowPage(tag); };
-        Note(s.Viscous switch
+        void Changed() { SetupChanged(); CommitHistory(); ShowPage(tag); }
+
+        Header("Модель течения");
+        var list = new StackPanel { Spacing = 2, Margin = new Thickness(0, 0, 0, 4) };
+        foreach (var m in ModelInfo.Order)
         {
-            ViscousModel.Inviscid => "Уравнения Эйлера: вязкость не учитывается, на стенке — условие непротекания.",
-            ViscousModel.Laminar => "Ламинарные уравнения Навье–Стокса. Нужна сетка, разрешающая пограничный слой.",
-            ViscousModel.KOmegaSst => "RANS с двухпараметрической моделью k-ω SST (Ментер, 2003): k-ω у стенки, k-ε во внешнем потоке. Лучше предсказывает отрыв при положительном градиенте давления. Сетка у стенки — y+ ≈ 1. На входе задаются μt/μ и интенсивность турбулентности. Максимальный CFL — не выше ~50 (Решение → Управление).",
-            ViscousModel.TransitionSst => "k-ω SST с моделью ламинарно-турбулентного перехода γ–Re_θt (Лэнгтри–Ментер, 2009): ещё два уравнения — " +
-                "перемежаемость γ и число Рейнольдса начала перехода Re_θt. Положение перехода зависит от интенсивности турбулентности " +
-                "набегающего потока Tu и градиента давления; учитывается отрывной переход. Нужна сетка с y+ ≈ 1 и достаточным сгущением " +
-                "вдоль стенки в зоне перехода. Tu на входе задаётся в граничных условиях; чтобы Tu не затухала до тела, " +
-                "включите поддерживающие члены (Решение → Методы).",
-            _ => "RANS с однопараметрической моделью Спаларта–Аллмараса. Сетка у стенки — y+ ≈ 1 (высота 1-й ячейки ~1e-5…1e-6 хорды).",
-        });
-        if (s.Viscous == ViscousModel.SpalartAllmaras && (s.SaNegative || s.SaRotationCurvature))
-            Note((s.SaNegative ? "SA-neg: ν̃ может быть отрицательной, уравнение остаётся устойчивым на грубых сетках и при больших CFL. " : "") +
-                 (s.SaRotationCurvature ? "SA-RC: порождение умножается на f_r1 — μt снижается в вихрях и на выпуклых стенках, растёт на вогнутых." : ""));
+            var text = new StackPanel { Spacing = 0 };
+            text.Children.Add(new TextBlock { Text = Loc.T(Aero2D.App.Services.Labels.Enum(m)), FontWeight = FontWeight.SemiBold });
+            text.Children.Add(new TextBlock { Text = Loc.T(ModelInfo.Summary(m)), TextWrapping = TextWrapping.Wrap, FontSize = 11.5 }
+                .Res(TextBlock.ForegroundProperty, "A2DDimText"));
+            var rb = new RadioButton { GroupName = "viscous-model", Content = text, IsChecked = s.Viscous == m, Tag = m };
+            var model = m;
+            rb.IsCheckedChanged += (_, _) =>
+            {
+                if (rb.IsChecked != true || s.Viscous == model) return;
+                s.Viscous = model;
+                Log("Модель: " + Aero2D.App.Services.Labels.Enum(model));
+                Changed();
+            };
+            list.Children.Add(rb);
+        }
+        TaskPanel.Children.Add(list);
+        Note(string.Create(Ci, $"Уравнений: {ModelInfo.EquationCount(s)} (течение — {ModelInfo.EquationCount(s) - ModelInfo.TurbulenceEquations(s.Viscous)}, турбулентность — {ModelInfo.TurbulenceEquations(s.Viscous)})."));
+
+        if (s.IsTurbulent)
+        {
+            Header("Параметры модели");
+            var g = NewGrid();
+            if (s.Viscous == ViscousModel.SpalartAllmaras) g.AddObject(s, "SaNegative", "SaRotationCurvature");
+            if (s.IsSst) g.AddObject(s.Methods, "SstSustainingTerms");
+            if (s.Viscous == ViscousModel.KEpsilon) g.AddObject(s.Methods, "KEpsilonSustainingTerms");
+            g.AddObject(s.Methods, "TurbulenceOrder");
+            g.Changed += _ => { SetupChanged(); ShowPage(tag); };
+            if (s.Viscous == ViscousModel.SpalartAllmaras && (s.SaNegative || s.SaRotationCurvature))
+                Note((s.SaNegative ? "SA-neg: ν̃ может быть отрицательной, уравнение остаётся устойчивым на грубых сетках и при больших CFL. " : "") +
+                     (s.SaRotationCurvature ? "SA-RC: порождение умножается на f_r1 — μt снижается в вихрях и на выпуклых стенках, растёт на вогнутых." : ""));
+            Note(s.Viscous switch
+            {
+                ViscousModel.KOmegaSst => "k-ω SST (Ментер, 2003): k-ω у стенки, k-ε во внешнем потоке; ограничение μt по модулю скоростей деформации. " +
+                    "Поддерживающие члены сохраняют турбулентность набегающего потока до тела; по умолчанию выключены (эталоны NASA TMR получены без них).",
+                ViscousModel.TransitionSst => "Модель перехода γ–Re_θt (Лэнгтри–Ментер, 2009): перемежаемость γ и число Рейнольдса начала перехода Re_θt. " +
+                    "Положение перехода зависит от Tu набегающего потока и градиента давления, учитывается отрывной переход. " +
+                    "Нужна сетка с y⁺ ≈ 1 и сгущением вдоль стенки в зоне перехода; чтобы Tu не затухала до тела, включите поддерживающие члены.",
+                ViscousModel.KEpsilon => "Низкорейнольдсовая k-ε Абэ–Кондо–Нагано (1994): уравнения k и ε до стенки (y⁺ ≈ 1), демпфирование по y* = (νε)^¼·d/ν " +
+                    "и Re_t = k²/(νε) — без скорости трения, поэтому применима и в отрывных зонах. При малой турбулентности набегающего потока " +
+                    "(Tu ≈ 0.1 %) пограничный слой остаётся ламинарным вплоть до ламинарного отрыва — задайте Tu ≈ 1 %, μt/μ ≈ 10 " +
+                    "и оставьте поддерживающие члены включёнными.",
+                _ => "Спаларт–Аллмарас (1992), стандартный вариант без f_t2: одно уравнение для ν̃. Высота первой ячейки ~10⁻⁵…10⁻⁶ хорды.",
+            });
+
+            Header("Турбулентность набегающего потока");
+            if (ModelInfo.InflowTurbulence(s) is { } it)
+            {
+                var proxy = new BoundaryCondition { TurbIntensity = it.Tu, TurbViscosityRatio = it.Ratio };
+                var gt = NewGrid();
+                if (s.HasKineticEnergy) gt.AddObject(proxy, "TurbIntensity");
+                gt.AddObject(proxy, "TurbViscosityRatio");
+                gt.Changed += n =>
+                {
+                    int k = ModelInfo.SetInflowTurbulence(s, n == "TurbIntensity" ? proxy.TurbIntensity : null,
+                        n == "TurbViscosityRatio" ? proxy.TurbViscosityRatio : null);
+                    Log($"Турбулентность набегающего потока задана в {k} зонах.");
+                    SetupChanged(); ShowPage(tag);
+                };
+                Note(it.Uniform
+                    ? "Значения задаются сразу во всех входных зонах (дальнее поле, входы) и на выходах — для обратного тока."
+                    : "Внимание: во входных зонах заданы разные значения; показаны значения первой зоны, правка задаст их во всех зонах.");
+                if (ModelInfo.Recommended(s.Viscous) is { } rec)
+                {
+                    string recText = s.HasKineticEnergy
+                        ? string.Create(Ci, $"Рекомендуемые: Tu = {rec.Tu:G3} %, μt/μ = {rec.Ratio:G3}")
+                        : string.Create(Ci, $"Рекомендуемые: μt/μ = {rec.Ratio:G3}");
+                    var row = Row();
+                    row.Children.Add(MakeButton("Задать рекомендуемые", () =>
+                    {
+                        ModelInfo.SetInflowTurbulence(s, s.HasKineticEnergy ? rec.Tu : null, rec.Ratio);
+                        Log(recText + " — заданы во входных зонах");
+                        Changed();
+                    }));
+                    row.Children.Add(new TextBlock { Text = Loc.T(recText), VerticalAlignment = VerticalAlignment.Center }.Res(TextBlock.ForegroundProperty, "A2DDimText"));
+                }
+                try
+                {
+                    var fv = ModelInfo.FreestreamTurbulence(s);
+                    if (fv.Count > 0)
+                        Note("В набегающем потоке: " + string.Join(", ", fv.Select(v => string.Create(Ci, $"{ModelInfo.VariableLabel(v.Name).Split(',')[0]} = {v.Value:G4}"))));
+                }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException) { }
+                if (s.Viscous == ViscousModel.KEpsilon && (it.Tu < 0.5 || !s.Methods.KEpsilonSustainingTerms))
+                    Note("⚠ Для k-ε малая Tu или выключенные поддерживающие члены — пограничный слой, вероятно, останется ламинарным.", false);
+            }
+            else Note("Входных зон нет — турбулентность набегающего потока не задаётся.");
+        }
+
+        Header("Уравнение энергии");
+        if (s.Solver == SolverKind.DensityBased)
+        {
+            var cb = new CheckBox { Content = Loc.T("Уравнение энергии (решается всегда)"), IsChecked = true, IsEnabled = false };
+            TaskPanel.Children.Add(cb);
+            Note("Сжимаемый решатель всегда решает уравнение полной энергии ρE: температура, теплообмен на стенках (q, T_w, St, Nu), " +
+                 "тепловые условия стенок — в «Граничных условиях», cp = γR/(γ − 1), Pr — в «Материалах».");
+        }
+        else
+        {
+            var ge = NewGrid();
+            ge.AddObject(s, "EnergyEquation");
+            ge.Changed += _ => Changed();
+            Note(s.EnergyEquation
+                ? "Температура переносится как пассивный скаляр: ∂T/∂t + ∇·(uT) = ∇·((ν/Pr + νt/Prt)∇T); плотность и вязкость от неё не зависят. " +
+                  "cp и Pr — в «Материалах», температура на входах и тепловые условия стенок — в «Граничных условиях»; " +
+                  "результаты — поле температуры, тепловой поток, St и Nu."
+                : "Без уравнения энергии несжимаемый решатель считает только поле скорости и давления (T = 288.15 К всюду).");
+        }
+
+        if (s.Viscous != ViscousModel.Inviscid && _p.Mesh != null && ModelInfo.WallYPlus(s, _p.Mesh, _p.Solver) is { } yp)
+        {
+            Header("Пристенный шаг сетки");
+            string source = yp.FromSolution ? "по решению" : "оценка до расчёта по турбулентной пластине";
+            Note(string.Create(Ci, $"y⁺ центров пристенных ячеек ({source}): медиана {yp.Median:G3}, наибольший {yp.Max:G3} ({yp.Faces} граней)."), false);
+            if (s.IsTurbulent)
+                Note(yp.Max <= 1.5 ? "Шаг достаточен для моделей, интегрируемых до стенки (y⁺ ≲ 1)."
+                    : "⚠ Модели SA, SST и k-ε интегрируются до стенки и требуют y⁺ ≲ 1 — уменьшите высоту первой ячейки.", yp.Max <= 1.5);
+        }
+
+        var consts = ModelInfo.Constants(s.Viscous);
+        if (consts.Count > 0)
+        {
+            Header("Константы модели");
+            Note(string.Join(", ", consts.Select(c => string.Create(Ci, $"{c.Symbol} = {c.Value:G4}"))));
+        }
     }
 
     private void PageMaterials(string tag)
@@ -79,7 +196,15 @@ public partial class MainWindow
             else g.AddObject(s.Material, "Viscosity");
             g.AddObject(s.Material, "Prandtl", "TurbulentPrandtl");
         }
-        else g.AddObject(s.Material, "Name", "Density", "Viscosity");
+        else
+        {
+            g.AddObject(s.Material, "Name", "Density", "Viscosity");
+            if (s.EnergyEquation) g.AddObject(s.Material, "SpecificHeat", "Prandtl");
+            if (s.EnergyEquation && s.IsTurbulent) g.AddObject(s.Material, "TurbulentPrandtl");
+            Note(s.EnergyEquation
+                ? "Уравнение энергии: температуропроводность α = ν/Pr, теплопроводность λ = ρ·cp·ν/Pr (вода при 20 °C: cp = 4182, Pr ≈ 7)."
+                : "Уравнение энергии выключено (Модели) — теплоёмкость и число Прандтля не нужны.");
+        }
         g.Changed += n => { SetupChanged(); if (n == "ViscosityLaw") ShowPage(tag); };
     }
 
@@ -117,14 +242,15 @@ public partial class MainWindow
         var g = NewGrid();
         g.AddObject(bc, "Type");
         bool comp = s.Solver == SolverKind.DensityBased;
+        bool energy = s.SolvesEnergy; // температура на входах и тепловые условия стенок
         bool sa = s.IsTurbulent;
-        bool sst = s.IsSst;
+        bool sst = s.HasKineticEnergy;
         switch (bc.Type)
         {
             case BcType.Wall:
                 g.AddObject(bc, "SlipWall");
                 if (s.Viscous != ViscousModel.Inviscid && !bc.SlipWall) g.AddObject(bc, "WallSpeed", "WallAngleDeg");
-                if (comp && s.Viscous != ViscousModel.Inviscid && !bc.SlipWall)
+                if (energy && s.Viscous != ViscousModel.Inviscid && !bc.SlipWall)
                 {
                     g.AddObject(bc, "Thermal");
                     switch (bc.Thermal)
@@ -137,14 +263,14 @@ public partial class MainWindow
                 break;
             case BcType.PressureInlet:
                 g.AddObject(bc, "TotalPressure");
-                if (comp) g.AddObject(bc, "TotalTemperature");
+                if (energy) g.AddObject(bc, "TotalTemperature");
                 g.AddObject(bc, "FlowAngleDeg", "Pressure");
                 if (sa) g.AddObject(bc, "TurbViscosityRatio");
                 if (sst) g.AddObject(bc, "TurbIntensity");
                 break;
             case BcType.MassFlowInlet:
                 g.AddObject(bc, "MassFlux");
-                if (comp) g.AddObject(bc, "TotalTemperature");
+                if (energy) g.AddObject(bc, "TotalTemperature");
                 g.AddObject(bc, "FlowAngleDeg", "Pressure");
                 if (sa) g.AddObject(bc, "TurbViscosityRatio");
                 if (sst) g.AddObject(bc, "TurbIntensity");
@@ -158,18 +284,20 @@ public partial class MainWindow
                 g.AddObject(bc, comp ? "Mach" : "Velocity");
                 g.AddObject(bc, "FlowAngleDeg");
                 if (comp) g.AddObject(bc, "Pressure", "Temperature");
+                else if (energy) g.AddObject(bc, "Temperature");
                 if (sa) g.AddObject(bc, "TurbViscosityRatio");
                 if (sst) g.AddObject(bc, "TurbIntensity");
                 break;
             case BcType.VelocityInlet:
                 g.AddObject(bc, "Velocity", "FlowAngleDeg");
                 if (comp) g.AddObject(bc, "Pressure", "Temperature");
+                else if (energy) g.AddObject(bc, "Temperature");
                 if (sa) g.AddObject(bc, "TurbViscosityRatio");
                 if (sst) g.AddObject(bc, "TurbIntensity");
                 break;
             case BcType.PressureOutlet:
                 g.AddObject(bc, "Pressure");
-                if (comp) g.AddObject(bc, "Temperature");
+                if (energy) g.AddObject(bc, "Temperature");
                 if (sa) g.AddObject(bc, "TurbViscosityRatio");
                 if (sst) g.AddObject(bc, "TurbIntensity");
                 break;
@@ -195,7 +323,7 @@ public partial class MainWindow
             Note(string.Create(Ci, $"Текущий расход через зону: {_p.Solver.ZoneMassFlow(zone):G5} кг/с на 1 м размаха (положительный — из области)."));
         if (bc.Type == BcType.SupersonicInlet && !comp)
             Note("Сверхзвуковой вход доступен только для сжимаемого решателя.");
-        if (bc.Type == BcType.Wall && comp && s.Viscous != ViscousModel.Inviscid && !bc.SlipWall)
+        if (bc.Type == BcType.Wall && energy && s.Viscous != ViscousModel.Inviscid && !bc.SlipWall)
         {
             Note(bc.Thermal switch
             {

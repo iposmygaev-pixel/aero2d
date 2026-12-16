@@ -96,7 +96,7 @@ public partial class MainWindow
         var g = NewGrid();
         var kinds = Enum.GetValues<FieldKind>().Where(Fields.NeedsSolution)
             .Where(k => Fields.Available(_p.Solver, k))
-            .Where(k => _p.Solver.IsCompressible || k is not (FieldKind.Density or FieldKind.Temperature or FieldKind.Mach))
+            .Where(k => _p.Solver.IsCompressible || k is not (FieldKind.Density or FieldKind.Mach) && (k != FieldKind.Temperature || _p.Solver.SolvesEnergy))
             .ToList();
         if (!kinds.Contains(_lineField)) _lineField = kinds[0];
         Combo(g, "Величина", kinds.Select(Fields.Title).ToList(), kinds.IndexOf(_lineField), i => _lineField = kinds[i]);

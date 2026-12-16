@@ -65,6 +65,11 @@ public static class CaseTemplates
                 return p;
             }));
 
+        // низкорейнольдсовой k-ε нужна турбулентность набегающего потока: при Tu = 0.1 % слой ламинарный до отрыва
+        Register(new("rans-ke", "Профиль, турбулентное течение (RANS k-ε)",
+            "NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, низкорейнольдсовая модель k-ε Абэ–Кондо–Нагано. Tu = 1 %, μt/μ = 10, поддерживающие члены. Сетка со сгущением к стенке, y⁺ ≈ 1. Расчёт длительный.",
+            () => Rans("NACA 0012, M = 0.15, Re = 6e6 (k-ε)", ViscousModel.KEpsilon, b => { b.TurbViscosityRatio = 10; b.TurbIntensity = 1; })));
+
         Register(new("cylinder", "Цилиндр, ламинарное несжимаемое течение",
             "Круговой цилиндр, Re = 40, несжимаемый решатель, гибридная сетка. Эталон: Cd ≈ 1.5–1.6, длина зоны возврата L/D ≈ 2.2.",
             () =>
@@ -88,6 +93,12 @@ public static class CaseTemplates
             "Круговой цилиндр D = 1 м с температурой стенки 330 К в потоке воздуха 300 К, M = 0.1, Re = 40, сжимаемый " +
             "ламинарный расчёт, гибридная сетка. Эталон — среднее число Нуссельта: корреляции Хилперта и Черчилля–Бернштейна дают 3.4 (±10 %), численные расчёты — около 3.2.",
             HeatedCylinder));
+
+        Register(new("cylinder-heat-inc", "Нагретый цилиндр, несжимаемый (уравнение энергии)",
+            "Тот же нагретый цилиндр (Re = 40, Pr = 0.72, стенка 330 К, поток 300 К) в несжимаемой постановке: температура — " +
+            "пассивный скаляр, уравнение энергии включено на странице «Модели». Эталон — среднее число Нуссельта около 3.2–3.4, " +
+            "как в сжимаемом расчёте при M = 0.1.",
+            HeatedCylinderIncompressible));
 
         Register(new("sphere-axi", "Шар, осесимметричное течение",
             "Шар D = 1 м, M = 0.1, Re = 100, сжимаемый ламинарный расчёт в осесимметричной постановке: считается полуплоскость " +
@@ -223,6 +234,28 @@ public static class CaseTemplates
         }
         s.ConvergenceCriterion = 1e-6;
         p.IterationsToRun = 600;
+        return p;
+    }
+
+    /// <summary>Нагретый цилиндр в несжимаемой постановке с уравнением энергии (D = 1 м, U = 1 м/с, ρ = 1 кг/м³, Re = 40).</summary>
+    public static Project HeatedCylinderIncompressible()
+    {
+        var p = new Project { Name = "Нагретый цилиндр, Re = 40 (несжимаемый)", MeshKind = MeshKind.Hybrid };
+        var b0 = p.Bodies[0];
+        b0.Name = "cylinder"; b0.Source = BodySource.Circle; b0.PointsPerSide = 60; b0.Chord = 1;
+        var u = p.Unstructured;
+        u.SurfacePoints = 120; u.FarfieldRadius = 30; u.MaxCellSize = 2;
+        u.LayerCount = 10; u.FirstLayerHeight = 0.005; u.LayerGrowth = 1.15;
+        var s = p.Setup;
+        s.Solver = SolverKind.PressureBasedIncompressible; s.Viscous = ViscousModel.Laminar; s.EnergyEquation = true;
+        s.Material.Density = 1; s.Material.Viscosity = 1.0 / 40; s.Material.Prandtl = 0.72;
+        foreach (var b in s.Boundaries)
+        {
+            b.Velocity = 1; b.FlowAngleDeg = 0; b.SlipWall = false; b.Pressure = 0; b.Temperature = 300;
+            if (b.Type == BcType.Wall) { b.Thermal = WallThermal.Temperature; b.WallTemperature = 330; }
+        }
+        s.ConvergenceCriterion = 1e-6;
+        p.IterationsToRun = 400;
         return p;
     }
 

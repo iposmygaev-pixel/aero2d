@@ -106,6 +106,8 @@ public static class Labels
         // Общие
         ["FlowSetup.Solver"] = "Тип решателя", ["FlowSetup.Viscous"] = "Модель вязкости",
         ["FlowSetup.Axisymmetric"] = "Осесимметричная задача (ось x)",
+        ["FlowSetup.EnergyEquation"] = "Уравнение энергии (температура)", ["Material.SpecificHeat"] = "Удельная теплоёмкость cp, Дж/(кг·К)",
+        ["SolutionMethods.KEpsilonSustainingTerms"] = "k-ε: поддержка турбулентности набегающего потока",
         ["FlowSetup.SaNegative"] = "SA-neg (допускает ν̃ < 0)", ["FlowSetup.SaRotationCurvature"] = "Поправка на вращение и кривизну (SA-RC)",
         ["FlowSetup.ConvergenceCriterion"] = "Критерий сходимости невязок",
         ["FlowSetup.ForceTolerance"] = "Сходимость по силам (0 — нет)", ["FlowSetup.ForceWindow"] = "Окно для сил, итераций",
@@ -202,6 +204,7 @@ public static class Labels
         ["MotionSettings.PlungePhaseDeg"] = "Сдвиг фазы h относительно θ, °",
         ["TimeOrder.FirstOrder"] = "BDF1 (1-й порядок)", ["TimeOrder.SecondOrder"] = "BDF2 (2-й порядок)",
         ["ViscousModel.SpalartAllmaras"] = "Спаларт–Аллмарас (RANS)", ["ViscousModel.KOmegaSst"] = "k-ω SST (RANS)", ["ViscousModel.TransitionSst"] = "SST + переход γ–Reθ",
+        ["ViscousModel.KEpsilon"] = "k-ε низкорейнольдсовая (RANS)",
         ["FluxScheme.Roe"] = "Роу", ["FluxScheme.Rusanov"] = "Русанов", ["FluxScheme.AusmPlusUp"] = "AUSM+-up", ["FluxScheme.Hllc"] = "HLLC",
         ["SpatialOrder.First"] = "Первый, против потока", ["SpatialOrder.Second"] = "Второй, против потока",
         ["TimeScheme.ImplicitGmres"] = "Неявная, Ньютон–Крылов (GMRES+ILU)", ["TimeScheme.ImplicitLuSgs"] = "Неявная, LU-SGS",
@@ -223,7 +226,7 @@ public static class Labels
     {
         ["ViscousModel.Inviscid"] = "Inviscid (Euler)", ["ViscousModel.Laminar"] = "Laminar (Navier–Stokes)",
         ["ViscousModel.SpalartAllmaras"] = "Spalart–Allmaras (RANS)", ["ViscousModel.KOmegaSst"] = "k-ω SST (RANS)",
-        ["ViscousModel.TransitionSst"] = "SST + γ–Reθ transition", ["FluxScheme.AusmPlusUp"] = "AUSM+-up", ["FluxScheme.Hllc"] = "HLLC",
+        ["ViscousModel.TransitionSst"] = "SST + γ–Reθ transition", ["ViscousModel.KEpsilon"] = "Low-Re k-ε (RANS)", ["FluxScheme.AusmPlusUp"] = "AUSM+-up", ["FluxScheme.Hllc"] = "HLLC",
         ["MeshKind.OGrid"] = "Structured O-grid", ["MeshKind.CGrid"] = "Structured C-grid", ["BodySource.Naca"] = "NACA airfoil",
         ["BodySource.Cst"] = "CST airfoil", ["BodySource.Parsec"] = "PARSEC airfoil", ["TimeScheme.ImplicitGmres"] = "Implicit, Newton–Krylov (GMRES+ILU)",
         ["TimeScheme.ImplicitLuSgs"] = "Implicit, LU-SGS", ["TimeScheme.ExplicitRungeKutta"] = "Explicit, Runge–Kutta",

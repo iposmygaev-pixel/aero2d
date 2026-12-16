@@ -10,7 +10,7 @@ namespace Aero2D.Core.Post;
 public enum FieldKind
 {
     StaticPressure, PressureCoefficient, TotalPressure, VelocityMagnitude, VelocityX, VelocityY,
-    Mach, Density, Temperature, Vorticity, TurbulentViscosityRatio, TurbulentKineticEnergy, SpecificDissipationRate, WallDistance,
+    Mach, Density, Temperature, Vorticity, TurbulentViscosityRatio, TurbulentKineticEnergy, SpecificDissipationRate, TurbulentDissipation, WallDistance,
     Intermittency, TransitionReynolds,
     CellOrthogonalQuality, CellSkewness, CellAspectRatio, CellArea,
 }
@@ -32,6 +32,7 @@ public static class Fields
         FieldKind.TurbulentViscosityRatio => "Отношение μt/μ",
         FieldKind.TurbulentKineticEnergy => "Кинетическая энергия турбулентности k, м²/с²",
         FieldKind.SpecificDissipationRate => "Удельная скорость диссипации ω, 1/с",
+        FieldKind.TurbulentDissipation => "Скорость диссипации ε, м²/с³",
         FieldKind.WallDistance => "Расстояние до стенки, м",
         FieldKind.Intermittency => "Перемежаемость γ",
         FieldKind.TransitionReynolds => "Re_θt начала перехода",
@@ -50,6 +51,7 @@ public static class Fields
         FieldKind.TurbulentViscosityRatio => s?.HasTurbulence ?? true,
         FieldKind.TurbulentKineticEnergy => s == null || (s.Turbulence?.EquationNames.Contains("k") ?? false),
         FieldKind.SpecificDissipationRate => s == null || (s.Turbulence?.EquationNames.Contains("omega") ?? false),
+        FieldKind.TurbulentDissipation => s == null || (s.Turbulence?.EquationNames.Contains("epsilon") ?? false),
         FieldKind.Intermittency => s == null || (s.Turbulence?.EquationNames.Contains("gamma") ?? false),
         FieldKind.TransitionReynolds => s == null || (s.Turbulence?.EquationNames.Contains("ReThetaT") ?? false),
         _ => true,
@@ -98,6 +100,7 @@ public static class Fields
                 FieldKind.WallDistance => s.WallDistance[c],
                 FieldKind.TurbulentKineticEnergy => s.TurbulenceVariable(c, "k"),
                 FieldKind.SpecificDissipationRate => s.TurbulenceVariable(c, "omega"),
+                FieldKind.TurbulentDissipation => s.TurbulenceVariable(c, "epsilon"),
                 FieldKind.Intermittency => s.TurbulenceVariable(c, "gamma"),
                 FieldKind.TransitionReynolds => s.TurbulenceVariable(c, "ReThetaT"),
                 _ => 0,
@@ -220,6 +223,7 @@ public static class Fields
         FieldKind.TurbulentViscosityRatio => "ViscosityEddyRatio",
         FieldKind.TurbulentKineticEnergy => "TurbulentEnergyKinetic",
         FieldKind.SpecificDissipationRate => "TurbulentDissipationRate",
+        FieldKind.TurbulentDissipation => "TurbulentDissipation",
         FieldKind.WallDistance => "WallDistance",
         _ => k.ToString(),
     };

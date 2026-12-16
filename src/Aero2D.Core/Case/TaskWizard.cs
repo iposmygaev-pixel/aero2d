@@ -81,10 +81,12 @@ public static class TaskWizard
         st.SurfacePoints = surface; st.NormalLayers = layers; st.WakePoints = wake;
         st.FirstCellHeight = FirstCellHeight(w) / w.Chord;
 
-        bool turbulent = w.Model is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst or ViscousModel.TransitionSst;
+        bool turbulent = w.Model is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst or ViscousModel.TransitionSst or ViscousModel.KEpsilon;
         if (turbulent) { s.ForceTolerance = 1e-3; s.Controls.CflMax = 1000; }
         if (w.Model is ViscousModel.KOmegaSst or ViscousModel.TransitionSst)
             foreach (var bc in s.Boundaries) { bc.TurbViscosityRatio = 0.01; bc.TurbIntensity = 0.05; }
+        if (w.Model == ViscousModel.KEpsilon) // низкорейнольдсовой k-ε нужна турбулентность набегающего потока
+            foreach (var bc in s.Boundaries) { bc.TurbViscosityRatio = 10; bc.TurbIntensity = 1; }
         p.IterationsToRun = turbulent ? 900 : w.Mach > 0.7 ? 400 : 300;
         p.Name = Name(w);
         return p;
@@ -112,7 +114,7 @@ public static class TaskWizard
         string model = w.Model switch
         {
             ViscousModel.Inviscid => "Эйлер", ViscousModel.Laminar => "ламинарное", ViscousModel.SpalartAllmaras => "SA",
-            ViscousModel.KOmegaSst => "SST", _ => "SST γ–Reθ",
+            ViscousModel.KOmegaSst => "SST", ViscousModel.KEpsilon => "k-ε", _ => "SST γ–Reθ",
         };
         string re = w.Model == ViscousModel.Inviscid ? "" : string.Create(Ci, $", Re = {w.Reynolds:0.###e+0}");
         return string.Create(Ci, $"NACA {w.NacaCode.Trim()}, M = {w.Mach:0.###}{re}, α = {w.AlphaDeg:0.##}° ({model})");

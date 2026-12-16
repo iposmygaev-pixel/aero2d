@@ -28,7 +28,7 @@ public sealed partial class BatchRunner
                 ?? throw new ArgumentException("Нет примера «" + a[1] + "» в " + dir);
             Project = CaseIO.Load(file); Say("Открыт пример «" + Project.Name + "»");
         });
-        Register("wizard", "wizard [naca=0012] [mach=0.5] [alpha=2] [re=6e6] [model=inviscid|laminar|sa|sst|transition] [mesh=coarse|medium|fine] [yplus=1]",
+        Register("wizard", "wizard [naca=0012] [mach=0.5] [alpha=2] [re=6e6] [model=inviscid|laminar|sa|sst|transition|ke] [mesh=coarse|medium|fine] [yplus=1]",
             "новый проект мастером: профиль, режим, модель, густота C-сетки", a =>
         {
             var w = ParseWizard(a.Skip(1));
@@ -45,7 +45,7 @@ public sealed partial class BatchRunner
         Register("aoa", "aoa ГРАД", "угол потока", a => SetFlow(SeriesParameter.AngleOfAttack, Num(a, 1)));
         Register("mach", "mach M", "число Маха", a => SetFlow(SeriesParameter.Mach, Num(a, 1)));
         Register("re", "re ЧИСЛО", "число Рейнольдса (по хорде)", a => SetFlow(SeriesParameter.Reynolds, Num(a, 1)));
-        Register("viscous", "viscous inviscid|laminar|sa|sst|transition", "модель вязкости", a =>
+        Register("viscous", "viscous inviscid|laminar|sa|sst|transition|ke", "модель вязкости", a =>
         {
             Project.Setup.Viscous = ParseModel(Arg(a, 1));
             Changed();

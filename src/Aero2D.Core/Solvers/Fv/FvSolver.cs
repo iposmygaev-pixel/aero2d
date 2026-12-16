@@ -172,6 +172,7 @@ public sealed partial class FvSolver
         _lsA = new double[_nc]; _lsB = new double[_nc]; _lsC = new double[_nc];
         BuildLeastSquares();
         WallDistance = ComputeWallDistance();
+        Turbulence?.Attach(this);
         PseudoTime = new PseudoTimeController(this);
         CreateFarfieldVortex();
         Initialize();

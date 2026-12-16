@@ -127,7 +127,7 @@ public partial class MainWindow
             new OutlineNode("Общие", "general") { Info = s.Solver == SolverKind.DensityBased ? "сжимаемый" : "несжимаемый" },
             new OutlineNode("Модели", "models")
             {
-                Info = s.Viscous switch { ViscousModel.Inviscid => "Эйлер", ViscousModel.Laminar => "ламинарное", ViscousModel.SpalartAllmaras => "SA", ViscousModel.KOmegaSst => "SST", ViscousModel.TransitionSst => "SST γ–Reθ", _ => s.Viscous.ToString() },
+                Info = s.Viscous switch { ViscousModel.Inviscid => "Эйлер", ViscousModel.Laminar => "ламинарное", ViscousModel.SpalartAllmaras => "SA", ViscousModel.KOmegaSst => "SST", ViscousModel.TransitionSst => "SST γ–Reθ", ViscousModel.KEpsilon => "k-ε", _ => s.Viscous.ToString() },
             },
             new OutlineNode("Материалы", "materials"),
             new OutlineNode("Граничные условия", "bc")

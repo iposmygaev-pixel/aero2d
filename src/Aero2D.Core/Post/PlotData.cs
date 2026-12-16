@@ -113,7 +113,7 @@ public static class PlotData
     /// <summary>Таблица «x;y;Cp;Cf» распределения по стенке (CSV с разделителем «;»).</summary>
     public static string WallCsv(FvSolver s, string zone)
     {
-        bool heat = s.IsCompressible && s.Setup.Viscous != ViscousModel.Inviscid;
+        bool heat = s.SolvesEnergy && s.Setup.Viscous != ViscousModel.Inviscid;
         var sb = new System.Text.StringBuilder(heat ? "x;y;Cp;Cf;q;Tw\n" : "x;y;Cp;Cf\n");
         var faces = s.Mesh.FindZone(zone) is { } z ? s.Mesh.ZoneFaces(z.Id).ToList() : new List<int>();
         var rows = Fields.WallDistribution(s, zone);

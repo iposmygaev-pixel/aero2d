@@ -36,6 +36,7 @@ public static class CommandSyntax
         "sa" => ViscousModel.SpalartAllmaras,
         "sst" => ViscousModel.KOmegaSst,
         "transition" => ViscousModel.TransitionSst,
+        "ke" or "kepsilon" or "k-epsilon" => ViscousModel.KEpsilon,
         var x => throw new ArgumentException("Неизвестная модель: " + x),
     };
 

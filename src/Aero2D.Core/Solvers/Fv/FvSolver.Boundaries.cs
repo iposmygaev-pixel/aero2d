@@ -30,7 +30,7 @@ public sealed partial class FvSolver
             // огромные производные по плотности пристенной ячейки и портит предобуславливатель
             int b = f - Mesh.InternalFaceCount;
             double nu = _wallNu != null && _wallNu[b] > 0 ? _wallNu[b] : Flow.LaminarViscosity(qi) / Flow.Density(qi);
-            Turbulence.WallValue(qb[_nFlow..], nu, d);
+            Turbulence.WallValue(qb[_nFlow..], qi[_nFlow..], nu, d);
         }
     }
 

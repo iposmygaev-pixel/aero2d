@@ -7,7 +7,7 @@ namespace Aero2D.Tests;
 
 public class SolverTests
 {
-    private static Mesh2D FlatPlateMesh(int nx, int ny, double H, double g, out int nx0)
+    internal static Mesh2D FlatPlateMesh(int nx, int ny, double H, double g, out int nx0)
     {
         var xs = new List<double>(); nx0 = 12;
         for (int i = 0; i <= nx0; i++) xs.Add(-0.3 * Math.Pow(1 - (double)i / nx0, 1.5));

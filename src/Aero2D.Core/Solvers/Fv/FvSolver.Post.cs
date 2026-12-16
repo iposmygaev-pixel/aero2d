@@ -127,6 +127,13 @@ public sealed partial class FvSolver
     /// <summary>Первая переменная турбулентности (ν̃ для модели SA), 0 — без турбулентности.</summary>
     public double NuTilde(int c) => _nTurb > 0 ? Q[c * NVar + _nFlow] : 0;
     public bool IsCompressible => Flow.IsCompressible;
+    /// <summary>Решается уравнение энергии: сжимаемый решатель или несжимаемый с переносом температуры.</summary>
+    public bool SolvesEnergy => Flow.IsCompressible || Flow is IncompressibleFlowModel { HasEnergy: true };
+    /// <summary>Удельная теплоёмкость cp, Дж/(кг·К): γR/(γ − 1) для газа, заданная — для несжимаемой жидкости.</summary>
+    public double HeatCapacity => Flow.IsCompressible ? Setup.Material.Cp : Setup.Material.SpecificHeat;
+    /// <summary>Теплопроводность при опорной температуре λ = cp·μ/Pr, Вт/(м·К).</summary>
+    public double ReferenceConductivity => HeatCapacity *
+        (Flow.IsCompressible ? Setup.Material.Mu(Setup.Reference.Temperature) : Setup.Material.Viscosity) / Setup.Material.Prandtl;
 
     /// <summary>Допустимое состояние ячейки: конечные значения, ρ &gt; 0, p &gt; 0 (сжимаемый), турбулентные переменные ≥ 0.</summary>
     public bool IsAdmissible(ReadOnlySpan<double> w)
@@ -168,18 +175,18 @@ public sealed partial class FvSolver
 
     /// <summary>
     /// Тепловой поток из стенки в газ q, Вт/м², и температура поверхности T_w на граничной грани стенки
-    /// (сжимаемый вязкий решатель; иначе — 0 и NaN). Поток по двухточечной формуле между центром пристенной
+    /// (вязкий расчёт с уравнением энергии; иначе — 0 и NaN). Поток по двухточечной формуле между центром пристенной
     /// ячейки и стенкой; у стенок с заданным потоком и с теплоотдачей наружу T_w восстанавливается из потока.
     /// </summary>
     public (double Q, double Tw) WallHeatFlux(int f)
     {
         var h = _zone[Mesh.FaceZoneId[f]];
-        if (!Flow.IsCompressible || !_viscous || !h.IsNoSlipWall) return (0, double.NaN);
+        if (!SolvesEnergy || !_viscous || !h.IsNoSlipWall) return (0, double.NaN);
         int c = Mesh.Owner[f];
         var nn = Mesh.FaceNormal[f] / Mesh.FaceLength[f];
         double d = Math.Max(Math.Abs(Vec2.Dot(Mesh.CellCenter[c] - Mesh.FaceCenter[f], nn)), 1e-300);
         var mat = Setup.Material;
-        double k = mat.Cp * Mu[c] / mat.Prandtl; // у стенки μt = 0
+        double k = HeatCapacity * Mu[c] / mat.Prandtl; // у стенки μt = 0
         double ti = TemperatureAt(c);
         var heat = h.Heat;
         if (heat.Mode == WallHeatMode.Computed)
@@ -208,12 +215,11 @@ public sealed partial class FvSolver
     /// </summary>
     public (double St, double Nu) HeatTransferNumbers(double q, double tw)
     {
-        var rf = Setup.Reference; var mat = Setup.Material;
+        var rf = Setup.Reference;
         double dt = tw - rf.Temperature;
         if (!double.IsFinite(dt) || Math.Abs(dt) < 1e-9 * rf.Temperature) return (double.NaN, double.NaN);
-        double st = q / (rf.Density * rf.Velocity * mat.Cp * dt);
-        double lam = mat.Cp * mat.Mu(rf.Temperature) / mat.Prandtl;
-        return (st, q * rf.Length / (lam * dt));
+        double st = q / (rf.Density * rf.Velocity * HeatCapacity * dt);
+        return (st, q * rf.Length / (ReferenceConductivity * dt));
     }
 
     /// <summary>Сохранение/восстановление полей (данные решения).</summary>
