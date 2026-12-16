@@ -116,7 +116,7 @@ public sealed class ChannelSpec
     /// <summary>Замкнутая каверна: зоны left-wall, right-wall, bottom-wall и lid (подвижная крышка).</summary>
     public bool Cavity { get; set; } = false;
     /// <summary>
-    /// Сгущение сетки каверны ко всем четырём стенкам (tanh), параметр δ: 0 — равномерно, 3 — шаг у стенки в ~3.5 раза
+    /// Сгущение сетки каверны ко всем четырём стенкам (tanh), параметр δ: 0 — равномерно, 3 — шаг у стенки в ~3.3 раза
     /// меньше среднего (пограничные слои естественной конвекции).
     /// </summary>
     public double CavityClustering { get; set; } = 0;

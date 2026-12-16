@@ -364,7 +364,7 @@ public static class StructuredGenerator
 
     /// <summary>
     /// Симметричное сгущение к обоим концам отрезка [0, 1]: s(ξ) = ½·(1 + tanh(δ·(ξ − ½))/tanh(δ/2)), δ — параметр
-    /// (δ → 0 — равномерно; δ = 3 — шаг у стенки в ~3.5 раза меньше равномерного).
+    /// (δ → 0 — равномерно; δ = 3 — шаг у стенки в ~3.3 раза меньше равномерного).
     /// </summary>
     public static double TanhCluster(double xi, double delta) =>
         delta > 1e-9 ? 0.5 * (1 + Math.Tanh(delta * (xi - 0.5)) / Math.Tanh(0.5 * delta)) : xi;
