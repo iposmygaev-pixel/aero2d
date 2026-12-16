@@ -24,6 +24,21 @@ public interface ITurbulenceModel
     /// ε = 2ν·k₁/d² в низкорейнольдсовых моделях k-ε.
     /// </summary>
     void WallValue(Span<double> qt, ReadOnlySpan<double> qtInner, double nu, double d) => WallValue(qt, nu, d);
+    /// <summary>
+    /// Значения на стенке с пристенными функциями (qtInner — пристенная ячейка). По умолчанию — нулевой поток через
+    /// стенку (значения ячейки): k, ω и ε в пристенной ячейке задаёт закон стенки, а не условие на самой стенке.
+    /// </summary>
+    void WallFunctionWallValue(Span<double> qt, ReadOnlySpan<double> qtInner) => qtInner.CopyTo(qt);
+    /// <summary>
+    /// Номер уравнения, значение которого в пристенных ячейках задаётся законом стенки при пристенных функциях
+    /// (ω в SST, ε в k-ε); −1 — такого нет (SA: ν̃ на стенке равна нулю, в логарифмическом слое ν̃ = κu_τy — решение модели).
+    /// </summary>
+    int WallFunctionEquation => -1;
+    /// <summary>
+    /// Значение переменной <see cref="WallFunctionEquation"/> в пристенной ячейке: qt — её переменные турбулентности,
+    /// ν — кинематическая вязкость, y — расстояние центра до стенки, uTau — скорость трения по закону стенки.
+    /// </summary>
+    double WallFunctionValue(ReadOnlySpan<double> qt, double nu, double y, double uTau) => 0;
     /// <summary>Привязка к решателю после расчёта расстояний до стенки (поля, нужные модели вне источников).</summary>
     void Attach(FvSolver s) { }
     /// <summary>
@@ -73,7 +88,7 @@ public static class TurbulenceModels
         [ViscousModel.SpalartAllmaras] = s => new SpalartAllmarasModel { Negative = s.SaNegative, RotationCurvature = s.SaRotationCurvature },
         [ViscousModel.KOmegaSst] = s => new KOmegaSstModel { Sustaining = s.Methods.SstSustainingTerms },
         [ViscousModel.TransitionSst] = s => new TransitionSstModel { Sustaining = s.Methods.SstSustainingTerms },
-        [ViscousModel.KEpsilon] = s => new KEpsilonModel { Sustaining = s.Methods.KEpsilonSustainingTerms },
+        [ViscousModel.KEpsilon] = s => new KEpsilonModel { Sustaining = s.Methods.KEpsilonSustainingTerms, Variant = s.KEpsilonVariant },
     };
 
     /// <summary>Зарегистрировать (или заменить) модель турбулентности для значения <see cref="ViscousModel"/>.</summary>
@@ -123,6 +138,9 @@ public sealed class SpalartAllmarasModel : ITurbulenceModel
     }
 
     public void WallValue(Span<double> qt) => qt[0] = 0;
+
+    /// <summary>ν̃ = 0 на стенке и с пристенными функциями: в логарифмическом слое ν̃ = κu_τy — решение самой модели.</summary>
+    public void WallFunctionWallValue(Span<double> qt, ReadOnlySpan<double> qtInner) => qt[0] = 0;
 
     public void Scales(ReadOnlySpan<double> qtFree, Span<double> qs) => qs[0] = Math.Max(qtFree[0], 1e-10) * 10;
 
@@ -289,6 +307,7 @@ public sealed class KOmegaSstModel : ITurbulenceModel
     public const double SigmaK1 = 0.85, SigmaW1 = 0.5, Beta1 = 0.075, Gamma1 = 5.0 / 9.0;
     public const double SigmaK2 = 1.0, SigmaW2 = 0.856, Beta2 = 0.0828, Gamma2 = 0.44;
     public const double BetaStar = 0.09, A1 = 0.31;
+    private static readonly double BetaStarQuarter = Math.Pow(BetaStar, 0.25);
 
     /// <summary>
     /// Поддерживающие члены (Спаларт–Рамзи, вариант SST-sust): к источникам добавляются β*·k∞·ω∞ и β·ω∞², и набегающий поток
@@ -329,6 +348,20 @@ public sealed class KOmegaSstModel : ITurbulenceModel
     {
         qt[0] = 0;
         qt[1] = 60 * nu / (Beta1 * d * d);
+    }
+
+    public int WallFunctionEquation => 1;
+
+    /// <summary>
+    /// ω в пристенной ячейке при пристенных функциях (смешение подслоя и логарифмического слоя): ω = √(ω_v² + ω_l²),
+    /// ω_v = 6ν/(β₁y²), ω_l = √k/(β*^¼·κ·y). В равновесном слое k = u_τ²/√β* и ω_l = u_τ/(√β*·κy) — как у Ментера;
+    /// масштаб по k, а не по u_τ, согласует ω с k на переходном этапе: при малой k набегающего потока пограничный
+    /// слой не «замораживается» большой ω у стенки, и расчёт сходится без откатов при больших CFL.
+    /// </summary>
+    public double WallFunctionValue(ReadOnlySpan<double> qt, double nu, double y, double uTau)
+    {
+        double wv = 6 * nu / (Beta1 * y * y), wl = Math.Sqrt(Math.Max(qt[0], 0)) / (BetaStarQuarter * WallLaw.Kappa * y);
+        return Math.Sqrt(wv * wv + wl * wl);
     }
 
     /// <summary>ω = max(ω∞, 6ν/(β₁d²)) — пристенное решение уравнения ω (Ментер).</summary>

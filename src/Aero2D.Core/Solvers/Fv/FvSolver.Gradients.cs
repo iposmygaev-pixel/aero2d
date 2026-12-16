@@ -15,6 +15,8 @@ public sealed partial class FvSolver
         double venK = Setup.Methods.VenkatK;
         freezeLimiter |= PseudoTime.LimiterFrozen;
         bool needMinMax = !freezeLimiter && limit && limiter != LimiterKind.None;
+        // у стенок при пристенных функциях — состояния со скольжением (градиент скорости по закону стенки)
+        var qbGrad = _qbG ?? _qb;
         Par.For(_nc, Threads, (c0, c1) =>
         {
             Span<double> bx = stackalloc double[nv]; Span<double> by = stackalloc double[nv];
@@ -31,7 +33,7 @@ public sealed partial class FvSolver
             {
                 int nb = _lsNb[i];
                 int src = nb >= 0 ? nb * nv : (-1 - nb) * nv;
-                var arr = nb >= 0 ? Q : _qb;
+                var arr = nb >= 0 ? Q : qbGrad;
                 double wx = _lsWx[i], wy = _lsWy[i];
                 for (int k = 0; k < nv; k++)
                 {
