@@ -102,9 +102,12 @@ public sealed class ArtificialCompressibilityRoeFlux : IFluxScheme
             double s = Math.Abs(lam[k]) / den;
             for (int r = 0; r < 3; r++) acc[r] += s * t[r];
         }
-        Span<double> fl = stackalloc double[3], fr = stackalloc double[3];
+        int nf = m.NFlow;
+        Span<double> fl = stackalloc double[nf], fr = stackalloc double[nf];
         m.PhysicalFlux(qL, nx, ny, fl); m.PhysicalFlux(qR, nx, ny, fr);
         for (int k = 0; k < 3; k++) F[k] = 0.5 * (fl[k] + fr[k] - acc[k]);
+        // температура (уравнение энергии) — против потока по объёмному расходу, как переносимые скаляры
+        if (nf > 3) { double vol = F[0] / _beta; F[3] = vol * (vol >= 0 ? qL[3] : qR[3]); }
     }
 }
 

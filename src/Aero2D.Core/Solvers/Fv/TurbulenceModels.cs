@@ -20,6 +20,13 @@ public interface ITurbulenceModel
     /// <summary>Значения на стенке с учётом ν и расстояния d от центра пристенной ячейки (ω в моделях k-ω).</summary>
     void WallValue(Span<double> qt, double nu, double d) => WallValue(qt);
     /// <summary>
+    /// Значения на стенке, зависящие ещё и от пристенной ячейки (qtInner — её примитивные переменные турбулентности):
+    /// ε = 2ν·k₁/d² в низкорейнольдсовых моделях k-ε.
+    /// </summary>
+    void WallValue(Span<double> qt, ReadOnlySpan<double> qtInner, double nu, double d) => WallValue(qt, nu, d);
+    /// <summary>Привязка к решателю после расчёта расстояний до стенки (поля, нужные модели вне источников).</summary>
+    void Attach(FvSolver s) { }
+    /// <summary>
     /// Начальное значение в ячейке на расстоянии d от стенки (ν — кинематическая вязкость) по пристенному решению модели;
     /// qt на входе — значение набегающего потока. Возвращает true, если значение изменено.
     /// </summary>
@@ -66,6 +73,7 @@ public static class TurbulenceModels
         [ViscousModel.SpalartAllmaras] = s => new SpalartAllmarasModel { Negative = s.SaNegative, RotationCurvature = s.SaRotationCurvature },
         [ViscousModel.KOmegaSst] = s => new KOmegaSstModel { Sustaining = s.Methods.SstSustainingTerms },
         [ViscousModel.TransitionSst] = s => new TransitionSstModel { Sustaining = s.Methods.SstSustainingTerms },
+        [ViscousModel.KEpsilon] = s => new KEpsilonModel { Sustaining = s.Methods.KEpsilonSustainingTerms },
     };
 
     /// <summary>Зарегистрировать (или заменить) модель турбулентности для значения <see cref="ViscousModel"/>.</summary>

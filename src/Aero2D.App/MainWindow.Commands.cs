@@ -49,7 +49,7 @@ public partial class MainWindow
         ["p"] = FieldKind.StaticPressure, ["cp"] = FieldKind.PressureCoefficient, ["p0"] = FieldKind.TotalPressure,
         ["v"] = FieldKind.VelocityMagnitude, ["u"] = FieldKind.VelocityX, ["vy"] = FieldKind.VelocityY, ["mach"] = FieldKind.Mach,
         ["rho"] = FieldKind.Density, ["t"] = FieldKind.Temperature, ["vort"] = FieldKind.Vorticity,
-        ["mut"] = FieldKind.TurbulentViscosityRatio, ["k"] = FieldKind.TurbulentKineticEnergy, ["omega"] = FieldKind.SpecificDissipationRate, ["gamma"] = FieldKind.Intermittency, ["retheta"] = FieldKind.TransitionReynolds, ["wall"] = FieldKind.WallDistance, ["oq"] = FieldKind.CellOrthogonalQuality,
+        ["mut"] = FieldKind.TurbulentViscosityRatio, ["k"] = FieldKind.TurbulentKineticEnergy, ["omega"] = FieldKind.SpecificDissipationRate, ["epsilon"] = FieldKind.TurbulentDissipation, ["gamma"] = FieldKind.Intermittency, ["retheta"] = FieldKind.TransitionReynolds, ["wall"] = FieldKind.WallDistance, ["oq"] = FieldKind.CellOrthogonalQuality,
         ["skew"] = FieldKind.CellSkewness, ["ar"] = FieldKind.CellAspectRatio, ["area"] = FieldKind.CellArea,
     };
 
@@ -412,7 +412,7 @@ public partial class MainWindow
         RegisterCommand("heat", "heat [zone]", "тепловой поток из стенок в газ; с зоной — распределение q по стенке", a =>
         {
             if (_p.Solver is not { } sv) { Log("Нет решения."); return; }
-            if (!sv.IsCompressible || _p.Setup.Viscous == ViscousModel.Inviscid) { Log("Теплообмен считается только для сжимаемого вязкого течения."); return; }
+            if (!sv.SolvesEnergy || _p.Setup.Viscous == ViscousModel.Inviscid) { Log("Теплообмен считается для вязкого течения с уравнением энергии (несжимаемый решатель — включите его в «Моделях»)."); return; }
             foreach (var b in _p.Setup.Boundaries.Where(b => b.Type == BcType.Wall && _p.Mesh?.FindZone(b.Zone) != null))
                 Log(string.Create(Ci, $"  {b.Zone,-14} {sv.ZoneHeatFlow(b.Zone),14:G6} Вт/м размаха"));
             if (a.Length > 1) { _wallZone = a[1]; _wallQuantity = (int)WallQuantity.HeatFlux; PlotWall(); }
@@ -439,7 +439,7 @@ public partial class MainWindow
             _p.Bodies[0].Source = BodySource.Naca; _p.Bodies[0].NacaCode = a[1];
             CommitHistory(); GeometryChanged(); Log("Профиль NACA " + a[1] + ". Перестройте сетку.");
         }, refreshPage: true);
-        RegisterCommand("viscous", "viscous inviscid|laminar|sa|sst|transition", "модель течения", a =>
+        RegisterCommand("viscous", "viscous inviscid|laminar|sa|sst|transition|ke", "модель течения", a =>
         {
             _p.Setup.Viscous = CommandSyntax.ParseModel(a[1]);
             SetupChanged(); CommitHistory(); Log("Модель: " + Services.Labels.Enum(_p.Setup.Viscous));

@@ -178,8 +178,8 @@
 = Cp distribution along the wall
 тепловой поток из стенок в газ; с зоной — распределение q по стенке
 = heat flux from walls into the gas; with a zone — q along the wall
-Теплообмен считается только для сжимаемого вязкого течения.
-= Heat transfer is computed only for compressible viscous flow.
+Теплообмен считается для вязкого течения с уравнением энергии (несжимаемый решатель — включите его в «Моделях»).
+= Heat transfer is computed for viscous flow with the energy equation (incompressible solver — enable it in «Models»).
 угол потока во всех зонах дальнего поля и входа
 = flow angle in all far-field and inlet zones
 Угол потока = {0}°
@@ -576,8 +576,8 @@ Aero2D — руководство пользователя
 = List and rename boundary zones
 Тип решателя: на основе плотности или несжимаемый
 = Solver type: density based or incompressible
-Невязкая, ламинарная, турбулентная (SA, k-ω SST)
-= Inviscid, laminar, turbulent (SA, k-ω SST)
+Невязкая, ламинарная, турбулентная (SA, k-ω SST, k-ε), уравнение энергии
+= Inviscid, laminar, turbulent (SA, k-ω SST, k-ε), energy equation
 Свойства газа или жидкости
 = Gas or liquid properties
 Условия на зонах границы
@@ -842,12 +842,20 @@ NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, модель Спаларта–А
 = Airfoil, turbulent flow (RANS k-ω SST)
 NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, модель k-ω SST (Ментер, 2003; NASA TMR). Сетка со сгущением к стенке, y⁺ ≈ 1. Расчёт длительный.
 = NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, k-ω SST model (Menter, 2003; NASA TMR). Mesh clustered to the wall, y⁺ ≈ 1. Long calculation.
+Профиль, турбулентное течение (RANS k-ε)
+= Airfoil, turbulent flow (RANS k-ε)
+NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, низкорейнольдсовая модель k-ε Абэ–Кондо–Нагано. Tu = 1 %, μt/μ = 10, поддерживающие члены. Сетка со сгущением к стенке, y⁺ ≈ 1. Расчёт длительный.
+= NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, low-Reynolds k-ε model of Abe–Kondoh–Nagano. Tu = 1 %, μt/μ = 10, sustaining terms. Mesh clustered to the wall, y⁺ ≈ 1. Long calculation.
 Цилиндр, ламинарное несжимаемое течение
 = Cylinder, laminar incompressible flow
 Круговой цилиндр, Re = 40, несжимаемый решатель, гибридная сетка. Эталон: Cd ≈ 1.5–1.6, длина зоны возврата L/D ≈ 2.2.
 = Circular cylinder, Re = 40, incompressible solver, hybrid mesh. Reference: Cd ≈ 1.5–1.6, recirculation length L/D ≈ 2.2.
 Нагретый цилиндр, теплообмен
 = Heated cylinder, heat transfer
+Нагретый цилиндр, несжимаемый (уравнение энергии)
+= Heated cylinder, incompressible (energy equation)
+Тот же нагретый цилиндр (Re = 40, Pr = 0.72, стенка 330 К, поток 300 К) в несжимаемой постановке: температура — пассивный скаляр, уравнение энергии включено на странице «Модели». Эталон — среднее число Нуссельта около 3.2–3.4, как в сжимаемом расчёте при M = 0.1.
+= The same heated cylinder (Re = 40, Pr = 0.72, wall 330 K, stream 300 K) in an incompressible setup: temperature is a passive scalar, the energy equation is enabled on the «Models» page. Reference — mean Nusselt number about 3.2–3.4, as in the compressible calculation at M = 0.1.
 Круговой цилиндр D = 1 м с температурой стенки 330 К в потоке воздуха 300 К, M = 0.1, Re = 40, сжимаемый ламинарный расчёт, гибридная сетка. Эталон — среднее число Нуссельта: корреляции Хилперта и Черчилля–Бернштейна дают 3.4 (±10 %), численные расчёты — около 3.2.
 = Circular cylinder D = 1 m with wall temperature 330 K in a 300 K air stream, M = 0.1, Re = 40, compressible laminar calculation, hybrid mesh. Reference — mean Nusselt number: the Hilpert and Churchill–Bernstein correlations give 3.4 (±10 %), numerical studies about 3.2.
 Шар, осесимметричное течение
@@ -1168,24 +1176,90 @@ PDF не создан: {0}
 = Setup changed — rebuild the mesh (symmetry axis)
 Сжимаемый решатель на основе плотности: консервативные переменные, схема Роу/Русанова, неявное интегрирование по псевдовремени. Подходит для дозвуковых и трансзвуковых течений.
 = Density-based compressible solver: conservative variables, Roe/Rusanov scheme, implicit pseudo-time integration. Suitable for subsonic and transonic flows.
-Несжимаемый решатель (метод искусственной сжимаемости Чорина): переменные p/ρ, u, v. Граничные условия задаются скоростью, плотность постоянна.
-= Incompressible solver (Chorin artificial compressibility): variables p/ρ, u, v. Boundary conditions are set by velocity, density is constant.
+Несжимаемый решатель (метод искусственной сжимаемости Чорина): переменные p/ρ, u, v, с уравнением энергии — ещё T. Граничные условия задаются скоростью, плотность постоянна.
+= Incompressible solver (Chorin artificial compressibility): variables p/ρ, u, v, plus T with the energy equation. Boundary conditions are set by velocity, density is constant.
 Осесимметричная постановка: ось x — ось вращения, y — радиус. Считается полуплоскость y ≥ 0; сетка вокруг тела обрезается по оси автоматически (зона «axis», условие симметрии), у канала нижняя сторона становится осью трубы. Силы, расходы и тепловые потоки — на полный оборот, площадь отсчёта — миделево сечение πr².
 = Axisymmetric setup: the x axis is the axis of rotation, y is the radius. The half-plane y ≥ 0 is solved; a mesh around a body is clipped at the axis automatically (zone «axis», symmetry condition), for a channel the lower side becomes the pipe axis. Forces, mass flows and heat fluxes are for the full revolution, the reference area is the frontal area πr².
 Решение не инициализировано.
 = The solution is not initialized.
 Выполнено итераций: {0}
 = Iterations done: {0}
-Уравнения Эйлера: вязкость не учитывается, на стенке — условие непротекания.
-= Euler equations: viscosity is ignored, slip condition on the wall.
-Ламинарные уравнения Навье–Стокса. Нужна сетка, разрешающая пограничный слой.
-= Laminar Navier–Stokes equations. Needs a mesh that resolves the boundary layer.
-RANS с двухпараметрической моделью k-ω SST (Ментер, 2003): k-ω у стенки, k-ε во внешнем потоке. Лучше предсказывает отрыв при положительном градиенте давления. Сетка у стенки — y+ ≈ 1.
-= RANS with the two-equation k-ω SST model (Menter, 2003): k-ω near the wall, k-ε in the outer flow. Better predicts separation in adverse pressure gradients. Near-wall mesh — y+ ≈ 1.
-k-ω SST с моделью ламинарно-турбулентного перехода γ–Re_θt (Лэнгтри–Ментер, 2009): ещё два уравнения — перемежаемость γ и число Рейнольдса начала перехода Re_θt. Положение перехода зависит от интенсивности турбулентности набегающего потока Tu и градиента давления; учитывается отрывной переход. Нужна сетка с y+ ≈ 1 и достаточным сгущением вдоль стенки в зоне перехода. Tu на входе задаётся в граничных условиях; чтобы Tu не затухала до тела, включите поддерживающие члены (Решение → Методы).
-= k-ω SST with the γ–Re_θt laminar–turbulent transition model (Langtry–Menter, 2009): two more equations — intermittency γ and the transition-onset Reynolds number Re_θt. The transition location depends on the freestream turbulence intensity Tu and the pressure gradient; separation-induced transition is included. Needs a mesh with y+ ≈ 1 and enough streamwise clustering in the transition region. Inlet Tu is set in the boundary conditions; to keep Tu from decaying before the body, enable the sustaining terms (Solution → Methods).
-RANS с однопараметрической моделью Спаларта–Аллмараса. Сетка у стенки — y+ ≈ 1 (высота 1-й ячейки ~1e-5…1e-6 хорды).
-= RANS with the one-equation Spalart–Allmaras model. Near-wall mesh — y+ ≈ 1 (first-cell height ~1e-5…1e-6 chord).
+Уравнения Эйлера: без вязкости и теплопроводности, на стенке — непротекание.
+= Euler equations: no viscosity or heat conduction, slip condition on the wall.
+Навье–Стокс без модели турбулентности. Сетка должна разрешать пограничный слой.
+= Navier–Stokes without a turbulence model. The mesh must resolve the boundary layer.
+1 уравнение (ν̃). Надёжна для внешнего обтекания с присоединённым слоем; y⁺ ≈ 1.
+= 1 equation (ν̃). Robust for external flows with an attached boundary layer; y⁺ ≈ 1.
+2 уравнения (k, ω). Лучше предсказывает отрыв при положительном градиенте давления; y⁺ ≈ 1.
+= 2 equations (k, ω). Better predicts separation in adverse pressure gradients; y⁺ ≈ 1.
+4 уравнения (k, ω, γ, Re_θt). Ламинарно-турбулентный переход по Tu и градиенту давления.
+= 4 equations (k, ω, γ, Re_θt). Laminar–turbulent transition driven by Tu and the pressure gradient.
+2 уравнения (k, ε), низкорейнольдсовая (Абэ–Кондо–Нагано). Нужна турбулентность набегающего потока Tu ≈ 1 %; y⁺ ≈ 1.
+= 2 equations (k, ε), low-Reynolds (Abe–Kondoh–Nagano). Needs freestream turbulence Tu ≈ 1 %; y⁺ ≈ 1.
+Модель течения
+= Flow model
+Уравнений: {0} (течение — {1}, турбулентность — {2}).
+= Equations: {0} (flow — {1}, turbulence — {2}).
+Параметры модели
+= Model parameters
+Спаларт–Аллмарас (1992), стандартный вариант без f_t2: одно уравнение для ν̃. Высота первой ячейки ~10⁻⁵…10⁻⁶ хорды.
+= Spalart–Allmaras (1992), standard version without f_t2: one equation for ν̃. First-cell height ~10⁻⁵…10⁻⁶ chord.
+k-ω SST (Ментер, 2003): k-ω у стенки, k-ε во внешнем потоке; ограничение μt по модулю скоростей деформации. Поддерживающие члены сохраняют турбулентность набегающего потока до тела; по умолчанию выключены (эталоны NASA TMR получены без них).
+= k-ω SST (Menter, 2003): k-ω near the wall, k-ε in the outer flow; μt limited by the strain-rate magnitude. Sustaining terms keep the freestream turbulence up to the body; off by default (the NASA TMR references were obtained without them).
+Модель перехода γ–Re_θt (Лэнгтри–Ментер, 2009): перемежаемость γ и число Рейнольдса начала перехода Re_θt. Положение перехода зависит от Tu набегающего потока и градиента давления, учитывается отрывной переход. Нужна сетка с y⁺ ≈ 1 и сгущением вдоль стенки в зоне перехода; чтобы Tu не затухала до тела, включите поддерживающие члены.
+= γ–Re_θt transition model (Langtry–Menter, 2009): intermittency γ and the transition-onset Reynolds number Re_θt. The transition location depends on the freestream Tu and the pressure gradient; separation-induced transition is included. Needs a mesh with y⁺ ≈ 1 and streamwise clustering in the transition region; to keep Tu from decaying before the body, enable the sustaining terms.
+Низкорейнольдсовая k-ε Абэ–Кондо–Нагано (1994): уравнения k и ε до стенки (y⁺ ≈ 1), демпфирование по y* = (νε)^¼·d/ν и Re_t = k²/(νε) — без скорости трения, поэтому применима и в отрывных зонах. При малой турбулентности набегающего потока (Tu ≈ 0.1 %) пограничный слой остаётся ламинарным вплоть до ламинарного отрыва — задайте Tu ≈ 1 %, μt/μ ≈ 10 и оставьте поддерживающие члены включёнными.
+= Low-Reynolds k-ε of Abe–Kondoh–Nagano (1994): the k and ε equations are integrated to the wall (y⁺ ≈ 1), damping by y* = (νε)^¼·d/ν and Re_t = k²/(νε) — no friction velocity, so it also applies in separated regions. With low freestream turbulence (Tu ≈ 0.1 %) the boundary layer stays laminar up to laminar separation — set Tu ≈ 1 %, μt/μ ≈ 10 and keep the sustaining terms on.
+Турбулентность набегающего потока
+= Freestream turbulence
+Значения задаются сразу во всех входных зонах (дальнее поле, входы) и на выходах — для обратного тока.
+= The values are set in all inflow zones at once (farfield, inlets) and at outlets — for backflow.
+Внимание: во входных зонах заданы разные значения; показаны значения первой зоны, правка задаст их во всех зонах.
+= Note: the inflow zones have different values; the first zone's values are shown, an edit sets them in all zones.
+Турбулентность набегающего потока задана в {0} зонах.
+= Freestream turbulence set in {0} zones.
+Рекомендуемые: Tu = {0} %, μt/μ = {1}
+= Recommended: Tu = {0} %, μt/μ = {1}
+Рекомендуемые: μt/μ = {0}
+= Recommended: μt/μ = {0}
+{0} — заданы во входных зонах
+= {0} — set in the inflow zones
+Задать рекомендуемые
+= Set recommended
+В набегающем потоке: {0}
+= In the freestream: {0}
+Для k-ε малая Tu или выключенные поддерживающие члены — пограничный слой, вероятно, останется ламинарным.
+= For k-ε, a low Tu or disabled sustaining terms — the boundary layer will likely stay laminar.
+Входных зон нет — турбулентность набегающего потока не задаётся.
+= No inflow zones — freestream turbulence is not set.
+Уравнение энергии
+= Energy equation
+Уравнение энергии (решается всегда)
+= Energy equation (always solved)
+Сжимаемый решатель всегда решает уравнение полной энергии ρE: температура, теплообмен на стенках (q, T_w, St, Nu), тепловые условия стенок — в «Граничных условиях», cp = γR/(γ − 1), Pr — в «Материалах».
+= The compressible solver always solves the total-energy equation ρE: temperature, wall heat transfer (q, T_w, St, Nu), wall thermal conditions — in «Boundary conditions», cp = γR/(γ − 1), Pr — in «Materials».
+Температура переносится как пассивный скаляр: ∂T/∂t + ∇·(uT) = ∇·((ν/Pr + νt/Prt)∇T); плотность и вязкость от неё не зависят. cp и Pr — в «Материалах», температура на входах и тепловые условия стенок — в «Граничных условиях»; результаты — поле температуры, тепловой поток, St и Nu.
+= Temperature is transported as a passive scalar: ∂T/∂t + ∇·(uT) = ∇·((ν/Pr + νt/Prt)∇T); density and viscosity do not depend on it. cp and Pr — in «Materials», inlet temperature and wall thermal conditions — in «Boundary conditions»; results — the temperature field, heat flux, St and Nu.
+Без уравнения энергии несжимаемый решатель считает только поле скорости и давления (T = 288.15 К всюду).
+= Without the energy equation the incompressible solver computes only the velocity and pressure fields (T = 288.15 K everywhere).
+Уравнение энергии: температуропроводность α = ν/Pr, теплопроводность λ = ρ·cp·ν/Pr (вода при 20 °C: cp = 4182, Pr ≈ 7).
+= Energy equation: thermal diffusivity α = ν/Pr, conductivity λ = ρ·cp·ν/Pr (water at 20 °C: cp = 4182, Pr ≈ 7).
+Уравнение энергии выключено (Модели) — теплоёмкость и число Прандтля не нужны.
+= The energy equation is off (Models) — heat capacity and the Prandtl number are not needed.
+Пристенный шаг сетки
+= Near-wall mesh spacing
+y⁺ центров пристенных ячеек ({0}): медиана {1}, наибольший {2} ({3} граней).
+= y⁺ at near-wall cell centres ({0}): median {1}, max {2} ({3} faces).
+по решению
+= from the solution
+оценка до расчёта по турбулентной пластине
+= pre-calculation estimate from a turbulent flat plate
+Шаг достаточен для моделей, интегрируемых до стенки (y⁺ ≲ 1).
+= The spacing suffices for wall-integrated models (y⁺ ≲ 1).
+Модели SA, SST и k-ε интегрируются до стенки и требуют y⁺ ≲ 1 — уменьшите высоту первой ячейки.
+= The SA, SST and k-ε models are integrated to the wall and need y⁺ ≲ 1 — reduce the first-cell height.
+Константы модели
+= Model constants
 SA-neg: ν̃ может быть отрицательной, уравнение остаётся устойчивым на грубых сетках и при больших CFL.
 = SA-neg: ν̃ may be negative, the equation stays stable on coarse meshes and at large CFL.
 SA-RC: порождение умножается на f_r1 — μt снижается в вихрях и на выпуклых стенках, растёт на вогнутых.
@@ -1544,6 +1618,16 @@ Cd = {0}  (трение {1}, давление {2})
 = Static pressure, Pa
 Расстояние до стенки, м
 = Wall distance, m
+Кинетическая энергия турбулентности k, м²/с²
+= Turbulent kinetic energy k, m²/s²
+Удельная скорость диссипации ω, 1/с
+= Specific dissipation rate ω, 1/s
+Скорость диссипации ε, м²/с³
+= Dissipation rate ε, m²/s³
+Перемежаемость γ
+= Intermittency γ
+Re_θt начала перехода
+= Transition-onset Re_θt
 Скорость u, м/с
 = Velocity u, m/s
 Скорость v, м/с
@@ -1568,6 +1652,8 @@ NACA 0012, качание ±2°, k = 0.1
 = Cavity, Re = {0}
 Нагретый цилиндр, Re = 40
 = Heated cylinder, Re = 40
+Нагретый цилиндр, Re = 40 (несжимаемый)
+= Heated cylinder, Re = 40 (incompressible)
 Пластина, Tu = {0} %
 = Flat plate, Tu = {0} %
 Профиль с закрылком

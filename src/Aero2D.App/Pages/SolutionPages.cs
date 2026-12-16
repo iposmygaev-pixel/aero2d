@@ -34,6 +34,7 @@ public partial class MainWindow
         if (s.Solver == SolverKind.DensityBased && !s.Axisymmetric) g.AddObject(s.Methods, "FarfieldVortex");
         if (s.IsTurbulent) g.AddObject(s.Methods, "TurbulenceOrder");
         if (s.IsSst) g.AddObject(s.Methods, "SstSustainingTerms");
+        if (s.Viscous == ViscousModel.KEpsilon) g.AddObject(s.Methods, "KEpsilonSustainingTerms");
         g.Changed += n => { SetupChanged(); if (n is "Limiter" or "Flux" or "FreezeLimiter") ShowPage(tag); };
         Note("Градиенты — взвешенный МНК. Шаблон «авто»: у треугольников — все ячейки с общим узлом (кроме лежащих за стенкой), " +
              "у четырёхугольников — соседи по граням. Второй порядок — MUSCL-реконструкция с ограничителем. " +

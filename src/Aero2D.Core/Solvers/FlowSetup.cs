@@ -12,7 +12,7 @@ public enum SolverKind
 }
 
 /// <summary>Модель вязкости; <c>TransitionSst</c> — k-ω SST с моделью перехода γ–Re_θt (Лэнгтри–Ментер).</summary>
-public enum ViscousModel { Inviscid, Laminar, SpalartAllmaras, KOmegaSst, TransitionSst }
+public enum ViscousModel { Inviscid, Laminar, SpalartAllmaras, KOmegaSst, TransitionSst, KEpsilon }
 
 public enum FluxScheme { Roe, Rusanov, AusmPlusUp, Hllc }
 
@@ -67,6 +67,11 @@ public sealed class Material
     public double TurbulentPrandtl { get; set; } = 0.9;
     /// <summary>Плотность для несжимаемого решателя, кг/м³.</summary>
     public double Density { get; set; } = 1.225;
+    /// <summary>
+    /// Удельная теплоёмкость cp для уравнения энергии несжимаемого решателя, Дж/(кг·К) (по умолчанию — воздух;
+    /// вода — 4182). Сжимаемый решатель берёт cp = γR/(γ − 1).
+    /// </summary>
+    public double SpecificHeat { get; set; } = 1004.675;
 
     public double Cp => Gamma * R / (Gamma - 1);
 
@@ -207,6 +212,11 @@ public sealed class SolutionMethods
     /// </summary>
     public bool SstSustainingTerms { get; set; }
     /// <summary>
+    /// Поддерживающие члены модели k-ε: k и ε набегающего потока не затухают до тела. По умолчанию включены —
+    /// низкорейнольдсовой k-ε турбулентность набегающего потока нужна для перехода пограничного слоя.
+    /// </summary>
+    public bool KEpsilonSustainingTerms { get; set; } = true;
+    /// <summary>
     /// Поправка дальнего поля на циркуляцию (сжимаемый стационарный расчёт): набегающий поток на внешней границе
     /// берётся из поля точечного вихря с циркуляцией по текущей подъёмной силе. Без неё при границе в 20 хордах
     /// Cl занижен на несколько процентов.
@@ -321,8 +331,18 @@ public sealed class FlowSetup
     /// силы, расходы и тепловые потоки — на полный оборот (2π). Только сжимаемый решатель; сетка — в полуплоскости y ≥ 0.
     /// </summary>
     public bool Axisymmetric { get; set; }
-    /// <summary>Течение турбулентное (RANS): SA, SST или SST с моделью перехода.</summary>
-    [System.Text.Json.Serialization.JsonIgnore] public bool IsTurbulent => Viscous is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst or ViscousModel.TransitionSst;
+    /// <summary>
+    /// Уравнение энергии в несжимаемом решателе: перенос температуры как пассивного скаляра
+    /// ∂T/∂t + ∇·(uT) = ∇·((ν/Pr + νt/Prt)∇T) с тепловыми условиями на стенках (температура, поток, теплоотдача).
+    /// Плотность и вязкость от температуры не зависят. Сжимаемый решатель решает уравнение энергии всегда.
+    /// </summary>
+    public bool EnergyEquation { get; set; }
+    /// <summary>Уравнение энергии решается: всегда в сжимаемом решателе, по выбору — в несжимаемом.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool SolvesEnergy => Solver == SolverKind.DensityBased || EnergyEquation;
+    /// <summary>Течение турбулентное (RANS): SA, SST, SST с моделью перехода или k-ε.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsTurbulent => Viscous is ViscousModel.SpalartAllmaras or ViscousModel.KOmegaSst or ViscousModel.TransitionSst or ViscousModel.KEpsilon;
+    /// <summary>Двухпараметрическая модель с уравнением k (SST, SST с переходом, k-ε): на входе задаётся интенсивность турбулентности.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool HasKineticEnergy => Viscous is ViscousModel.KOmegaSst or ViscousModel.TransitionSst or ViscousModel.KEpsilon;
     /// <summary>Модель семейства k-ω SST (с переходом или без).</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool IsSst => Viscous is ViscousModel.KOmegaSst or ViscousModel.TransitionSst;
     public Material Material { get; set; } = new();
@@ -366,7 +386,11 @@ public sealed class FlowSetup
             Need(m.Gamma > 1 && double.IsFinite(m.Gamma), "Показатель адиабаты γ должен быть больше 1");
             Need(Pos(m.R), "Газовая постоянная R должна быть положительной");
         }
-        else Need(Pos(m.Density), "Плотность жидкости должна быть положительной");
+        else
+        {
+            Need(Pos(m.Density), "Плотность жидкости должна быть положительной");
+            if (EnergyEquation) Need(Pos(m.SpecificHeat), "Удельная теплоёмкость cp должна быть положительной");
+        }
         if (Viscous != ViscousModel.Inviscid)
         {
             if (m.ViscosityLaw == ViscosityLaw.Constant) Need(Pos(m.Viscosity), "Вязкость должна быть положительной");
@@ -397,6 +421,16 @@ public sealed class FlowSetup
                     Need(Pos(b.TotalTemperature), z + "полная температура должна быть положительной");
                 if (b.Type == BcType.PressureInlet)
                     Need(b.TotalPressure >= b.Pressure && Pos(b.TotalPressure), z + "полное давление должно быть не меньше статического");
+            }
+            else if (EnergyEquation)
+            {
+                if (b.Type is BcType.PressureFarfield or BcType.VelocityInlet or BcType.PressureOutlet)
+                    Need(Pos(b.Temperature), z + "температура должна быть положительной");
+                if (b.Type is BcType.PressureInlet or BcType.MassFlowInlet)
+                    Need(Pos(b.TotalTemperature), z + "полная температура должна быть положительной");
+            }
+            if (SolvesEnergy)
+            {
                 if (b.Type == BcType.Wall && b.Thermal == WallThermal.Temperature)
                     Need(Pos(b.WallTemperature), z + "температура стенки должна быть положительной");
                 if (b.Type == BcType.Wall && b.Thermal == WallThermal.HeatFlux)
@@ -413,7 +447,7 @@ public sealed class FlowSetup
             if (inflow && turbulent)
             {
                 Need(Pos(b.TurbViscosityRatio), z + "отношение турбулентной вязкости должно быть положительным");
-                if (Viscous is ViscousModel.KOmegaSst or ViscousModel.TransitionSst) Need(Pos(b.TurbIntensity), z + "интенсивность турбулентности должна быть положительной");
+                if (HasKineticEnergy) Need(Pos(b.TurbIntensity), z + "интенсивность турбулентности должна быть положительной");
             }
         }
 
@@ -510,6 +544,8 @@ public sealed class FlowSetup
             Reference.Density = Material.Density;
             Reference.Velocity = bc.Type == BcType.MassFlowInlet ? bc.MassFlux / Material.Density : bc.Velocity;
             Reference.Pressure = bc.Pressure;
+            // опорная температура для St и Nu — температура набегающего потока
+            if (EnergyEquation) Reference.Temperature = bc.Type is BcType.PressureInlet or BcType.MassFlowInlet ? bc.TotalTemperature : bc.Temperature;
         }
         Reference.FlowAngleDeg = bc.FlowAngleDeg;
     }

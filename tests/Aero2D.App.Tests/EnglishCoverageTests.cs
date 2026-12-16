@@ -99,6 +99,9 @@ public class EnglishCoverageTests(ITestOutputHelper output)
             await Visit("template pitching");
             await Visit("template pipe-axi");
             await Visit("template plate-transition");
+            await Visit("template rans-ke", "mesh", "it 3", "contour epsilon", "set setup.methods.kepsilonsustainingterms false");
+            await Visit("template cylinder-heat-inc", "mesh", "it 3", "heat", "contour t");
+            await Visit("template cylinder", "set setup.energyequation true");
             logs.Add(w.ConsoleLog);
             if (includeLog) Grab(logs);
         }

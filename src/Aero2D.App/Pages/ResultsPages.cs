@@ -36,8 +36,8 @@ public partial class MainWindow
         TaskTitle.Text = "Контуры";
         var g = NewGrid();
         var kinds = Enum.GetValues<FieldKind>().Where(k => _p.Solver != null || !Fields.NeedsSolution(k))
-            .Where(k => _p.Solver == null ? k != FieldKind.TurbulentViscosityRatio && k != FieldKind.TurbulentKineticEnergy && k != FieldKind.SpecificDissipationRate && k != FieldKind.Intermittency && k != FieldKind.TransitionReynolds : Fields.Available(_p.Solver, k))
-            .Where(k => _p.Solver == null || _p.Solver.IsCompressible || k is not (FieldKind.Density or FieldKind.Temperature or FieldKind.Mach))
+            .Where(k => _p.Solver == null ? k != FieldKind.TurbulentViscosityRatio && k != FieldKind.TurbulentKineticEnergy && k != FieldKind.SpecificDissipationRate && k != FieldKind.TurbulentDissipation && k != FieldKind.Intermittency && k != FieldKind.TransitionReynolds : Fields.Available(_p.Solver, k))
+            .Where(k => _p.Solver == null || _p.Solver.IsCompressible || k is not (FieldKind.Density or FieldKind.Mach) && (k != FieldKind.Temperature || _p.Solver.SolvesEnergy))
             .ToList();
         if (!kinds.Contains(_field)) _field = kinds[0];
         Combo(g, "Величина", kinds.Select(Fields.Title).ToList(), kinds.IndexOf(_field), i => _field = kinds[i]);
@@ -96,7 +96,7 @@ public partial class MainWindow
             Combo(g, "Зона", walls, walls.IndexOf(_wallZone), i => _wallZone = walls[i]);
         }
         var names = new List<string> { "Коэффициент давления Cp", "Коэффициент трения Cf", "y+", "Давление, Па" };
-        if (s.Solver == SolverKind.DensityBased && s.Viscous != ViscousModel.Inviscid)
+        if (s.SolvesEnergy && s.Viscous != ViscousModel.Inviscid)
             names.AddRange(new[] { "Тепловой поток q, Вт/м²", "Температура стенки, К", "Число Стантона St", "Число Нуссельта Nu" });
         if (_wallQuantity >= names.Count) _wallQuantity = 0;
         Combo(g, "Величина", names, _wallQuantity, i => _wallQuantity = i);
