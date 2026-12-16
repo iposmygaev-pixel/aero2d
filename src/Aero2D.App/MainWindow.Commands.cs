@@ -439,10 +439,10 @@ public partial class MainWindow
             _p.Bodies[0].Source = BodySource.Naca; _p.Bodies[0].NacaCode = a[1];
             CommitHistory(); GeometryChanged(); Log("Профиль NACA " + a[1] + ". Перестройте сетку.");
         }, refreshPage: true);
-        RegisterCommand("viscous", "viscous inviscid|laminar|sa|sst|transition|ke", "модель течения", a =>
+        RegisterCommand("viscous", "viscous inviscid|laminar|sa|sa-wf|sst|sst-wf|transition|ke|ke-std|ke-rlz", "модель течения (-wf — пристенные функции)", a =>
         {
-            _p.Setup.Viscous = CommandSyntax.ParseModel(a[1]);
-            SetupChanged(); CommitHistory(); Log("Модель: " + Services.Labels.Enum(_p.Setup.Viscous));
+            CommandSyntax.ApplyModel(_p.Setup, a[1]);
+            SetupChanged(); CommitHistory(); Log("Модель: " + ModelInfo.ShortName(_p.Setup));
         }, refreshPage: true);
         RegisterCommand("set", "set ПУТЬ ЗНАЧЕНИЕ", "любой параметр проекта по пути: set structured.surfacepoints 80, set setup.controls.cflmax 200", a =>
         {

@@ -1768,3 +1768,67 @@ usage:КЛАВИША
 = KEY
 usage:РАЗДЕЛ
 = SECTION
+
+# ---------- этап 29: пристенные функции, варианты k-ε ----------
+1 уравнение (ν̃). Надёжна для внешнего обтекания с присоединённым слоем; y⁺ ≈ 1 или пристенные функции.
+= 1 equation (ν̃). Robust for external flows with an attached boundary layer; y⁺ ≈ 1 or wall functions.
+2 уравнения (k, ω). Лучше предсказывает отрыв при положительном градиенте давления; y⁺ ≈ 1 или пристенные функции.
+= 2 equations (k, ω). Better predicts separation in adverse pressure gradients; y⁺ ≈ 1 or wall functions.
+2 уравнения (k, ε): низкорейнольдсовая до стенки (y⁺ ≈ 1) или стандартная и реализуемая с пристенными функциями (y⁺ 30–300).
+= 2 equations (k, ε): low-Reynolds to the wall (y⁺ ≈ 1), or standard and realizable with wall functions (y⁺ 30–300).
+k-ε стандартная
+= standard k-ε
+k-ε реализуемая
+= realizable k-ε
+k-ε (АКН)
+= k-ε (AKN)
+SA + закон стенки
+= SA + wall law
+SST + закон стенки
+= SST + wall law
+Обработка у стенки
+= Near-wall treatment
+Вариант модели k-ε
+= k-ε model variant
+⚠ y⁺ > 300: пристенная ячейка выходит из логарифмического слоя — уменьшите высоту первой ячейки (y⁺ 30–300).
+= ⚠ y⁺ > 300: the wall cell leaves the log layer — reduce the first-cell height (y⁺ 30–300).
+⚠ Высокорейнольдсовая k-ε: y⁺ < 15 — пристенная ячейка в вязком или буферном слое; увеличьте высоту первой ячейки (y⁺ 30–300) или выберите низкорейнольдсовый вариант.
+= ⚠ High-Reynolds k-ε: y⁺ < 15 — the wall cell lies in the viscous or buffer layer; increase the first-cell height (y⁺ 30–300) or choose the low-Reynolds variant.
+Шаг подходит для пристенных функций (y⁺ 30–300).
+= The spacing suits wall functions (y⁺ 30–300).
+Шаг подходит: закон стенки Сполдинга непрерывен от вязкого подслоя до логарифмического слоя (y⁺ ≲ 300).
+= The spacing is fine: Spalding's law of the wall is continuous from the viscous sublayer to the log layer (y⁺ ≲ 300).
+⚠ Модель интегрируется до стенки и требует y⁺ ≲ 1 — уменьшите высоту первой ячейки или включите пристенные функции.
+= ⚠ The model is integrated to the wall and needs y⁺ ≲ 1 — reduce the first-cell height or turn on wall functions.
+⚠ Низкорейнольдсовая k-ε требует y⁺ ≲ 1 — уменьшите высоту первой ячейки или выберите стандартную или реализуемую k-ε с пристенными функциями.
+= ⚠ Low-Reynolds k-ε needs y⁺ ≲ 1 — reduce the first-cell height or choose standard or realizable k-ε with wall functions.
+⚠ Модель перехода требует y⁺ ≲ 1 — уменьшите высоту первой ячейки.
+= ⚠ The transition model needs y⁺ ≲ 1 — reduce the first-cell height.
+Стандартная k-ε (Лаундер–Сполдинг, 1974): C_μ = 0.09, без демпфирующих функций — только с пристенными функциями, первая ячейка в логарифмическом слое (y⁺ 30–300). Надёжна в присоединённых слоях; в точке торможения завышает k, отрыв при положительном градиенте давления запаздывает.
+= Standard k-ε (Launder–Spalding, 1974): C_μ = 0.09, no damping functions — wall functions only, with the first cell in the log layer (y⁺ 30–300). Robust in attached layers; overpredicts k at the stagnation point and delays separation in adverse pressure gradients.
+Реализуемая k-ε (Shih и др., 1995): переменный C_μ = 1/(A₀ + A_s·U*·k/ε) и уравнение ε с порождением C₁·S·ε — нормальные напряжения остаются положительными, нет завышения k в точке торможения. С пристенными функциями (y⁺ 30–300).
+= Realizable k-ε (Shih et al., 1995): variable C_μ = 1/(A₀ + A_s·U*·k/ε) and an ε equation with production C₁·S·ε — normal stresses stay positive, no k overshoot at the stagnation point. With wall functions (y⁺ 30–300).
+Пристенные функции: трение на стенке — по закону стенки Сполдинга (κ = 0.41, B = 5.2) для скорости в пристенной ячейке, теплообмен — по аналогии Рейнольдса. ν̃ = 0 на стенке: логарифмический слой ν̃ = κu_τy — решение самой модели. Сетка грубее в 20–100 раз по высоте первой ячейки, расчёт — в разы быстрее.
+= Wall functions: wall shear follows Spalding's law of the wall (κ = 0.41, B = 5.2) for the wall-cell velocity, heat transfer follows the Reynolds analogy. ν̃ = 0 at the wall: the log layer ν̃ = κu_τy is a solution of the model itself. The first cell is 20–100 times taller, and the run is several times faster.
+Пристенные функции: трение на стенке — по закону стенки Сполдинга (κ = 0.41, B = 5.2) для скорости в пристенной ячейке, теплообмен — по аналогии Рейнольдса. k — без потока через стенку, ω в пристенной ячейке — смешение подслоя и логарифмического слоя. Сетка грубее в 20–100 раз по высоте первой ячейки, расчёт — в разы быстрее.
+= Wall functions: wall shear follows Spalding's law of the wall (κ = 0.41, B = 5.2) for the wall-cell velocity, heat transfer follows the Reynolds analogy. k has no flux through the wall; ω in the wall cell blends the sublayer and log-layer values. The first cell is 20–100 times taller, and the run is several times faster.
+Пристенные функции: трение на стенке — по закону стенки Сполдинга (κ = 0.41, B = 5.2) для скорости в пристенной ячейке, теплообмен — по аналогии Рейнольдса. k — без потока через стенку, ε в пристенной ячейке — C_μ^¾·k^{3/2}/(κy), в подслое — 2νk/y². Сетка грубее в 20–100 раз по высоте первой ячейки, расчёт — в разы быстрее.
+= Wall functions: wall shear follows Spalding's law of the wall (κ = 0.41, B = 5.2) for the wall-cell velocity, heat transfer follows the Reynolds analogy. k has no flux through the wall; ε in the wall cell is C_μ^¾·k^{3/2}/(κy), and 2νk/y² in the sublayer. The first cell is 20–100 times taller, and the run is several times faster.
+модель течения (-wf — пристенные функции)
+= flow model (-wf — wall functions)
+модель вязкости (-wf — пристенные функции)
+= viscous model (-wf — wall functions)
+Пристенные функции (-wf) — только для sa и sst; у k-ε — варианты ke-std, ke-rlz
+= Wall functions (-wf) apply to sa and sst only; for k-ε use the ke-std and ke-rlz variants
+Профиль, RANS SA с пристенными функциями (быстро)
+= Airfoil, RANS SA with wall functions (fast)
+NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, модель Спаларта–Аллмараса с пристенными функциями (закон стенки Сполдинга). Первая ячейка 4·10⁻⁴ хорды (y⁺ ≈ 50), 40 слоёв. Эталон NASA TMR (до стенки): Cd = 0.0081; с пристенными функциями на такой сетке — около 0.009.
+= NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, Spalart–Allmaras model with wall functions (Spalding's law of the wall). First cell 4·10⁻⁴ chord (y⁺ ≈ 50), 40 layers. NASA TMR reference (resolved to the wall): Cd = 0.0081; with wall functions on this mesh — about 0.009.
+NACA 0012, M = 0.15, Re = 6e6 (SA, пристенные функции)
+= NACA 0012, M = 0.15, Re = 6e6 (SA, wall functions)
+Профиль, RANS k-ε реализуемая (пристенные функции)
+= Airfoil, RANS realizable k-ε (wall functions)
+NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, реализуемая модель k-ε (Shih и др., 1995) с пристенными функциями, Tu = 1 %, μt/μ = 10. Первая ячейка 4·10⁻⁴ хорды (y⁺ ≈ 50), 40 слоёв. Эталон NASA TMR (SA до стенки): Cd = 0.0081; здесь — около 0.009.
+= NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, realizable k-ε model (Shih et al., 1995) with wall functions, Tu = 1 %, μt/μ = 10. First cell 4·10⁻⁴ chord (y⁺ ≈ 50), 40 layers. NASA TMR reference (SA to the wall): Cd = 0.0081; here — about 0.009.
+NACA 0012, M = 0.15, Re = 6e6 (k-ε реализуемая)
+= NACA 0012, M = 0.15, Re = 6e6 (realizable k-ε)

@@ -70,6 +70,23 @@ public static class CaseTemplates
             "NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, низкорейнольдсовая модель k-ε Абэ–Кондо–Нагано. Tu = 1 %, μt/μ = 10, поддерживающие члены. Сетка со сгущением к стенке, y⁺ ≈ 1. Расчёт длительный.",
             () => Rans("NACA 0012, M = 0.15, Re = 6e6 (k-ε)", ViscousModel.KEpsilon, b => { b.TurbViscosityRatio = 10; b.TurbIntensity = 1; })));
 
+        // пристенные функции: первая ячейка в логарифмическом слое (y⁺ ≈ 50), сетка вчетверо меньше — расчёт за секунды
+        Register(new("rans-sa-wf", "Профиль, RANS SA с пристенными функциями (быстро)",
+            "NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, модель Спаларта–Аллмараса с пристенными функциями (закон стенки Сполдинга). " +
+            "Первая ячейка 4·10⁻⁴ хорды (y⁺ ≈ 50), 40 слоёв. Эталон NASA TMR (до стенки): Cd = 0.0081; с пристенными функциями на такой сетке — около 0.009.",
+            () => WallFunctionRans("NACA 0012, M = 0.15, Re = 6e6 (SA, пристенные функции)", ViscousModel.SpalartAllmaras)));
+
+        Register(new("rans-ke-wf", "Профиль, RANS k-ε реализуемая (пристенные функции)",
+            "NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, реализуемая модель k-ε (Shih и др., 1995) с пристенными функциями, Tu = 1 %, μt/μ = 10. " +
+            "Первая ячейка 4·10⁻⁴ хорды (y⁺ ≈ 50), 40 слоёв. Эталон NASA TMR (SA до стенки): Cd = 0.0081; здесь — около 0.009.",
+            () =>
+            {
+                var p = WallFunctionRans("NACA 0012, M = 0.15, Re = 6e6 (k-ε реализуемая)", ViscousModel.KEpsilon,
+                    b => { b.TurbViscosityRatio = 10; b.TurbIntensity = 1; });
+                p.Setup.KEpsilonVariant = KEpsilonVariant.Realizable;
+                return p;
+            }));
+
         Register(new("cylinder", "Цилиндр, ламинарное несжимаемое течение",
             "Круговой цилиндр, Re = 40, несжимаемый решатель, гибридная сетка. Эталон: Cd ≈ 1.5–1.6, длина зоны возврата L/D ≈ 2.2.",
             () =>
@@ -377,6 +394,17 @@ public static class CaseTemplates
         s.ForceTolerance = 1e-3;
         s.Controls.CflMax = 1000;
         p.IterationsToRun = 900;
+        return p;
+    }
+
+    /// <summary>RANS-профиль с пристенными функциями: первая ячейка 4·10⁻⁴ хорды, 40 слоёв.</summary>
+    private static Project WallFunctionRans(string name, ViscousModel model, Action<BoundaryCondition>? turbulence = null)
+    {
+        var p = Rans(name, model, turbulence);
+        p.Structured.FirstCellHeight = 4e-4;
+        p.Structured.NormalLayers = 40;
+        p.Setup.WallTreatment = WallTreatment.WallFunctions;
+        p.IterationsToRun = 400;
         return p;
     }
 

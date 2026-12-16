@@ -80,11 +80,13 @@ public partial class MainWindow
         {
             Header("Параметры модели");
             var g = NewGrid();
+            if (s.WallTreatmentSelectable) g.AddObject(s, "WallTreatment");
+            if (s.Viscous == ViscousModel.KEpsilon) g.AddObject(s, "KEpsilonVariant");
             if (s.Viscous == ViscousModel.SpalartAllmaras) g.AddObject(s, "SaNegative", "SaRotationCurvature");
             if (s.IsSst) g.AddObject(s.Methods, "SstSustainingTerms");
             if (s.Viscous == ViscousModel.KEpsilon) g.AddObject(s.Methods, "KEpsilonSustainingTerms");
             g.AddObject(s.Methods, "TurbulenceOrder");
-            g.Changed += _ => { SetupChanged(); ShowPage(tag); };
+            g.Changed += n => { SetupChanged(); if (n is "WallTreatment" or "KEpsilonVariant") CommitHistory(); ShowPage(tag); };
             if (s.Viscous == ViscousModel.SpalartAllmaras && (s.SaNegative || s.SaRotationCurvature))
                 Note((s.SaNegative ? "SA-neg: ν̃ может быть отрицательной, уравнение остаётся устойчивым на грубых сетках и при больших CFL. " : "") +
                      (s.SaRotationCurvature ? "SA-RC: порождение умножается на f_r1 — μt снижается в вихрях и на выпуклых стенках, растёт на вогнутых." : ""));
@@ -95,12 +97,27 @@ public partial class MainWindow
                 ViscousModel.TransitionSst => "Модель перехода γ–Re_θt (Лэнгтри–Ментер, 2009): перемежаемость γ и число Рейнольдса начала перехода Re_θt. " +
                     "Положение перехода зависит от Tu набегающего потока и градиента давления, учитывается отрывной переход. " +
                     "Нужна сетка с y⁺ ≈ 1 и сгущением вдоль стенки в зоне перехода; чтобы Tu не затухала до тела, включите поддерживающие члены.",
+                ViscousModel.KEpsilon when s.KEpsilonVariant == KEpsilonVariant.Standard =>
+                    "Стандартная k-ε (Лаундер–Сполдинг, 1974): C_μ = 0.09, без демпфирующих функций — только с пристенными функциями, " +
+                    "первая ячейка в логарифмическом слое (y⁺ 30–300). Надёжна в присоединённых слоях; в точке торможения " +
+                    "завышает k, отрыв при положительном градиенте давления запаздывает.",
+                ViscousModel.KEpsilon when s.KEpsilonVariant == KEpsilonVariant.Realizable =>
+                    "Реализуемая k-ε (Shih и др., 1995): переменный C_μ = 1/(A₀ + A_s·U*·k/ε) и уравнение ε с порождением C₁·S·ε — " +
+                    "нормальные напряжения остаются положительными, нет завышения k в точке торможения. С пристенными функциями (y⁺ 30–300).",
                 ViscousModel.KEpsilon => "Низкорейнольдсовая k-ε Абэ–Кондо–Нагано (1994): уравнения k и ε до стенки (y⁺ ≈ 1), демпфирование по y* = (νε)^¼·d/ν " +
                     "и Re_t = k²/(νε) — без скорости трения, поэтому применима и в отрывных зонах. При малой турбулентности набегающего потока " +
                     "(Tu ≈ 0.1 %) пограничный слой остаётся ламинарным вплоть до ламинарного отрыва — задайте Tu ≈ 1 %, μt/μ ≈ 10 " +
                     "и оставьте поддерживающие члены включёнными.",
                 _ => "Спаларт–Аллмарас (1992), стандартный вариант без f_t2: одно уравнение для ν̃. Высота первой ячейки ~10⁻⁵…10⁻⁶ хорды.",
             });
+            if (s.WallFunctionsActive)
+                Note("Пристенные функции: трение на стенке — по закону стенки Сполдинга (κ = 0.41, B = 5.2) для скорости в пристенной ячейке, " +
+                     "теплообмен — по аналогии Рейнольдса. " + (s.Viscous switch
+                     {
+                         ViscousModel.SpalartAllmaras => "ν̃ = 0 на стенке: логарифмический слой ν̃ = κu_τy — решение самой модели.",
+                         ViscousModel.KOmegaSst => "k — без потока через стенку, ω в пристенной ячейке — смешение подслоя и логарифмического слоя.",
+                         _ => "k — без потока через стенку, ε в пристенной ячейке — C_μ^¾·k^{3/2}/(κy), в подслое — 2νk/y².",
+                     }) + " Сетка грубее в 20–100 раз по высоте первой ячейки, расчёт — в разы быстрее.");
 
             Header("Турбулентность набегающего потока");
             if (ModelInfo.InflowTurbulence(s) is { } it)
@@ -140,7 +157,7 @@ public partial class MainWindow
                         Note("В набегающем потоке: " + string.Join(", ", fv.Select(v => string.Create(Ci, $"{ModelInfo.VariableLabel(v.Name).Split(',')[0]} = {v.Value:G4}"))));
                 }
                 catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException) { }
-                if (s.Viscous == ViscousModel.KEpsilon && (it.Tu < 0.5 || !s.Methods.KEpsilonSustainingTerms))
+                if (s.Viscous == ViscousModel.KEpsilon && !s.HighReKEpsilon && (it.Tu < 0.5 || !s.Methods.KEpsilonSustainingTerms))
                     Note("⚠ Для k-ε малая Tu или выключенные поддерживающие члены — пограничный слой, вероятно, останется ламинарным.", false);
             }
             else Note("Входных зон нет — турбулентность набегающего потока не задаётся.");
@@ -172,11 +189,13 @@ public partial class MainWindow
             string source = yp.FromSolution ? "по решению" : "оценка до расчёта по турбулентной пластине";
             Note(string.Create(Ci, $"y⁺ центров пристенных ячеек ({source}): медиана {yp.Median:G3}, наибольший {yp.Max:G3} ({yp.Faces} граней)."), false);
             if (s.IsTurbulent)
-                Note(yp.Max <= 1.5 ? "Шаг достаточен для моделей, интегрируемых до стенки (y⁺ ≲ 1)."
-                    : "⚠ Модели SA, SST и k-ε интегрируются до стенки и требуют y⁺ ≲ 1 — уменьшите высоту первой ячейки.", yp.Max <= 1.5);
+            {
+                var (advice, ok) = ModelInfo.YPlusAdvice(s, yp);
+                Note(advice, ok);
+            }
         }
 
-        var consts = ModelInfo.Constants(s.Viscous);
+        var consts = ModelInfo.Constants(s);
         if (consts.Count > 0)
         {
             Header("Константы модели");

@@ -45,9 +45,9 @@ public sealed partial class BatchRunner
         Register("aoa", "aoa ГРАД", "угол потока", a => SetFlow(SeriesParameter.AngleOfAttack, Num(a, 1)));
         Register("mach", "mach M", "число Маха", a => SetFlow(SeriesParameter.Mach, Num(a, 1)));
         Register("re", "re ЧИСЛО", "число Рейнольдса (по хорде)", a => SetFlow(SeriesParameter.Reynolds, Num(a, 1)));
-        Register("viscous", "viscous inviscid|laminar|sa|sst|transition|ke", "модель вязкости", a =>
+        Register("viscous", "viscous inviscid|laminar|sa|sa-wf|sst|sst-wf|transition|ke|ke-std|ke-rlz", "модель вязкости (-wf — пристенные функции)", a =>
         {
-            Project.Setup.Viscous = ParseModel(Arg(a, 1));
+            ApplyModel(Project.Setup, Arg(a, 1));
             Changed();
         });
         Register("cfl", "cfl НАЧ [МАКС]", "числа Куранта", a =>

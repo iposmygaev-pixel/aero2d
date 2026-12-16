@@ -102,6 +102,8 @@ public class EnglishCoverageTests(ITestOutputHelper output)
             await Visit("template rans-ke", "mesh", "it 3", "contour epsilon", "set setup.methods.kepsilonsustainingterms false");
             await Visit("template cylinder-heat-inc", "mesh", "it 3", "heat", "contour t");
             await Visit("template cylinder", "set setup.energyequation true");
+            await Visit("template rans-sa-wf", "mesh", "it 3", "viscous sst-wf", "viscous ke-std", "viscous ke-rlz", "viscous ke-wf");
+            await Visit("template rans-ke-wf", "viscous sa", "viscous transition");
             logs.Add(w.ConsoleLog);
             if (includeLog) Grab(logs);
         }
