@@ -51,7 +51,7 @@ public static class MeshAdaptation
 
         var nodes = new List<Vec2>(m.Nodes);
         var tags = m.BoundaryTags();
-        var split = new Dictionary<long, int>();             // ребро (a, b) → новый узел
+        var split = EdgeKey.Map<int>();            // ребро (a, b) → новый узел
         var projected = new Dictionary<int, Vec2>();          // исходное положение спроецированных узлов
         var corners = new int[nc][];
         var mode = new int[nc]; // 0 — изотропно, 1 — делятся рёбра 0 и 2, 2 — рёбра 1 и 3
@@ -204,7 +204,7 @@ public static class MeshAdaptation
         var used = new int[nodes.Count]; Array.Fill(used, -1);
         var finalNodes = new List<Vec2>(nodes.Count);
         foreach (var cell in outCells) for (int i = 0; i < cell.Length; i++) { int o = cell[i]; if (used[o] < 0) { used[o] = finalNodes.Count; finalNodes.Add(nodes[o]); } cell[i] = used[o]; }
-        var finalTags = new Dictionary<long, string>();
+        var finalTags = EdgeKey.Map<string>();
         foreach (var (key, z) in tags)
         {
             int a = (int)(key >> 32), b = (int)(key & 0xffffffff);

@@ -106,23 +106,19 @@ public sealed partial class FvSolver
     private static double LsWeight(Vec2 d) => 1.0 / Math.Sqrt(Math.Max(d.LengthSq, 1e-300));
 
     /// <summary>Расстояние до ближайшей стенки с прилипанием (перебором по граням стенок).</summary>
+    /// <summary>Расстояние от центров ячеек до ближайшей стенки с прилипанием (дерево отрезков стенки, O(n·log m)).</summary>
     private double[] ComputeWallDistance()
     {
         var d = new double[_nc];
         var segs = new List<(Vec2, Vec2)>();
         for (int f = Mesh.InternalFaceCount; f < _nf; f++)
             if (_zone[Mesh.FaceZoneId[f]].IsNoSlipWall) segs.Add((Mesh.Nodes[Mesh.FaceN0[f]], Mesh.Nodes[Mesh.FaceN1[f]]));
-        Parallel.For(0, _nc, Par.Options(Threads), c =>
+        var tree = new SegmentTree(segs);
+        Par.For(_nc, Threads, (c0, c1) =>
         {
-            var p = Mesh.CellCenter[c];
-            double best = double.MaxValue;
-            foreach (var (a, b) in segs)
-            {
-                var ab = b - a; double t = Math.Clamp(Vec2.Dot(p - a, ab) / Math.Max(ab.LengthSq, 1e-300), 0, 1);
-                best = Math.Min(best, (a + ab * t - p).LengthSq);
-            }
-            d[c] = segs.Count > 0 ? Math.Sqrt(best) : 1e10;
-        });
+            for (int c = c0; c < c1; c++)
+                d[c] = segs.Count > 0 ? Math.Sqrt(tree.NearestDistanceSq(Mesh.CellCenter[c])) : 1e10;
+        }, 1024);
         return d;
     }
 }

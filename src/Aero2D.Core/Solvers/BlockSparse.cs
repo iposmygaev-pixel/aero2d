@@ -1,11 +1,13 @@
 namespace Aero2D.Core.Solvers;
 
 /// <summary>
-/// Блочная разреженная матрица (CSR с блоками b×b) с ILU(0)-разложением и GMRES.
-/// Порядок исключения в ILU(0) задаётся рангами строк: без разбиения — заданная последовательность строк
+/// Блочная разреженная матрица (CSR с блоками b×b) с неполным LU-разложением ILU(k) и GMRES.
+/// Порядок исключения задаётся рангами строк: без разбиения — заданная последовательность строк
 /// (по умолчанию естественный порядок), с разбиением на подобласти — сначала внутренние строки каждой подобласти,
-/// затем интерфейсные (граничащие с другими подобластями), внутри групп — в заданной последовательности. Внутренние строки разных подобластей независимы и обрабатываются параллельно, интерфейсные —
-/// по связным компонентам. Разбиение задаёт вызывающий (по сетке), поэтому результат не зависит от числа потоков.
+/// затем интерфейсные (граничащие с другими подобластями), внутри групп — в заданной последовательности.
+/// Внутренние строки разных подобластей независимы и обрабатываются параллельно (заполнение ILU(k) не выходит
+/// за подобласть), интерфейсные — по связным компонентам портрета разложения. Разбиение задаёт вызывающий (по сетке),
+/// поэтому результат не зависит от числа потоков.
 /// </summary>
 public sealed class BlockSparse
 {
@@ -22,7 +24,8 @@ public sealed class BlockSparse
     /// <summary>Заданная последовательность строк (порядок исключения без учёта разбиения).</summary>
     public IReadOnlyList<int> Sequence => _seq;
     private double[]? _lu;
-    private readonly Schedule? _partLower, _partUpper;
+    /// <summary>Границы групп внутренних строк подобластей в пространстве рангов (null — без разбиения).</summary>
+    private readonly int[]? _interiorPtr;
 
     /// <summary>Число подобластей (1 — без разбиения).</summary>
     public int Parts { get; }
@@ -46,7 +49,7 @@ public sealed class BlockSparse
         int nParts = partition == null || n == 0 ? 1 : partition.Max() + 1;
         Parts = nParts;
         if (nParts <= 1) for (int k = 0; k < n; k++) _rank[_seq[k]] = k;
-        else (_partLower, _partUpper, InterfaceFraction) = BuildPartitionOrder(neighbours, partition!, nParts, _seq, _rank);
+        else (_interiorPtr, InterfaceFraction) = BuildPartitionOrder(neighbours, partition!, nParts, _seq, _rank);
         RowPtr = new int[n + 1];
         for (int i = 0; i < n; i++) RowPtr[i + 1] = RowPtr[i] + neighbours[i].Length + 1;
         Col = new int[RowPtr[n]];
@@ -66,10 +69,10 @@ public sealed class BlockSparse
     }
 
     /// <summary>
-    /// Ранги строк при разбиении и расписания прямого/обратного хода: этап 1 — внутренние строки подобластей
-    /// (по группе на подобласть), этап 2 — связные компоненты интерфейсных строк.
+    /// Ранги строк при разбиении: сначала внутренние строки подобластей (по группе на подобласть), затем связные
+    /// компоненты интерфейсных строк. Возвращает границы групп внутренних строк в пространстве рангов.
     /// </summary>
-    private static (Schedule, Schedule, double) BuildPartitionOrder(IReadOnlyList<int[]> nb, int[] part, int nParts, int[] seq, int[] rank)
+    private static (int[], double) BuildPartitionOrder(IReadOnlyList<int[]> nb, int[] part, int nParts, int[] seq, int[] rank)
     {
         int n = part.Length;
         var seqPos = new int[n];
@@ -95,22 +98,15 @@ public sealed class BlockSparse
             g.Sort((a, b) => seqPos[a].CompareTo(seqPos[b])); groups2.Add(g);
         }
         int pos = 0;
-        foreach (var g in groups1) foreach (int i in g) rank[i] = pos++;
-        foreach (var g in groups2) foreach (int i in g) rank[i] = pos++;
-        static Stage Make(IEnumerable<List<int>> groups, bool reverse)
+        var ptr = new List<int> { 0 };
+        foreach (var g in groups1)
         {
-            var rows = new List<int>(); var ptr = new List<int> { 0 };
-            foreach (var g in groups)
-            {
-                if (g.Count == 0) continue;
-                if (reverse) for (int k = g.Count - 1; k >= 0; k--) rows.Add(g[k]); else rows.AddRange(g);
-                ptr.Add(rows.Count);
-            }
-            return new Stage(rows.ToArray(), ptr.ToArray());
+            if (g.Count == 0) continue;
+            foreach (int i in g) rank[i] = pos++;
+            ptr.Add(pos);
         }
-        var lower = new Schedule(new[] { Make(groups1, false), Make(groups2, false) });
-        var upper = new Schedule(new[] { Make(groups2, true), Make(groups1, true) });
-        return (lower, upper, n > 0 ? (double)iface.Count(x => x) / n : 0);
+        foreach (var g in groups2) foreach (int i in g) rank[i] = pos++;
+        return (ptr.ToArray(), n > 0 ? (double)iface.Count(x => x) / n : 0);
     }
 
     public void Clear() => Array.Clear(Val);
@@ -180,65 +176,10 @@ public sealed class BlockSparse
     /// Расписание треугольного прохода. Порядок операций в каждой строке тот же, что в последовательном алгоритме
     /// с тем же порядком исключения, поэтому результат совпадает с ним побитово.
     /// </summary>
-    private sealed record Schedule(Stage[] Stages)
-    {
-        public int Levels { get; init; }
-    }
+    private sealed record Schedule(Stage[] Stages);
 
-    private Schedule? _lower, _upper;
     /// <summary>Наименьшая ширина уровня, обрабатываемого параллельно (без разбиения).</summary>
     public const int MinParallelLevel = 192;
-
-    /// <summary>
-    /// Без разбиения — планирование по уровням: строка зависит только от строк меньших уровней; широкий уровень —
-    /// этап из одиночных строк (параллельно), подряд идущие узкие уровни — одна группа (последовательно).
-    /// </summary>
-    private Schedule BuildLevelSchedule(bool lower)
-    {
-        var level = new int[N];
-        int maxLevel = 0;
-        if (lower)
-            foreach (int i in _seq)
-            {
-                int l = 0;
-                for (int p = RowPtr[i]; p < _diag[i]; p++) l = Math.Max(l, level[Col[p]] + 1);
-                level[i] = l; maxLevel = Math.Max(maxLevel, l);
-            }
-        else
-            for (int k = N - 1; k >= 0; k--)
-            {
-                int i = _seq[k], l = 0;
-                for (int p = _diag[i] + 1; p < RowPtr[i + 1]; p++) l = Math.Max(l, level[Col[p]] + 1);
-                level[i] = l; maxLevel = Math.Max(maxLevel, l);
-            }
-        var count = new int[maxLevel + 2];
-        for (int i = 0; i < N; i++) count[level[i] + 1]++;
-        for (int l = 0; l <= maxLevel; l++) count[l + 1] += count[l];
-        var rows = new int[N];
-        var pos = (int[])count.Clone();
-        if (lower) foreach (int i in _seq) rows[pos[level[i]]++] = i;
-        else for (int k = N - 1; k >= 0; k--) rows[pos[level[_seq[k]]]++] = _seq[k];
-        var stages = new List<Stage>();
-        int runStart = -1;
-        for (int l = 0; l <= maxLevel; l++)
-        {
-            int s = count[l], e = count[l + 1];
-            if (e - s >= MinParallelLevel)
-            {
-                if (runStart >= 0) { stages.Add(new Stage(rows[runStart..s], new[] { 0, s - runStart })); runStart = -1; }
-                stages.Add(new Stage(rows[s..e], Enumerable.Range(0, e - s + 1).ToArray()));
-            }
-            else if (runStart < 0) runStart = s;
-        }
-        if (runStart >= 0) stages.Add(new Stage(rows[runStart..N], new[] { 0, N - runStart }));
-        return new Schedule(stages.ToArray()) { Levels = maxLevel + 1 };
-    }
-
-    private Schedule LowerSchedule => _lower ??= _partLower ?? BuildLevelSchedule(true);
-    private Schedule UpperSchedule => _upper ??= _partUpper ?? BuildLevelSchedule(false);
-
-    /// <summary>Число уровней прямого и обратного хода в естественном порядке (для диагностики).</summary>
-    public (int Lower, int Upper) LevelCount => (BuildLevelSchedule(true).Levels, BuildLevelSchedule(false).Levels);
 
     private void Run(Schedule sc, Action<int> row)
     {
@@ -253,50 +194,206 @@ public sealed class BlockSparse
         }
     }
 
-    // ---------- ILU(0) ----------
+    // ---------- неполное LU-разложение ILU(k) ----------
 
     // ---- разложение хранится в порядке исключения: строка k — строка с рангом k, столбцы — ранги ----
     // Прямой и обратный ходы тогда читают множители подряд (как умножение на матрицу), а не прыгают по памяти
-    // в порядке исключения — промахи кэша на каждой строке были главной стоимостью хода ILU(0).
+    // в порядке исключения — промахи кэша на каждой строке были главной стоимостью хода ILU.
     private int[]? _rowOf, _pRowPtr, _pCol, _pDiag, _pSrc;
     private Schedule? _pLower, _pUpper;
     private double[]? _pr, _px;
     /// <summary>
-    /// Множители разложения в одинарной точности для ходов ILU(0) (смешанная точность: разложение и накопление —
+    /// Множители разложения в одинарной точности для ходов ILU (смешанная точность: разложение и накопление —
     /// в двойной). Ходы ограничены пропускной способностью памяти, вдвое меньший объём ускоряет их; точность
     /// предобуславливателя на результат GMRES не влияет.
     /// </summary>
     private float[]? _luf;
+    private int _fill;
 
+    /// <summary>
+    /// Уровень заполнения k неполного разложения ILU(k) (0 — портрет матрицы, ILU(0)). Заполнение уровня 1 — блоки
+    /// между соседями соседей, связанными через уже исключённую строку: на вытянутых ячейках пограничного слоя
+    /// при большом CFL такой предобуславливатель снижает невязку GMRES за то же число итераций на порядок сильнее.
+    /// </summary>
+    public int FillLevel
+    {
+        get => _fill;
+        set
+        {
+            if (value is < 0 or > 3) throw new ArgumentOutOfRangeException(nameof(value), "Уровень заполнения ILU — от 0 до 3");
+            if (value == _fill) return;
+            _fill = value;
+            _pSrc = null; _lu = null; _luf = null;
+        }
+    }
+
+    /// <summary>Число блоков в разложении (с заполнением; 0 — разложения ещё не было).</summary>
+    public int FactorBlocks => _pCol?.Length ?? 0;
+
+    /// <summary>
+    /// Символическое разложение ILU(k) в пространстве рангов: портрет строки — портрет матрицы плюс заполнение,
+    /// уровень которого lev(k,j) = min(lev(k,c) + lev(c,j) + 1) не больше k (Саад, «Iterative methods for sparse
+    /// linear systems», §10.3). Строка собирается в упорядоченном связном списке столбцов.
+    /// </summary>
     private void BuildPermutedLayout()
     {
         int n = N;
         var rowOf = new int[n];
         for (int i = 0; i < n; i++) rowOf[_rank[i]] = i;
-        var rp = new int[n + 1];
-        for (int k = 0; k < n; k++) rp[k + 1] = rp[k] + RowPtr[rowOf[k] + 1] - RowPtr[rowOf[k]];
-        var col = new int[rp[n]]; var src = new int[rp[n]]; var diag = new int[n];
+        var rp = new int[n + 1]; var diag = new int[n];
+        var col = new List<int>(Col.Length * (1 + _fill)); var src = new List<int>(col.Capacity);
+        var lev = new List<byte>(col.Capacity);
+        var next = new int[n + 1]; var level = new int[n]; var from = new int[n];
+        const int head = -1;
         for (int k = 0; k < n; k++)
         {
             int i = rowOf[k];
+            // столбцы строки матрицы уже упорядочены по рангу
+            int first = head, last = head;
             for (int p = RowPtr[i]; p < RowPtr[i + 1]; p++)
             {
-                int pp = rp[k] + p - RowPtr[i];
-                col[pp] = _rank[Col[p]]; src[pp] = p;
+                int c = _rank[Col[p]];
+                level[c] = 0; from[c] = p;
+                if (last == head) first = c; else next[last] = c;
+                last = c;
             }
-            diag[k] = rp[k] + _diag[i] - RowPtr[i];
+            next[last] = head;
+            if (_fill > 0)
+                for (int c = first; c != head && c < k; c = next[c])
+                {
+                    int lc = level[c];
+                    if (lc >= _fill) continue;
+                    int pos = c;
+                    for (int q = diag[c] + 1; q < rp[c + 1]; q++)
+                    {
+                        int j = col[q], nl = lc + lev[q] + 1;
+                        if (nl > _fill) continue;
+                        while (next[pos] != head && next[pos] < j) pos = next[pos];
+                        if (next[pos] == j) { if (nl < level[j]) level[j] = nl; }
+                        else { next[j] = next[pos]; next[pos] = j; level[j] = nl; from[j] = -1; }
+                        pos = j;
+                    }
+                }
+            for (int c = first; c != head; c = next[c])
+            {
+                if (c == k) diag[k] = col.Count;
+                col.Add(c); src.Add(from[c]); lev.Add((byte)level[c]);
+            }
+            rp[k + 1] = col.Count;
         }
-        Schedule Map(Schedule sc) => new(sc.Stages.Select(st => new Stage(st.Rows.Select(r => _rank[r]).ToArray(), st.GroupPtr)).ToArray()) { Levels = sc.Levels };
-        _pLower = Map(LowerSchedule); _pUpper = Map(UpperSchedule);
-        _rowOf = rowOf; _pRowPtr = rp; _pCol = col; _pDiag = diag; _pSrc = src;
+        _rowOf = rowOf; _pRowPtr = rp; _pCol = col.ToArray(); _pDiag = diag; _pSrc = src.ToArray();
+        if (_interiorPtr != null) (_pLower, _pUpper) = PartitionSchedules(_interiorPtr);
+        else { _pLower = LevelSchedule(true); _pUpper = LevelSchedule(false); }
     }
 
+    /// <summary>
+    /// Расписания при разбиении: этап 1 — внутренние строки подобластей (группа на подобласть), этап 2 — связные
+    /// компоненты интерфейсных строк по портрету разложения (заполнение может связать компоненты матрицы — они
+    /// объединяются). Строки компоненты — по возрастанию ранга (обратный ход — по убыванию).
+    /// </summary>
+    private (Schedule, Schedule) PartitionSchedules(int[] interiorPtr)
+    {
+        int n = N, n1 = interiorPtr[^1], m = n - n1;
+        var rp = _pRowPtr!; var col = _pCol!;
+        var parent = new int[m];
+        for (int r = 0; r < m; r++) parent[r] = r;
+        int Root(int r) { while (parent[r] != r) r = parent[r] = parent[parent[r]]; return r; }
+        for (int k = n1; k < n; k++)
+            for (int p = rp[k]; p < rp[k + 1]; p++)
+            {
+                int c = col[p];
+                if (c < n1 || c == k) continue;
+                int a = Root(k - n1), b = Root(c - n1);
+                if (a != b) parent[Math.Max(a, b)] = Math.Min(a, b);
+            }
+        // компоненты в порядке наименьшего ранга (без заполнения — те же, что при выборе рангов)
+        var comp = new int[m]; var count = new List<int>();
+        for (int r = 0; r < m; r++)
+        {
+            int root = Root(r);
+            if (root == r) { comp[r] = count.Count; count.Add(0); } else comp[r] = comp[root];
+            count[comp[r]]++;
+        }
+        var ptr = new int[count.Count + 1];
+        for (int g = 0; g < count.Count; g++) ptr[g + 1] = ptr[g] + count[g];
+        var fwd = new int[m]; var bwd = new int[m]; var atF = (int[])ptr.Clone(); var atB = new int[count.Count];
+        for (int g = 0; g < count.Count; g++) atB[g] = ptr[g + 1];
+        for (int r = 0; r < m; r++) { int g = comp[r]; fwd[atF[g]++] = n1 + r; bwd[--atB[g]] = n1 + r; }
+        var inner = Enumerable.Range(0, n1).ToArray();
+        var innerBack = new int[n1];
+        for (int g = 0; g + 1 < interiorPtr.Length; g++)
+            for (int k = interiorPtr[g], e = interiorPtr[g + 1]; k < e; k++) innerBack[interiorPtr[g] + e - 1 - k] = k;
+        var lower = new Schedule(new[] { new Stage(inner, interiorPtr), new Stage(fwd, ptr) });
+        var upper = new Schedule(new[] { new Stage(bwd, ptr), new Stage(innerBack, interiorPtr) });
+        return (lower, upper);
+    }
+
+    /// <summary>
+    /// Без разбиения — планирование по уровням портрета разложения: строка зависит только от строк меньших уровней;
+    /// широкий уровень — этап из одиночных строк (параллельно), подряд идущие узкие уровни — одна группа (последовательно).
+    /// </summary>
+    private Schedule LevelSchedule(bool lower)
+    {
+        int n = N;
+        var rp = _pRowPtr!; var col = _pCol!; var diag = _pDiag!;
+        var level = new int[n];
+        int maxLevel = 0;
+        if (lower)
+            for (int k = 0; k < n; k++)
+            {
+                int l = 0;
+                for (int p = rp[k]; p < diag[k]; p++) l = Math.Max(l, level[col[p]] + 1);
+                level[k] = l; maxLevel = Math.Max(maxLevel, l);
+            }
+        else
+            for (int k = n - 1; k >= 0; k--)
+            {
+                int l = 0;
+                for (int p = diag[k] + 1; p < rp[k + 1]; p++) l = Math.Max(l, level[col[p]] + 1);
+                level[k] = l; maxLevel = Math.Max(maxLevel, l);
+            }
+        var count = new int[maxLevel + 2];
+        for (int k = 0; k < n; k++) count[level[k] + 1]++;
+        for (int l = 0; l <= maxLevel; l++) count[l + 1] += count[l];
+        var rows = new int[n];
+        var pos = (int[])count.Clone();
+        if (lower) for (int k = 0; k < n; k++) rows[pos[level[k]]++] = k;
+        else for (int k = n - 1; k >= 0; k--) rows[pos[level[k]]++] = k;
+        var stages = new List<Stage>();
+        int runStart = -1;
+        for (int l = 0; l <= maxLevel; l++)
+        {
+            int s = count[l], e = count[l + 1];
+            if (e - s >= MinParallelLevel)
+            {
+                if (runStart >= 0) { stages.Add(new Stage(rows[runStart..s], new[] { 0, s - runStart })); runStart = -1; }
+                stages.Add(new Stage(rows[s..e], Enumerable.Range(0, e - s + 1).ToArray()));
+            }
+            else if (runStart < 0) runStart = s;
+        }
+        if (runStart >= 0) stages.Add(new Stage(rows[runStart..n], new[] { 0, n - runStart }));
+        return new Schedule(stages.ToArray());
+    }
+
+    /// <summary>ILU(0) — неполное разложение по портрету матрицы (уровень заполнения сбрасывается в 0).</summary>
     public void FactorIlu0()
+    {
+        FillLevel = 0;
+        FactorIlu();
+    }
+
+    /// <summary>Неполное разложение ILU(<see cref="FillLevel"/>) текущих значений матрицы.</summary>
+    public void FactorIlu()
     {
         if (_pSrc == null) BuildPermutedLayout();
         int bb = B * B; var src = _pSrc!; var val = Val;
-        var lu = _lu ??= new double[Val.Length];
-        Par.For(src.Length, Threads, (a, e) => { for (int pp = a; pp < e; pp++) Array.Copy(val, src[pp] * bb, lu, pp * bb, bb); }, 2048);
+        var lu = _lu ??= new double[src.Length * bb];
+        Par.For(src.Length, Threads, (a, e) =>
+        {
+            for (int pp = a; pp < e; pp++)
+                if (src[pp] >= 0) Array.Copy(val, src[pp] * bb, lu, pp * bb, bb);
+                else Array.Clear(lu, pp * bb, bb);
+        }, 2048);
         Run(_pLower!, FactorRow);
         var luf = _luf ??= new float[lu.Length];
         Par.For(lu.Length, Threads, (a, e) => { for (int i = a; i < e; i++) luf[i] = (float)lu[i]; }, 16384);
@@ -337,11 +434,11 @@ public sealed class BlockSparse
         xa.CopyTo(x);
     }
 
-    /// <summary>x = (LU)⁻¹·rhs по текущему разложению ILU(0).</summary>
+    /// <summary>x = (LU)⁻¹·rhs по текущему неполному разложению.</summary>
     public void ApplyIlu(double[] rhs, double[] x) => SolveIlu(rhs, x);
 
     /// <summary>
-    /// Предобуславливатель GMRES (z = M⁻¹·v). null — ILU(0) этой матрицы; иначе, например, многосеточный цикл,
+    /// Предобуславливатель GMRES (z = M⁻¹·v). null — ILU(k) этой матрицы; иначе, например, многосеточный цикл,
     /// использующий ILU(0) как сглаживатель.
     /// </summary>
     public Action<double[], double[]>? Preconditioner { get; set; }
@@ -445,7 +542,7 @@ public sealed class BlockSparse
         Gmres(rhs, x, restart, maxIter, relTol, Multiply);
 
     /// <summary>
-    /// GMRES с правым предобуславливанием ILU(0) этой матрицы и произвольным оператором
+    /// GMRES с правым предобуславливанием ILU(k) этой матрицы и произвольным оператором
     /// <paramref name="apply"/> (например, безматричное умножение на точный якобиан).
     /// Векторные операции и предобуславливатель выполняются параллельно.
     /// </summary>
@@ -504,7 +601,7 @@ public sealed class BlockSparse
         int total = 0;
         var H = new double[restart + 1, restart];
         var cs = new double[restart]; var sn = new double[restart]; var g = new double[restart + 1];
-        var hb = new double[restart + 1];
+        var hb = new double[restart + 1]; var hb2 = new double[restart + 1];
         while (beta > tol && total < maxIter)
         {
             SetBasis(V, 0, r, 1 / beta, vk, n);
@@ -518,16 +615,18 @@ public sealed class BlockSparse
                 // классический Грам–Шмидт: скалярные произведения со всем базисом (и ‖w‖²) — один проход по памяти,
                 // вычитание (и новая ‖w‖²) — второй; повторная ортогонализация — по критерию Даниэля–Грэгга–
                 // Кауфмана–Стюарта (норма упала больше чем в √2 раз).
-                for (int j = 0; j <= k; j++) H[j, k] = 0;
-                double hn = 0;
-                for (int pass = 0; pass < 2; pass++)
+                // Проход 1 — h = Vᵀw; проход 2 — w −= V·h и в нём же h₂ = Vᵀw (базис уже в кэше); проход 3 (повторная
+                // ортогонализация) — w −= V·h₂, только если он нужен. Без слияния повторная ортогонализация стоила
+                // ещё двух проходов.
+                double before = MultiDot(V, k + 1, w, hb);
+                double after = SubtractAndDot(V, k + 1, hb, w, hb2);
+                for (int j = 0; j <= k; j++) H[j, k] = hb[j];
+                if (after <= 0.5 * before)
                 {
-                    double before = MultiDot(V, k + 1, w, hb);
-                    double after = SubtractCombination(V, k + 1, hb, w);
-                    for (int j = 0; j <= k; j++) H[j, k] += hb[j];
-                    hn = Math.Sqrt(after);
-                    if (after > 0.5 * before) break;
+                    after = SubtractCombination(V, k + 1, hb2, w);
+                    for (int j = 0; j <= k; j++) H[j, k] += hb2[j];
                 }
+                double hn = Math.Sqrt(after);
                 H[k + 1, k] = hn;
                 SetBasis(V, k + 1, w, hn > 0 ? 1 / hn : 0, vk, n);
                 for (int j = 0; j < k; j++)
@@ -610,6 +709,79 @@ public sealed class BlockSparse
             if (j < m) h[j] = a; else return a;
         }
         return 0;
+    }
+
+    /// <summary>Длина отрезка блока суммирования, обрабатываемого за раз при слитом вычитании (векторы базиса — в кэше).</summary>
+    private const int FusedChunk = 512;
+
+    /// <summary>
+    /// w −= Σ h[j]·V[j] и сразу h2[j] = V[j]·w (уже новое w) и ‖w‖² — за один проход по памяти. Блок суммирования
+    /// обрабатывается отрезками по <see cref="FusedChunk"/>: вычитание, затем произведения с теми же (ещё в кэше)
+    /// отрезками векторов базиса. Порядок операций над каждым элементом и порядок сложения те же, что у
+    /// <see cref="SubtractCombination"/> и <see cref="MultiDot"/> — результат совпадает с ними побитово.
+    /// </summary>
+    private double SubtractAndDot(double[][] V, int m, double[] h, double[] w, double[] h2)
+    {
+        int n = w.Length, nb = (n + Par.ReduceBlock - 1) / Par.ReduceBlock, m1 = m + 1;
+        var part = new double[nb * m1];
+        Par.For(nb, Threads, (b0, b1) =>
+        {
+            Span<double> acc = stackalloc double[m];
+            Span<double> rem = stackalloc double[4 * 4]; // по 4 накопителя на «хвостовые» векторы и на ‖w‖²
+            int g4 = m & ~3;
+            for (int blk = b0; blk < b1; blk++)
+            {
+                int s = blk * Par.ReduceBlock, e = Math.Min(n, s + Par.ReduceBlock), o = blk * m1;
+                acc.Clear(); rem.Clear();
+                for (int ss = s; ss < e; ss += FusedChunk)
+                {
+                    int se = Math.Min(e, ss + FusedChunk);
+                    int j = 0;
+                    for (; j < g4; j += 4)
+                    {
+                        var v0 = V[j]; var v1 = V[j + 1]; var v2 = V[j + 2]; var v3 = V[j + 3];
+                        double c0 = h[j], c1 = h[j + 1], c2 = h[j + 2], c3 = h[j + 3];
+                        for (int i = ss; i < se; i++) w[i] -= c0 * v0[i] + c1 * v1[i] + c2 * v2[i] + c3 * v3[i];
+                    }
+                    for (; j < m; j++) { var v = V[j]; double c = h[j]; for (int i = ss; i < se; i++) w[i] -= c * v[i]; }
+                    for (j = 0; j < g4; j += 4)
+                    {
+                        var v0 = V[j]; var v1 = V[j + 1]; var v2 = V[j + 2]; var v3 = V[j + 3];
+                        double a0 = acc[j], a1 = acc[j + 1], a2 = acc[j + 2], a3 = acc[j + 3];
+                        for (int i = ss; i < se; i++) { double x = w[i]; a0 += v0[i] * x; a1 += v1[i] * x; a2 += v2[i] * x; a3 += v3[i] * x; }
+                        acc[j] = a0; acc[j + 1] = a1; acc[j + 2] = a2; acc[j + 3] = a3;
+                    }
+                    for (int t = 0; j <= m; j++, t++)
+                        DotChunk(j < m ? V[j] : w, w, ss, se, e, rem.Slice(4 * t, 4));
+                }
+                for (int j = 0; j < g4; j++) part[o + j] = acc[j];
+                for (int j = g4, t = 0; j <= m; j++, t++) part[o + j] = (rem[4 * t] + rem[4 * t + 1]) + (rem[4 * t + 2] + rem[4 * t + 3]);
+            }
+        }, 1);
+        for (int j = 0; j <= m; j++)
+        {
+            double a = 0;
+            for (int blk = 0; blk < nb; blk++) a += part[blk * m1 + j];
+            if (j < m) h2[j] = a; else return a;
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// Часть <see cref="Par.DotRange"/> на отрезке [ss, se) блока, кончающегося в e: те же четыре накопителя r
+    /// (переносятся между отрезками) и тот же «хвост» в конце блока — сумма совпадает с DotRange(a, b, s, e).
+    /// </summary>
+    private static void DotChunk(double[] a, double[] b, int ss, int se, int e, Span<double> r)
+    {
+        double r0 = r[0], r1 = r[1], r2 = r[2], r3 = r[3];
+        int i = ss;
+        for (; i + 3 < se; i += 4)
+        {
+            r0 += a[i] * b[i]; r1 += a[i + 1] * b[i + 1];
+            r2 += a[i + 2] * b[i + 2]; r3 += a[i + 3] * b[i + 3];
+        }
+        if (se == e) for (; i < e; i++) r0 += a[i] * b[i];
+        r[0] = r0; r[1] = r1; r[2] = r2; r[3] = r3;
     }
 
     /// <summary>w −= Σ h[j]·V[j] (по четыре вектора за проход); возвращает новое ‖w‖² (за тот же проход, по фиксированным блокам).</summary>

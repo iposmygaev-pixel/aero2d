@@ -243,6 +243,12 @@ public sealed class SolutionControls
     /// </summary>
     public bool MatrixFree { get; set; } = true;
     /// <summary>
+    /// Уровень заполнения неполного разложения предобуславливателя ILU(k): 0 — по портрету якобиана, 1 — с блоками
+    /// между соседями соседей. Заполнение делает предобуславливатель ближе к точному обращению на вытянутых ячейках
+    /// пограничного слоя и при большом CFL.
+    /// </summary>
+    public int IluFill { get; set; } = 1;
+    /// <summary>
     /// Порядок исключения ILU(0) по линиям сильной связи (цепочки вытянутых ячеек пограничного слоя и следа идут подряд):
     /// предобуславливатель близок к неявному решателю по линиям, GMRES сходится быстрее на сетках с y⁺ ≈ 1. Применяется при M∞ &lt; 0.5.
     /// </summary>
@@ -417,6 +423,7 @@ public sealed class FlowSetup
         {
             Need(c.GmresRestart >= 1 && c.GmresMaxIterations >= 1, "Размер базиса и число итераций GMRES должны быть не меньше 1");
             Need(c.GmresTolerance is > 0 and < 1, "Допуск GMRES — от 0 до 1");
+            Need(c.IluFill is >= 0 and <= 3, "Уровень заполнения ILU — от 0 до 3");
             Need(c.PreconditionerReuse >= 1, "Повторное использование предобуславливателя — не меньше 1 шага");
         }
         if (c.TimeScheme == TimeScheme.ImplicitLuSgs) Need(c.ImplicitSweeps >= 1, "Число проходов LU-SGS должно быть не меньше 1");

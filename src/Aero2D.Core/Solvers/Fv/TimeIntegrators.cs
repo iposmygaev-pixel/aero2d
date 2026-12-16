@@ -274,7 +274,7 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
             _mg.Update();
             J.Preconditioner = _mg.Apply;
         }
-        else { J.FactorIlu0(); J.Preconditioner = null; }
+        else { J.FillLevel = s.Setup.Controls.IluFill; J.FactorIlu(); J.Preconditioner = null; }
     }
 
     private double[]? _rhs, _dW;

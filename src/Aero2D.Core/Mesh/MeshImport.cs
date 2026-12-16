@@ -131,7 +131,7 @@ public static class MeshImport
         public List<Vec2> Nodes = new();
         public List<int[]> Cells = new();
         /// <summary>Имена рёбер (из линейных элементов / граней блоков).</summary>
-        public Dictionary<long, string> EdgeZones = new();
+        public Dictionary<long, string> EdgeZones = EdgeKey.Map<string>();
     }
 
     // ===================================== Gmsh =====================================
@@ -550,7 +550,7 @@ public static class MeshImport
         var map = new int[n]; Array.Fill(map, -1);
         var nodes = new List<Vec2>();
         foreach (var c in cells) for (int k = 0; k < c.Length; k++) { int o = c[k]; if (map[o] < 0) { map[o] = nodes.Count; nodes.Add(raw.Nodes[o]); } c[k] = map[o]; }
-        var tags = new Dictionary<long, string>();
+        var tags = EdgeKey.Map<string>();
         foreach (var (key, z) in raw.EdgeZones)
         {
             int a = map[rep[(int)(key >> 32)]], b = map[rep[(int)(key & 0xffffffff)]];
@@ -571,7 +571,7 @@ public static class MeshImport
         // внешний контур — с наибольшей площадью охвата
         var area = loops.Select(l => Math.Abs(LoopArea(m, l))).ToList();
         int outer = area.IndexOf(area.Max());
-        var name = new Dictionary<long, string>();
+        var name = EdgeKey.Map<string>();
         int wall = 0;
         var order = Enumerable.Range(0, loops.Count).Where(i => i != outer)
             .OrderBy(i => loops[i].Min(f => m.FaceCenter[f].X)).ToList();
