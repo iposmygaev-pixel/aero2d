@@ -442,7 +442,11 @@ public partial class MainWindow
         RegisterCommand("viscous", "viscous inviscid|laminar|sa|sa-wf|sst|sst-wf|transition|ke|ke-std|ke-rlz", "модель течения (-wf — пристенные функции)", a =>
         {
             CommandSyntax.ApplyModel(_p.Setup, a[1]);
-            SetupChanged(); CommitHistory(); Log("Модель: " + ModelInfo.ShortName(_p.Setup));
+            var s = _p.Setup;
+            SetupChanged(); CommitHistory();
+            Log("Модель: " + Services.Labels.Enum(s.Viscous)
+                + (s.Viscous == ViscousModel.KEpsilon ? ", " + Services.Labels.Enum(s.KEpsilonVariant) : "")
+                + (s.WallTreatmentSelectable ? ", " + Services.Labels.Enum(s.WallTreatment) : ""));
         }, refreshPage: true);
         RegisterCommand("set", "set ПУТЬ ЗНАЧЕНИЕ", "любой параметр проекта по пути: set structured.surfacepoints 80, set setup.controls.cflmax 200", a =>
         {

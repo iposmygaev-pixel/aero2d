@@ -65,7 +65,7 @@ public class WallFunctionStage29UiTests
         Assert.Equal(KEpsilonVariant.LowReynolds, w.CurrentProject.Setup.KEpsilonVariant);
 
         await Run(w, "viscous sst-wf");
-        Assert.Contains(w.ConsoleLog.Split('\n'), l => l.Contains("Модель: SST + закон стенки"));
+        Assert.Contains(w.ConsoleLog.Split('\n'), l => l.Contains("Модель: k-ω SST (RANS), Пристенные функции (y⁺ 30–300)"));
         Assert.True(w.CurrentProject.Setup.WallFunctionsActive);
         WindowTests.AssertNoErrors(w);
     }
