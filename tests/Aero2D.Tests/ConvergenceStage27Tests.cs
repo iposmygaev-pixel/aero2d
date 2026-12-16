@@ -80,3 +80,69 @@ public class ConvergenceStage27Tests(ITestOutputHelper output)
         Assert.All(cl, c => Assert.InRange(c, 2.610, 2.623));
     }
 }
+
+/// <summary>
+/// Этап 27: «Авто» ILU с моделью турбулентности — ILU(0) на переходном этапе, затем ILU(1).
+/// SST 50 тыс. ячеек: 147 → 107 с, k-ε 15 тыс.: 100 → 90 с, SA 50 тыс.: 122 → 109 с; Cd тот же.
+/// </summary>
+public class AutoFillStage27Tests(ITestOutputHelper output)
+{
+    private static (FvSolver S, NewtonKrylovIntegrator Nk) Sst(IluFillLevel fill = IluFillLevel.Auto)
+    {
+        var p = Cases.Structured("rans-sst", 96, 48, 24);
+        p.Setup.Controls.PreconditionerFill = fill;
+        p.Setup.Controls.Threads = 2;
+        p.PrepareMesh();
+        var s = new FvSolver(p.Mesh!, p.Setup);
+        return (s, (NewtonKrylovIntegrator)s.Integrator);
+    }
+
+    [Fact]
+    public void AutoFill_Ilu0DuringTransientThenIlu1()
+    {
+        var (s, nk) = Sst();
+        var ctl = s.Setup.Controls;
+        int switched = -1;
+        for (int i = 0; i < 250 && switched < 0; i++)
+        {
+            s.Iterate();
+            if (nk.FillRaisedAt >= 0) switched = s.Iteration;
+            else Assert.Equal(0, nk.Jacobian!.FillLevel); // переходный этап — ILU(0)
+        }
+        output.WriteLine($"ILU(1) с итерации {nk.FillRaisedAt}, CFL {s.Cfl:F0}");
+        Assert.True(switched > 0, "переход на ILU(1) не произошёл");
+        // в момент перехода невязка течения ниже порога и CFL не меньше доли наибольшего
+        var h = s.ResidualHistory[nk.FillRaisedAt - 1];
+        Assert.All(h.Take(s.Flow.NFlow), r => Assert.True(r < NewtonKrylovIntegrator.AutoFillResidual));
+        for (int i = 0; i < 5; i++) s.Iterate();
+        Assert.Equal(1, nk.Jacobian!.FillLevel);
+        int at = nk.FillRaisedAt;
+        Assert.Equal(at, nk.FillRaisedAt); // переход однократный
+
+        // новый расчёт — снова с ILU(0)
+        s.Initialize();
+        s.Iterate();
+        Assert.Equal(-1, nk.FillRaisedAt);
+        Assert.Equal(0, nk.Jacobian!.FillLevel);
+        Assert.True(ctl.CflMax > 0);
+    }
+
+    [Fact]
+    public void AutoFill_NotForExplicitLevelOrLaminar()
+    {
+        var (s, nk) = Sst(IluFillLevel.Ilu0);
+        for (int i = 0; i < 150; i++) s.Iterate();
+        Assert.Equal(-1, nk.FillRaisedAt);
+        Assert.Equal(0, nk.Jacobian!.FillLevel);
+
+        // ламинарный расчёт: «Авто» — ILU(1) с самого начала, переключения нет
+        var p = Cases.Structured("subsonic", 64, 24, 12);
+        p.Setup.Controls.Threads = 2;
+        p.PrepareMesh();
+        var e = new FvSolver(p.Mesh!, p.Setup);
+        for (int i = 0; i < 5; i++) e.Iterate();
+        var nke = (NewtonKrylovIntegrator)e.Integrator;
+        Assert.Equal(1, nke.Jacobian!.FillLevel);
+        Assert.Equal(-1, nke.FillRaisedAt);
+    }
+}

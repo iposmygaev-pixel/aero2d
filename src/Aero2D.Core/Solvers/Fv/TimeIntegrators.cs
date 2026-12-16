@@ -282,12 +282,42 @@ public sealed class NewtonKrylovIntegrator : ITimeIntegrator
         }
         else
         {
-            J.FillLevel = FillReduced ? 0 : s.Setup.Controls.IluFillFor(s.NVar > s.Flow.NFlow);
+            int fill = FillReduced ? 0 : s.Setup.Controls.IluFillFor(s.NVar > s.Flow.NFlow);
+            if (!FillReduced && AutoFillRaise(s)) fill = 1;
+            J.FillLevel = fill;
             J.FactorIlu(); J.Preconditioner = null;
         }
     }
 
     private double[]? _rhs, _dW;
+
+    /// <summary>Невязка уравнений течения, ниже которой «Авто» с турбулентностью переходит на ILU(1).</summary>
+    public const double AutoFillResidual = 0.05;
+    /// <summary>Доля наибольшего CFL, после которой «Авто» с турбулентностью переходит на ILU(1).</summary>
+    public const double AutoFillCflShare = 0.2;
+    /// <summary>Итерация, с которой «Авто» с моделью турбулентности перешёл на ILU(1), или −1.</summary>
+    public int FillRaisedAt { get; private set; } = -1;
+
+    /// <summary>
+    /// «Авто» с моделью турбулентности (стационарный расчёт): ILU(0), пока идёт переходный этап, затем ILU(1).
+    /// С самого начала ILU(1) меняет путь установления (k-ω SST при слабой турбулентности набегающего потока
+    /// остаётся ламинарным, k-ε отклоняет шаги и сбрасывает CFL). После перехода — невязка уравнений течения
+    /// ниже <see cref="AutoFillResidual"/> и CFL не меньше <see cref="AutoFillCflShare"/> от наибольшего —
+    /// ILU(1) снижает невязку линейной системы за те же итерации GMRES на порядок сильнее, и метод Ньютона
+    /// сходится быстрее. Переход однократный, до нового начала расчёта.
+    /// </summary>
+    private bool AutoFillRaise(FvSolver s)
+    {
+        var ctl = s.Setup.Controls;
+        if (ctl.PreconditionerFill != IluFillLevel.Auto || s.NVar == s.Flow.NFlow || !s.IsSteady) { FillRaisedAt = -1; return false; }
+        if (s.ResidualHistory.Count == 0 || s.Iteration < FillRaisedAt) FillRaisedAt = -1; // расчёт начат заново
+        if (FillRaisedAt >= 0) return true;
+        if (s.ResidualHistory.Count == 0 || s.Cfl < AutoFillCflShare * ctl.CflMax) return false;
+        var h = s.ResidualHistory[^1];
+        for (int k = 0; k < Math.Min(s.Flow.NFlow, h.Length); k++) if (!(h[k] < AutoFillResidual)) return false;
+        FillRaisedAt = s.Iteration;
+        return true;
+    }
 
     private void SolveAndUpdate(FvSolver s, BlockSparse J, bool second)
     {

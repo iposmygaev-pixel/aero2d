@@ -22,7 +22,7 @@ public enum TimeScheme { ImplicitGmres, ImplicitLuSgs, ExplicitRungeKutta }
 
 /// <summary>
 /// Уровень заполнения неполного разложения ILU(k) предобуславливателя GMRES. Авто: ILU(1) для уравнений Эйлера
-/// и ламинарных течений, ILU(0) с моделью турбулентности.
+/// и ламинарных течений; с моделью турбулентности — ILU(0) на переходном этапе, затем ILU(1) (стационарный расчёт).
 /// </summary>
 public enum IluFillLevel { Auto, Ilu0, Ilu1, Ilu2, Ilu3 }
 
