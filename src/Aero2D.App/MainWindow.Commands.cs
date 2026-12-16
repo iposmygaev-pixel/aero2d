@@ -409,12 +409,15 @@ public partial class MainWindow
             if (a.Length > 1) _wallZone = a[1];
             _wallQuantity = 0; PlotWall();
         });
-        RegisterCommand("heat", "heat [zone]", "тепловой поток из стенок в газ; с зоной — распределение q по стенке", a =>
+        RegisterCommand("heat", "heat [zone]", "тепловой поток из стенок в газ и среднее число Нуссельта; с зоной — распределение q по стенке", a =>
         {
             if (_p.Solver is not { } sv) { Log("Нет решения."); return; }
             if (!sv.SolvesEnergy || _p.Setup.Viscous == ViscousModel.Inviscid) { Log("Теплообмен считается для вязкого течения с уравнением энергии (несжимаемый решатель — включите его в «Моделях»)."); return; }
             foreach (var b in _p.Setup.Boundaries.Where(b => b.Type == BcType.Wall && _p.Mesh?.FindZone(b.Zone) != null))
-                Log(string.Create(Ci, $"  {b.Zone,-14} {sv.ZoneHeatFlow(b.Zone),14:G6} Вт/м размаха"));
+            {
+                double nu = sv.ZoneHeatTransfer(b.Zone).Nu;
+                Log(string.Create(Ci, $"  {b.Zone,-14} {sv.ZoneHeatFlow(b.Zone),14:G6} Вт/м размаха") + (double.IsFinite(nu) ? string.Create(Ci, $", Nu = {nu:G5}") : ""));
+            }
             if (a.Length > 1) { _wallZone = a[1]; _wallQuantity = (int)WallQuantity.HeatFlux; PlotWall(); }
         });
         RegisterCommand("aoa", "aoa ГРАД", "угол потока во всех зонах дальнего поля и входа", a =>

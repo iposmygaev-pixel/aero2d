@@ -176,8 +176,8 @@
 = velocity vectors
 распределение Cp по стенке
 = Cp distribution along the wall
-тепловой поток из стенок в газ; с зоной — распределение q по стенке
-= heat flux from walls into the gas; with a zone — q along the wall
+тепловой поток из стенок в газ и среднее число Нуссельта; с зоной — распределение q по стенке
+= heat flux from walls into the gas and the mean Nusselt number; with a zone — q along the wall
 Теплообмен считается для вязкого течения с уравнением энергии (несжимаемый решатель — включите его в «Моделях»).
 = Heat transfer is computed for viscous flow with the energy equation (incompressible solver — enable it in «Models»).
 угол потока во всех зонах дальнего поля и входа
@@ -1832,3 +1832,37 @@ NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, реализуемая модел�
 = NACA 0012, M = 0.15, Re = 6·10⁶, α = 0°, realizable k-ε model (Shih et al., 1995) with wall functions, Tu = 1 %, μt/μ = 10. First cell 4·10⁻⁴ chord (y⁺ ≈ 50), 40 layers. NASA TMR reference (SA to the wall): Cd = 0.0081; here — about 0.009.
 NACA 0012, M = 0.15, Re = 6e6 (k-ε реализуемая)
 = NACA 0012, M = 0.15, Re = 6e6 (realizable k-ε)
+
+# ---------- этап 30: естественная конвекция (Буссинеск) ----------
+Плавучесть (приближение Буссинеска)
+= Buoyancy (Boussinesq approximation)
+Ускорение свободного падения g, м/с²
+= Gravitational acceleration g, m/s²
+Опорная температура T₀, К (нет — середина)
+= Reference temperature T₀, K (none — midpoint)
+Коэффициент теплового расширения β, 1/К
+= Thermal expansion coefficient β, 1/K
+Сгущение каверны к стенкам (δ, 0 — нет)
+= Cavity clustering toward the walls (δ, 0 — none)
+Плавучесть
+= Buoyancy
+Плавучесть (Буссинеск) включена
+= Buoyancy (Boussinesq) enabled
+Плавучесть выключена
+= Buoyancy disabled
+Естественная и смешанная конвекция: в уравнения импульса добавляется сила −β·(T − T₀)·g (приближение Буссинеска; плотность в остальном постоянна).
+= Natural and mixed convection: the force −β·(T − T₀)·g is added to the momentum equations (Boussinesq approximation; density is otherwise constant).
+Сила плавучести −β·(T − T₀)·g, β = {0} 1/К (в «Материалах»), T₀ = {1} К, ΔT = {2} К (по граничным условиям).
+= Buoyancy force −β·(T − T₀)·g, β = {0} 1/K (in Materials), T₀ = {1} K, ΔT = {2} K (from the boundary conditions).
+Ra = gβΔT·L³/(ν·a) = {0}, Pr = {1} (L = {2} м — опорная длина), масштаб скорости U = √(gβΔT·L) = {3} м/с.
+= Ra = gβΔT·L³/(ν·a) = {0}, Pr = {1} (L = {2} m — reference length), velocity scale U = √(gβΔT·L) = {3} m/s.
+⚠ Ra > 10⁸: в вертикальном слое возможен переход к турбулентности — ламинарное решение может не установиться.
+= ⚠ Ra > 10⁸: a vertical layer may become turbulent — the laminar solution may not settle.
+Давление в решении — без гидростатической части ρ₀·g·x. Каверна de Vahl Davis на сетке 48×48 со сгущением к стенкам при Ra = 10⁵ сходится примерно за 300 итераций.
+= The pressure in the solution excludes the hydrostatic part ρ₀·g·x. The de Vahl Davis cavity on a 48×48 mesh clustered toward the walls converges at Ra = 10⁵ in about 300 iterations.
+Естественная конвекция в каверне, Ra = 10⁵
+= Natural convection in a cavity, Ra = 10⁵
+Естественная конвекция в каверне, Ra = {0}
+= Natural convection in a cavity, Ra = {0}
+Квадратная каверна 1×1 м: левая стенка 305 К, правая 295 К, верх и низ теплоизолированы. Несжимаемый ламинарный решатель с уравнением энергии и плавучестью (приближение Буссинеска), Pr = 0.71, Ra = 10⁵, сетка 48×48 со сгущением к стенкам. Эталон de Vahl Davis (1983): среднее число Нуссельта горячей стенки 4.519.
+= Square 1×1 m cavity: left wall 305 K, right wall 295 K, top and bottom adiabatic. Incompressible laminar solver with the energy equation and buoyancy (Boussinesq approximation), Pr = 0.71, Ra = 10⁵, 48×48 mesh clustered toward the walls. Reference: de Vahl Davis (1983), mean Nusselt number of the hot wall 4.519.

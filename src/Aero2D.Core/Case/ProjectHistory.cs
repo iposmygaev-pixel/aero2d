@@ -51,6 +51,16 @@ public sealed class ProjectHistory
         return true;
     }
 
+    /// <summary>
+    /// Дополнить последний шаг: текущее состояние заменяет зафиксированное, нового шага нет (зависимая правка,
+    /// сделанная вслед за правкой пользователя, отменяется вместе с ней).
+    /// </summary>
+    public void Amend(Project p)
+    {
+        _current = Snapshot(p);
+        _redo.Clear();
+    }
+
     /// <summary>Отменить последний шаг: возвращает восстановленный проект (сетка и решение переносятся из текущего) или null.</summary>
     public Project? Undo(Project p) => Step(p, _undo, _redo);
 

@@ -218,6 +218,28 @@ public sealed partial class FvSolver
     }
 
     /// <summary>
+    /// Средний тепловой поток зоны стенок q̄ = Q/длина, Вт/м², средняя температура поверхности и среднее число
+    /// Нуссельта Nu = q̄·L/(λ_ref·(T̄_w − T_ref)) (NaN, если T̄_w ≈ T_ref или зоны нет).
+    /// </summary>
+    public (double Q, double Tw, double Nu) ZoneHeatTransfer(string zone)
+    {
+        var z = Mesh.Zones.FirstOrDefault(x => x.Name == zone);
+        if (z == null || !SolvesEnergy || !_viscous) return (double.NaN, double.NaN, double.NaN);
+        double q = 0, tw = 0, len = 0;
+        for (int f = Mesh.InternalFaceCount; f < _nf; f++)
+        {
+            if (Mesh.FaceZoneId[f] != z.Id) continue;
+            var (qf, tf) = WallHeatFlux(f);
+            if (!double.IsFinite(tf)) return (double.NaN, double.NaN, double.NaN);
+            double l = Mesh.FaceLength[f] * RevolutionWeight(f);
+            q += qf * l; tw += tf * l; len += l;
+        }
+        if (!(len > 0)) return (double.NaN, double.NaN, double.NaN);
+        q /= len; tw /= len;
+        return (q, tw, HeatTransferNumbers(q, tw).Nu);
+    }
+
+    /// <summary>
     /// Число Стантона St = q/(ρ·U·cp·(T_w − T_ref)) и Нуссельта Nu = q·L/(λ_ref·(T_w − T_ref)) по опорным
     /// величинам (λ_ref = cp·μ(T_ref)/Pr). При T_w ≈ T_ref — NaN.
     /// </summary>

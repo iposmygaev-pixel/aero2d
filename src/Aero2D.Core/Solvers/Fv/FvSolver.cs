@@ -123,6 +123,7 @@ public sealed partial class FvSolver
             free = r;
         }
         Flow = FlowModels.Create(setup, free);
+        _buoyancy = Flow is IncompressibleFlowModel { HasBuoyancy: true } inc ? inc : null;
         Turbulence = TurbulenceModels.Create(setup);
         FluxScheme = Flow.CreateFluxScheme(setup.Methods.Flux);
         Integrator = TimeIntegrators.Create(setup.Controls.TimeScheme);
@@ -169,6 +170,7 @@ public sealed partial class FvSolver
         hMean /= Math.Max(_nf, 1);
         _resFloor = new double[NVar];
         for (int k = 0; k < NVar; k++) _resFloor[k] = 1e-8 * Math.Abs(ConservativeScales[k]) * _qScale[1] * hMean;
+        BuoyancyResidualFloor();
         _lsA = new double[_nc]; _lsB = new double[_nc]; _lsC = new double[_nc];
         BuildLeastSquares();
         WallDistance = ComputeWallDistance();
@@ -178,6 +180,31 @@ public sealed partial class FvSolver
         CreateFarfieldVortex();
         Initialize();
     }
+
+    /// <summary>Доля силы плавучести β·|g|·ΔT·V̄, ниже которой не опускается норма невязки импульса (см. <see cref="BuoyancyResidualFloor"/>).</summary>
+    public const double BuoyancyNormShare = 0.25;
+
+    /// <summary>
+    /// Естественная конвекция начинается из покоя при T = T₀: на первых итерациях невязки импульса и неразрывности
+    /// почти нулевые, и нормы по ним малы. Течение разгоняется — нормированные невязки растут в десятки раз выше
+    /// «начальных», и контроллер псевдовремени принял бы развитие течения за расходимость (откаты до конца расчёта).
+    /// Нормы импульса — не меньше доли силы плавучести в средней ячейке β·|g|·ΔT·V̄, неразрывности — та же
+    /// величина, умноженная на √β (связь импульса и давления в волне искусственной сжимаемости).
+    /// </summary>
+    private void BuoyancyResidualFloor()
+    {
+        if (_buoyancy is not { } inc) return;
+        double vMean = 0;
+        for (int c = 0; c < _nc; c++) vMean += CellVolume[c];
+        vMean /= Math.Max(_nc, 1);
+        double fm = BuoyancyNormShare * inc.GravityExpansion.Length * Setup.BuoyancyTemperatures().DeltaT * vMean;
+        _resFloor[1] = Math.Max(_resFloor[1], fm);
+        _resFloor[2] = Math.Max(_resFloor[2], fm);
+        _resFloor[0] = Math.Max(_resFloor[0], Math.Sqrt(inc.Beta) * fm);
+    }
+
+    /// <summary>Модель несжимаемой жидкости с плавучестью или null — плавучести нет.</summary>
+    private readonly IncompressibleFlowModel? _buoyancy;
 
     private PointVortex? _vortex;
 

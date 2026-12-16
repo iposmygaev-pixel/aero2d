@@ -130,8 +130,19 @@ public class AutoFillStage27Tests(ITestOutputHelper output)
     [Fact]
     public void AutoFill_NotForExplicitLevelOrLaminar()
     {
+        // заданный ILU(0): итерации до состояния, в котором «Авто» уже перешёл бы на ILU(1), и ещё несколько
+        // (без фиксированных 150 итераций SST — под инструментированием покрытия тест шёл десятки минут)
         var (s, nk) = Sst(IluFillLevel.Ilu0);
-        for (int i = 0; i < 150; i++) s.Iterate();
+        int after = -1;
+        for (int i = 0; i < 150 && after < 5; i++)
+        {
+            s.Iterate();
+            var h = s.ResidualHistory[^1];
+            bool autoWouldRaise = s.Cfl >= NewtonKrylovIntegrator.AutoFillCflShare * s.Setup.Controls.CflMax
+                && h.Take(s.Flow.NFlow).All(r => r < NewtonKrylovIntegrator.AutoFillResidual);
+            if (after >= 0 || autoWouldRaise) after++;
+        }
+        Assert.True(after >= 5, "расчёт не дошёл до состояния перехода «Авто»");
         Assert.Equal(-1, nk.FillRaisedAt);
         Assert.Equal(0, nk.Jacobian!.FillLevel);
 

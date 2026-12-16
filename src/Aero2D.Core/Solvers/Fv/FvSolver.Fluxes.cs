@@ -40,6 +40,7 @@ public sealed partial class FvSolver
         Turbulence?.AddSources(this, Residual, SourceJacobian);
         if (_wf) ApplyWallFunctionRows();
         if (Axisymmetric) AddAxisymmetricSource();
+        if (_buoyancy != null) AddBuoyancySource(_buoyancy);
         if (_frameOn) AddFrameSource();
         if (_wn != null) AddPhysicalTimeTerm();
     }
@@ -56,6 +57,7 @@ public sealed partial class FvSolver
         else
         {
             bh = _zone[Mesh.FaceZoneId[f]];
+            if (_buoyancy != null && bh.Impermeable) HydrostaticWallPressure(f, cL, second, nx, ny, qL);
             BoundaryState(f, qL, qR);
         }
         // спектральный радиус нужен только для шага по псевдовремени — в возмущённой невязке (безматричное
@@ -259,6 +261,47 @@ public sealed partial class FvSolver
                 Residual[c * nv + 2] -= src * Mesh.CellArea[c];
             }
         }, 1024);
+    }
+
+    /// <summary>
+    /// Давление на непроницаемой стенке при плавучести: нормальная к стенке часть — гидростатическая по силе плавучести
+    /// в пристенной ячейке, ∂p/∂n = −β·(T − T₀)·(g·n), касательная — по градиенту давления в ячейке. Односторонний
+    /// градиент давления у стенки не учитывает силу и даёт паразитные течения у стенок при устойчивой стратификации.
+    /// </summary>
+    private void HydrostaticWallPressure(int f, int c, bool second, double nx, double ny, Span<double> qL)
+    {
+        int nv = NVar;
+        var inc = _buoyancy!;
+        var r = Mesh.FaceCenter[f] - Mesh.CellCenter[c];
+        double rn = r.X * nx + r.Y * ny;
+        var gb = inc.GravityExpansion;
+        double sn = -(gb.X * nx + gb.Y * ny) * (Q[c * nv + 3] - inc.BuoyancyReferenceTemperature);
+        double p = Q[c * nv] + sn * rn;
+        if (second)
+        {
+            int gi = c * nv * 2;
+            p += _lim[c * nv] * (Gradients[gi] * (r.X - rn * nx) + Gradients[gi + 1] * (r.Y - rn * ny));
+        }
+        qL[0] = p;
+    }
+
+    /// <summary>
+    /// Плавучесть (Буссинеск): источник −β·(T − T₀)·g в уравнениях импульса (кинематическая форма), объёмный.
+    /// </summary>
+    private void AddBuoyancySource(IncompressibleFlowModel inc)
+    {
+        int nv = NVar;
+        var gb = inc.GravityExpansion;
+        double t0 = inc.BuoyancyReferenceTemperature;
+        Par.For(_nc, Threads, (c0, c1) =>
+        {
+            for (int c = c0; c < c1; c++)
+            {
+                double dt = (Q[c * nv + 3] - t0) * CellVolume[c];
+                Residual[c * nv + 1] += gb.X * dt;
+                Residual[c * nv + 2] += gb.Y * dt;
+            }
+        }, 2048);
     }
 
     /// <summary>

@@ -59,6 +59,13 @@ public sealed partial class BatchRunner
         Register("iterations", "iterations N", "число итераций по умолчанию", a => Project.IterationsToRun = (int)Num(a, 1));
         Register("run", "run [N]", "расчёт (продолжает текущее поле)", a => Run(a.Length > 1 ? (int)Num(a, 1) : Project.IterationsToRun));
         Register("forces", "forces", "отчёт по силам", _ => Say(Reports.Forces(Solver().Forces(), Project.Setup.Reference, Solver().Iteration)));
+        Register("heat", "heat", "теплообмен стенок: Q, средние q и T_w, число Нуссельта", _ =>
+        {
+            var sv = Solver();
+            if (!sv.SolvesEnergy || Project.Setup.Viscous == ViscousModel.Inviscid)
+                throw new InvalidOperationException("Теплообмен считается для вязкого течения с уравнением энергии");
+            Say(Reports.HeatTransfer(sv));
+        });
         Register("polar", "polar ОТ ДО ШАГ", "поляра по углу потока", a =>
         {
             NeedMesh();
