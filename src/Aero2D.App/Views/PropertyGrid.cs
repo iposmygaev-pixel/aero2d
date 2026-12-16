@@ -16,10 +16,28 @@ public sealed class PropertyGrid : Grid
     private static readonly CultureInfo Ci = CultureInfo.InvariantCulture;
     public event Action<string>? Changed;
 
+    /// <summary>Подписи свойств: их ширина ограничивается долей ширины таблицы (см. <see cref="MeasureOverride"/>).</summary>
+    private readonly List<TextBlock> _labels = new();
+
+    /// <summary>Наибольшая доля ширины таблицы под подписи: длинная подпись переносится, а не вытесняет редактор.</summary>
+    public const double LabelShare = 0.6;
+
     public PropertyGrid()
     {
         ColumnDefinitions = new ColumnDefinitions("Auto,*");
         Margin = new Thickness(0, 2);
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        // столбец подписей — «по содержимому»: длинная подпись без ограничения сжимала редакторы до нуля
+        // и расширяла всю панель за край окна
+        if (double.IsFinite(availableSize.Width))
+        {
+            double max = Math.Max(100, availableSize.Width * LabelShare);
+            foreach (var l in _labels) if (l.MaxWidth != max) l.MaxWidth = max;
+        }
+        return base.MeasureOverride(availableSize);
     }
 
     /// <summary>Добавить заголовок раздела.</summary>
@@ -50,8 +68,9 @@ public sealed class PropertyGrid : Grid
         {
             Text = Labels.Prop(p.DeclaringType ?? target.GetType(), p.Name),
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 8, 1),
-            TextWrapping = TextWrapping.NoWrap,
+            TextWrapping = TextWrapping.Wrap,
         };
+        _labels.Add(label);
         ToolTip.SetTip(label, p.Name);
         Control editor;
         var pt = p.PropertyType;
@@ -112,6 +131,8 @@ public sealed class PropertyGrid : Grid
             Hook(tb, Commit);
             editor = tb;
         }
+        // подпись может занять две строки — редактор остаётся своей высоты, по центру строки
+        editor.VerticalAlignment = VerticalAlignment.Center;
         AddRow(label, editor);
     }
 

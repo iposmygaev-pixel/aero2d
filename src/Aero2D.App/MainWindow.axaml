@@ -33,8 +33,9 @@
       <Border Classes="panel" Grid.Column="2">
         <DockPanel>
           <Border Classes="title" DockPanel.Dock="Top"><TextBlock x:Name="TaskTitle" Text="Панель задачи" FontWeight="SemiBold"/></Border>
-          <ScrollViewer HorizontalScrollBarVisibility="Disabled" Padding="8,4,10,8">
-            <StackPanel x:Name="TaskPanel" Spacing="4"/>
+          <!-- отступы — у панели, а не у ScrollViewer: правый отступ ScrollViewer не сужал содержимое, и текст уходил под край -->
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="TaskPanel" Spacing="4" Margin="8,4,14,8"/>
           </ScrollViewer>
         </DockPanel>
       </Border>
