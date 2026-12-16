@@ -22,7 +22,7 @@ public enum TimeScheme { ImplicitGmres, ImplicitLuSgs, ExplicitRungeKutta }
 
 /// <summary>
 /// Уровень заполнения неполного разложения ILU(k) предобуславливателя GMRES. Авто: ILU(1) для уравнений Эйлера
-/// и ламинарных течений, ILU(0) с моделью турбулентности.
+/// и ламинарных течений; с моделью турбулентности — ILU(0) на переходном этапе, затем ILU(1) (стационарный расчёт).
 /// </summary>
 public enum IluFillLevel { Auto, Ilu0, Ilu1, Ilu2, Ilu3 }
 
@@ -345,6 +345,18 @@ public sealed class FlowSetup
     [System.Text.Json.Serialization.JsonIgnore] public bool HasKineticEnergy => Viscous is ViscousModel.KOmegaSst or ViscousModel.TransitionSst or ViscousModel.KEpsilon;
     /// <summary>Модель семейства k-ω SST (с переходом или без).</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool IsSst => Viscous is ViscousModel.KOmegaSst or ViscousModel.TransitionSst;
+    /// <summary>
+    /// Ограничитель не обязателен: сжимаемый вязкий расчёт второго порядка обтекания тела (дальнее поле, M∞ &lt; 0.3) —
+    /// скачков нет, а в пограничном слое ограничитель работает как лишняя диссипация. Если невязка застывает и он
+    /// замораживается, ответ зависит от момента заморозки (щелевой закрылок, SA: Cl 2.69 или 2.76 в зависимости
+    /// от предобуславливателя); без ограничителя решение единственно и сходится до машинной точности (Cl 2.617).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool LimiterOptional => Solver == SolverKind.DensityBased && Viscous != ViscousModel.Inviscid
+        && Methods.Order == SpatialOrder.Second && Methods.Limiter != LimiterKind.None
+        && Boundaries.Any(b => b.Type == BcType.PressureFarfield)
+        && Boundaries.All(b => b.Type is BcType.Wall or BcType.Symmetry or BcType.PressureOutlet or BcType.Interior
+                               || b.Type == BcType.PressureFarfield && b.Mach < 0.3);
     public Material Material { get; set; } = new();
     public List<BoundaryCondition> Boundaries { get; set; } = new();
     public ReferenceValues Reference { get; set; } = new();
