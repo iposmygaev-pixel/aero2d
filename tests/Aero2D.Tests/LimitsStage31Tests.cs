@@ -123,7 +123,7 @@ public class LimitsStage31Tests(ITestOutputHelper output)
         Assert.True(mergedTotal > 0);
         Assert.True(r.Blocked > 0, "У мелкого угла часть семей должна остаться ради баланса 2:1");
         Assert.Equal(3, cur.CellLevel!.Max());
-        Assert.True(cur.CellLevel.Count(l => l > 0) < m.CellLevel!.Count(l => l > 0));
+        Assert.True(cur.CellLevel!.Count(l => l > 0) < m.CellLevel!.Count(l => l > 0));
     }
 
     private static void CheckTransfer(Mesh2D m, MeshAdaptation.CoarsenResult r)
@@ -279,7 +279,7 @@ public class LimitsStage31Tests(ITestOutputHelper output)
             s.Methods.FarfieldVortex = vortex;
             p.PrepareMesh();
             var f = new FvSolver(p.Mesh!, s);
-            f.Run(300);
+            f.Run(800);
             Assert.Equal(vortex, f.FarfieldVortexActive);
             if (vortex) Assert.Equal(f.Forces().Cl * 0.5 * 30 * p.Setup.Reference.Area, f.FarfieldCirculation, 2);
             return f.Forces().Cl;
@@ -308,5 +308,52 @@ public class LimitsStage31Tests(ITestOutputHelper output)
         Assert.Equal(0, q[2], 10);
         Assert.Equal(100 + 0.5 * (30 * 30 - q[1] * q[1] - q[2] * q[2]), q[0], 10);
         Assert.Equal(7, q[3]); // температура не меняется
+    }
+
+    // ================= гидростатически сбалансированная схема =================
+
+    /// <summary>
+    /// Устойчивая стратификация на сгущённой к стенкам сетке и на треугольниках: сила плавучести — градиент,
+    /// давление её уравновешивает, течения нет. Без сбалансированной схемы остаточная скорость — 3·10⁻⁴ U_b
+    /// на сгущённой сетке (Ra = 10⁶) и 1.4·10⁻³ U_b на треугольниках (Ra = 10⁵).
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Buoyancy_StableStratification_RestOnClusteredAndTriangles(bool triangles)
+    {
+        var p = CaseTemplates.NaturalConvectionCavity(triangles ? 1e5 : 1e6, 16);
+        var s = p.Setup;
+        foreach (var b in s.Boundaries) b.Thermal = WallThermal.Adiabatic;
+        s.Bc("lid")!.Thermal = WallThermal.Temperature; s.Bc("lid")!.WallTemperature = 305;
+        s.Bc("bottom-wall")!.Thermal = WallThermal.Temperature; s.Bc("bottom-wall")!.WallTemperature = 295;
+        s.ForceZones.Clear(); s.ForceZones.Add("lid");
+        var m = p.PrepareMesh();
+        if (triangles)
+        {
+            // каждый четырёхугольник — два треугольника по чередующимся диагоналям
+            var tags = m.BoundaryTags();
+            var cells = new List<int[]>();
+            for (int c = 0; c < m.CellCount; c++)
+            {
+                var q = m.Cells[c];
+                if (c % 2 == 0) { cells.Add(new[] { q[0], q[1], q[2] }); cells.Add(new[] { q[0], q[2], q[3] }); }
+                else { cells.Add(new[] { q[0], q[1], q[3] }); cells.Add(new[] { q[1], q[2], q[3] }); }
+            }
+            m = new Mesh2D(m.Nodes, cells, (a, b) => tags.TryGetValue(EdgeKey.Of(a, b), out var z) ? z : null);
+        }
+        var f = new FvSolver(m, s);
+        f.Run(800);
+        double vmax = 0;
+        for (int c = 0; c < m.CellCount; c++)
+            vmax = Math.Max(vmax, Math.Sqrt(f.Q[c * f.NVar + 1] * f.Q[c * f.NVar + 1] + f.Q[c * f.NVar + 2] * f.Q[c * f.NVar + 2]));
+        vmax /= s.BuoyancyVelocity();
+        double terr = Enumerable.Range(0, m.CellCount).Max(c => Math.Abs(f.Q[c * f.NVar + 3] - 295 - 10 * m.CellCenter[c].Y));
+        output.WriteLine($"ячеек {m.CellCount}, |V|max/U_b = {vmax:E2}, итераций {f.Iteration}, отклонение T от линейной {terr:E2} К");
+        Assert.Equal("невязки", f.StopReason);
+        // на треугольниках остаток — не от баланса давления: температура у адиабатических стенок не точно линейна
+        // (граничное значение для градиента — значение ячейки), сила плавучести там — не строго градиент
+        Assert.True(vmax < (triangles ? 2.5e-4 : 2e-6), $"|V|max/U_b = {vmax}");
+        Assert.Equal(1, f.ZoneHeatTransfer("lid").Nu, 3);
     }
 }

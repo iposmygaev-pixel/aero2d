@@ -235,15 +235,16 @@ public class BuoyancyStage30Tests(ITestOutputHelper output)
     public void Buoyancy_StableStratificationStaysAtRest()
     {
         // сила плавучести — градиент (T линейна по высоте), её уравновешивает давление: течения нет, Nu = 1.
-        // Остаточная скорость — ошибка дискретизации гидростатического равновесия, убывает при измельчении сетки
+        // Давление восстанавливается на грани с гидростатическим перепадом (сбалансированная схема): равновесие
+        // передаётся точно, остаточная скорость — на уровне сходимости. Без баланса было 2.9·10⁻³ и 1.4·10⁻³ U_b,
+        // с одним гидростатическим давлением на стенке (этап 30) — 2.0·10⁻³ и 9·10⁻⁴ U_b
         var (f1, v1) = Stratified(12);
         var (f2, v2) = Stratified(24);
         output.WriteLine($"|V|max/U_b: 12×12 — {v1:E2} {WhereMax(f1)}, 24×24 — {v2:E2} {WhereMax(f2)}");
         Assert.Equal("невязки", f1.StopReason);
         Assert.Equal("невязки", f2.StopReason);
-        // давление на стенке — гидростатическое (без этого 2.9·10⁻³ и 1.4·10⁻³); остаток — у угла под крышкой
-        Assert.True(v1 < 2.5e-3, $"|V|max/U_b = {v1}");
-        Assert.True(v2 < v1 / 1.8, $"остаточная скорость не убывает: {v1} → {v2}");
+        Assert.True(v1 < 1e-6, $"|V|max/U_b = {v1}");
+        Assert.True(v2 < 1e-6, $"|V|max/U_b = {v2}");
         foreach (var f in new[] { f1, f2 })
         {
             var (q, _, nu) = f.ZoneHeatTransfer("lid");
@@ -255,10 +256,14 @@ public class BuoyancyStage30Tests(ITestOutputHelper output)
     [Fact]
     public void Buoyancy_GravityDirectionIsGeneral()
     {
-        // та же задача, повёрнутая на 90°: горячий низ, холодный верх, g вдоль −x — Nu не меняется
-        var a = Solve(Cavity(1e4, 12), 400);
+        // та же задача, отражённая относительно диагонали: горячий низ, холодный верх, g вдоль −x — Nu не меняется.
+        // Сходимость — глубже обычной: при 10⁻⁶ расчёты останавливаются в разных точках установления (разница 5·10⁻⁵)
+        var pa = Cavity(1e4, 12);
+        pa.Setup.ConvergenceCriterion = 1e-9;
+        var a = Solve(pa, 400);
         var p = Cavity(1e4, 12);
         var s = p.Setup;
+        s.ConvergenceCriterion = 1e-9;
         foreach (var b in s.Boundaries) b.Thermal = WallThermal.Adiabatic;
         s.Bc("bottom-wall")!.Thermal = WallThermal.Temperature; s.Bc("bottom-wall")!.WallTemperature = 305;
         s.Bc("lid")!.Thermal = WallThermal.Temperature; s.Bc("lid")!.WallTemperature = 295;
@@ -268,7 +273,7 @@ public class BuoyancyStage30Tests(ITestOutputHelper output)
         Assert.Equal("невязки", b2.StopReason);
         double nuA = a.ZoneHeatTransfer("left-wall").Nu, nuB = b2.ZoneHeatTransfer("bottom-wall").Nu;
         output.WriteLine($"Nu {nuA:F6} / {nuB:F6}");
-        Assert.Equal(nuA, nuB, 4);
+        Assert.Equal(nuA, nuB, 6);
     }
 
     [Fact]

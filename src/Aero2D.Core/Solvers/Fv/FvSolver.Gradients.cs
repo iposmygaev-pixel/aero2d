@@ -17,6 +17,8 @@ public sealed partial class FvSolver
         bool needMinMax = !freezeLimiter && limit && limiter != LimiterKind.None;
         // у стенок при пристенных функциях — состояния со скольжением (градиент скорости по закону стенки)
         var qbGrad = _qbG ?? _qb;
+        // плавучесть: градиент давления — отклонения от местного гидростатического равновесия (см. HydrostaticDifference)
+        var hydro = _buoyancy;
         Par.For(_nc, Threads, (c0, c1) =>
         {
             Span<double> bx = stackalloc double[nv]; Span<double> by = stackalloc double[nv];
@@ -39,6 +41,13 @@ public sealed partial class FvSolver
                 {
                     double qn = arr[src + k];
                     double dq = qn - Q[o + k];
+                    if (k == 0 && hydro != null)
+                    {
+                        // у непроницаемой стенки отклонение не меняется по нормали: давление там гидростатическое
+                        dq = nb < 0 && _zone[Mesh.FaceZoneId[Mesh.InternalFaceCount - 1 - nb]].Impermeable
+                            ? 0 : dq - HydrostaticDifference(hydro, Q[o + 3], arr[src + 3], StencilPoint(nb) - xc);
+                        qn = Q[o] + dq;
+                    }
                     bx[k] += wx * dq; by[k] += wy * dq;
                     if (needMinMax) { if (qn < qmin[k]) qmin[k] = qn; if (qn > qmax[k]) qmax[k] = qn; }
                 }
@@ -114,5 +123,31 @@ public sealed partial class FvSolver
         // защита от недопустимых состояний (отрицательные плотность/давление) и отрицательных скаляров
         if (!Flow.IsAdmissible(q)) for (int k = 0; k < nv; k++) q[k] = Q[c * nv + k];
         for (int k = _nFlow; k < nv; k++) if (Turbulence!.IsPositive(k - _nFlow) && q[k] < 0) q[k] = 0;
+        // плавучесть: к давлению — гидростатический перепад от центра ячейки до точки (и в первом порядке)
+        if (_buoyancy != null) q[0] += HydrostaticToPoint(_buoyancy, c, d);
+    }
+
+    /// <summary>
+    /// Гидростатический перепад от центра ячейки c до точки x_c + d; температура в точке — по неограниченному
+    /// градиенту (линейное поле температуры передаётся точно, перепад одинаков в восстановлении давления и в источнике).
+    /// </summary>
+    private double HydrostaticToPoint(IncompressibleFlowModel inc, int c, Vec2 d)
+    {
+        int nv = NVar, gi = (c * nv + 3) * 2;
+        double tc = Q[c * nv + 3];
+        return HydrostaticDifference(inc, tc, tc + Gradients[gi] * d.X + Gradients[gi + 1] * d.Y, d);
+    }
+
+    /// <summary>
+    /// Гидростатический перепад давления (кинематического) на отрезке d: ∫ −β·(T − T₀)·g·dx по формуле трапеций
+    /// с температурами концов <paramref name="t0"/> и <paramref name="t1"/>. Градиент давления при плавучести
+    /// считается по отклонениям от этого перепада, а давление на грани восстанавливается с ним: состояние
+    /// гидростатического равновесия (сила плавучести — градиент) передаётся схемой точно на любой сетке, включая
+    /// сгущённые и ячейки у стенок, и не порождает паразитных течений при устойчивой стратификации.
+    /// </summary>
+    private static double HydrostaticDifference(IncompressibleFlowModel inc, double t0, double t1, Vec2 d)
+    {
+        var gb = inc.GravityExpansion;
+        return -(gb.X * d.X + gb.Y * d.Y) * (0.5 * (t0 + t1) - inc.BuoyancyReferenceTemperature);
     }
 }
