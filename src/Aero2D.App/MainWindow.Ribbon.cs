@@ -105,8 +105,9 @@ public partial class MainWindow
         g.Small("mesh-export", "Экспорт .cgns", "Сетка в формате CGNS/HDF5 с зонами границ (и поля, если есть решение)", A(() => Export("cgns")));
         g = t.Group("Адаптация");
         g.Large("adapt", "Параметры", "Критерий адаптации: градиент, скачки, область, граница", () => SelectPage("adapt"));
-        Busy(g.Large("adapt-run", "Адаптировать", "Измельчить сетку по критерию и перенести решение", A(AdaptMesh)));
+        Busy(g.Large("adapt-run", "Адаптировать", "Измельчить сетку по критерию (и огрубить, если включено) и перенести решение", A(AdaptMesh)));
         g.Small("mesh-quality", "Отметить", "Показать ячейки, которые будут измельчены", () => _ = Safe(MarkAdaptCells));
+        Busy(g.Small("adapt-undo", "Исходная сетка", "Огрубить все измельчённые ячейки — вернуть исходную сетку, решение переносится", A(UnrefineMesh)));
         g = t.Group("Проверка");
         g.Small("mesh-check", "Проверка", "Проверка сетки: объёмы, замкнутость ячеек", MeshCheck);
         g.Small("mesh-quality", "Качество", "Метрики качества и подсветка плохих ячеек", () => SelectPage("mesh-quality"));

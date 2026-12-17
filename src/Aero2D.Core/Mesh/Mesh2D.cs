@@ -48,6 +48,8 @@ public sealed class Mesh2D
     /// <summary>Уровень измельчения ячейки при адаптации (null — исходная сетка, все уровни 0).</summary>
     public int[]? CellLevel { get; set; }
     public int Level(int c) => CellLevel?[c] ?? 0;
+    /// <summary>История адаптации для огрубления (null — сетка не адаптировалась или история неизвестна).</summary>
+    public RefinementHistory? History { get; set; }
 
     /// <summary>Имена зон граничных рёбер: ключ ребра (EdgeKey.Of) → имя зоны.</summary>
     public Dictionary<long, string> BoundaryTags()
@@ -197,7 +199,7 @@ public sealed class Mesh2D
     {
         Nodes = nodes; Cells = src.Cells;
         FaceN0 = src.FaceN0; FaceN1 = src.FaceN1; Owner = src.Owner; Neighbour = src.Neighbour; FaceZoneId = src.FaceZoneId;
-        InternalFaceCount = src.InternalFaceCount; CellFaces = src.CellFaces; CellLevel = src.CellLevel;
+        InternalFaceCount = src.InternalFaceCount; CellFaces = src.CellFaces; CellLevel = src.CellLevel; History = src.History;
         foreach (var z in src.Zones) Zones.Add(new FaceZone { Id = z.Id, Name = z.Name, FaceCount = z.FaceCount });
         ComputeGeometry();
     }

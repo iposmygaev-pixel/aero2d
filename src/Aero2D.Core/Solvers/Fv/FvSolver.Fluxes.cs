@@ -264,19 +264,17 @@ public sealed partial class FvSolver
     }
 
     /// <summary>
-    /// Давление на непроницаемой стенке при плавучести: нормальная к стенке часть — гидростатическая по силе плавучести
-    /// в пристенной ячейке, ∂p/∂n = −β·(T − T₀)·(g·n), касательная — по градиенту давления в ячейке. Односторонний
-    /// градиент давления у стенки не учитывает силу и даёт паразитные течения у стенок при устойчивой стратификации.
+    /// Давление на непроницаемой стенке при плавучести: гидростатический перепад от центра ячейки до грани
+    /// (∂p/∂n = −β·(T − T₀)·(g·n) у стенки) плюс касательная часть градиента отклонения от гидростатики.
+    /// Нормальная часть градиента отклонения у стенки не берётся: односторонний градиент не учитывает силу
+    /// и давал паразитные течения у стенок при устойчивой стратификации.
     /// </summary>
     private void HydrostaticWallPressure(int f, int c, bool second, double nx, double ny, Span<double> qL)
     {
         int nv = NVar;
-        var inc = _buoyancy!;
         var r = Mesh.FaceCenter[f] - Mesh.CellCenter[c];
         double rn = r.X * nx + r.Y * ny;
-        var gb = inc.GravityExpansion;
-        double sn = -(gb.X * nx + gb.Y * ny) * (Q[c * nv + 3] - inc.BuoyancyReferenceTemperature);
-        double p = Q[c * nv] + sn * rn;
+        double p = Q[c * nv] + HydrostaticToPoint(_buoyancy!, c, r);
         if (second)
         {
             int gi = c * nv * 2;
@@ -286,20 +284,41 @@ public sealed partial class FvSolver
     }
 
     /// <summary>
-    /// Плавучесть (Буссинеск): источник −β·(T − T₀)·g в уравнениях импульса (кинематическая форма), объёмный.
+    /// Плавучесть (Буссинеск): источник −β·(T − T₀)·g в уравнениях импульса (кинематическая форма). На плоскости — в форме
+    /// граней: ∫S dV = Σ p_h(x_f)·n_f·A_f, где p_h — гидростатический перепад от центра ячейки до центра грани (тот же,
+    /// что при восстановлении давления на грани). Тогда давление гидростатического равновесия уравновешивает источник
+    /// в каждой ячейке точно, а не с ошибкой квадратуры давления на наклонных гранях (треугольные сетки). В осесимметричной
+    /// задаче — объёмный: −β·(T − T₀)·g·V.
     /// </summary>
     private void AddBuoyancySource(IncompressibleFlowModel inc)
     {
         int nv = NVar;
         var gb = inc.GravityExpansion;
         double t0 = inc.BuoyancyReferenceTemperature;
+        bool faces = !Axisymmetric;
         Par.For(_nc, Threads, (c0, c1) =>
         {
             for (int c = c0; c < c1; c++)
             {
-                double dt = (Q[c * nv + 3] - t0) * CellVolume[c];
-                Residual[c * nv + 1] += gb.X * dt;
-                Residual[c * nv + 2] += gb.Y * dt;
+                if (faces)
+                {
+                    double sx = 0, sy = 0;
+                    foreach (int f in Mesh.CellFaces[c])
+                    {
+                        double ph = HydrostaticToPoint(inc, c, Mesh.FaceCenter[f] - Mesh.CellCenter[c]) * FaceArea[f];
+                        var n = Mesh.FaceNormal[f] / Mesh.FaceLength[f];
+                        if (Mesh.Owner[f] != c) ph = -ph;
+                        sx += ph * n.X; sy += ph * n.Y;
+                    }
+                    Residual[c * nv + 1] -= sx;
+                    Residual[c * nv + 2] -= sy;
+                }
+                else
+                {
+                    double dt = (Q[c * nv + 3] - t0) * CellVolume[c];
+                    Residual[c * nv + 1] += gb.X * dt;
+                    Residual[c * nv + 2] += gb.Y * dt;
+                }
             }
         }, 2048);
     }

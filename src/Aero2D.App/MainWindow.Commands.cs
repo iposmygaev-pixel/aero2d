@@ -129,13 +129,17 @@ public partial class MainWindow
                 _p.Setup.Controls.Threads = t;
             Log($"Потоков решателя: {Par.Resolve(_p.Setup.Controls.Threads)} (задано {_p.Setup.Controls.Threads}; логических ядер {Environment.ProcessorCount})");
         }, refreshPage: true);
-        RegisterCommand("adapt", "adapt [grad ПОЛЕ|shock|wall ЗОНА|region x0 y0 x1 y1] [доля] [aniso|iso]",
-            "адаптация сетки (по умолчанию — текущие параметры; aniso — четырёхугольники пополам поперёк перепада)", a =>
+        RegisterCommand("adapt", "adapt [grad ПОЛЕ|shock|wall ЗОНА|region x0 y0 x1 y1] [доля] [aniso|iso] [coarsen|nocoarsen] | adapt reset",
+            "адаптация сетки (по умолчанию — текущие параметры; aniso — четырёхугольники пополам поперёк перепада; coarsen — " +
+            "огрублять, где течение гладкое; reset — вернуть исходную сетку)", a =>
         {
             var ad = _p.Adaptation;
+            if (a.Length > 1 && a[1].Equals("reset", StringComparison.OrdinalIgnoreCase)) return UnrefineMesh();
             if (a.Contains("aniso")) ad.Anisotropic = true;
             if (a.Contains("iso")) ad.Anisotropic = false;
-            a = a.Where(x => x is not ("aniso" or "iso")).ToArray();
+            if (a.Contains("coarsen")) ad.Coarsen = true;
+            if (a.Contains("nocoarsen")) ad.Coarsen = false;
+            a = a.Where(x => x is not ("aniso" or "iso" or "coarsen" or "nocoarsen")).ToArray();
             int k = 1;
             if (a.Length > 1)
             {

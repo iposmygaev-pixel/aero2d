@@ -214,16 +214,18 @@ public sealed partial class FvSolver
     public double FarfieldCirculation => _vortex?.Circulation ?? 0;
 
     /// <summary>
-    /// Вихрь дальнего поля: только сжимаемый плоский расчёт без движения тела, с дозвуковым набегающим потоком,
-    /// стенкой и дальним полем.
+    /// Вихрь дальнего поля: плоский расчёт без движения тела, с дозвуковым (или несжимаемым) набегающим потоком,
+    /// стенкой и дальним полем. В несжимаемом решателе с плавучестью поправки нет (циркуляция не связана с подъёмной силой).
     /// </summary>
     private void CreateFarfieldVortex()
     {
-        if (!Setup.Methods.FarfieldVortex || !Flow.IsCompressible || Axisymmetric || Setup.Motion.Enabled || FreestreamSpeed <= 0) return;
-        if (FreestreamMach >= 0.95) return;
+        if (!Setup.Methods.FarfieldVortex || Axisymmetric || Setup.Motion.Enabled || FreestreamSpeed <= 0) return;
+        if (FreestreamMach >= 0.95 || _buoyancy != null) return;
         var farfields = _zone.OfType<FarfieldBoundary>().ToList();
         if (farfields.Count == 0 || !_zone.Any(h => h.IsWall)) return;
-        _vortex = new PointVortex(_qFree, Setup.Material.Gamma, Setup.Reference.MomentCenter);
+        _vortex = Flow.IsCompressible
+            ? new PointVortex(_qFree, Setup.Material.Gamma, Setup.Reference.MomentCenter)
+            : PointVortex.Incompressible(_qFree, Setup.Reference.MomentCenter);
         foreach (var h in farfields) h.Vortex = _vortex;
     }
 

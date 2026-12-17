@@ -28,8 +28,11 @@ public sealed class MeshImportSettings
     public double MergeTolerance { get; set; } = 1e-8;
 }
 
-/// <summary>Импорт сеток: Gmsh (.msh, ASCII версий 2.x и 4.1), SU2 (.su2, ASCII, 2D), CGNS (.cgns, HDF5, см. <see cref="Cgns"/>) и Plot3D (ASCII, одно- и многоблочные, 2D и 3D с k = 1).</summary>
-public static class MeshImport
+/// <summary>
+/// Импорт сеток: Gmsh (.msh, версии 2.x и 4.1, текстовый и двоичный), SU2 (.su2, ASCII, 2D), CGNS (.cgns, HDF5,
+/// см. <see cref="Cgns"/>) и Plot3D (текстовый и двоичный, одно- и многоблочные, 2D и 3D с k = 1).
+/// </summary>
+public static partial class MeshImport
 {
     public static MeshFileFormat Detect(string path)
     {
@@ -61,7 +64,15 @@ public static class MeshImport
         if (string.IsNullOrWhiteSpace(s.Path)) throw new InvalidOperationException("Не указан файл сетки");
         if (!File.Exists(s.Path)) throw new FileNotFoundException($"Файл сетки не найден: {s.Path}");
         var fmt = s.Format == MeshFileFormat.Auto ? Detect(s.Path) : s.Format;
-        var raw = fmt == MeshFileFormat.Cgns ? Cgns.Read(s.Path) : ReadText(fmt, File.ReadAllText(s.Path));
+        RawMesh raw;
+        if (fmt == MeshFileFormat.Cgns) raw = Cgns.Read(s.Path);
+        else
+        {
+            var bytes = File.ReadAllBytes(s.Path);
+            if (fmt == MeshFileFormat.Gmsh && IsBinaryGmsh(bytes)) raw = ReadGmshBinary(bytes);
+            else if (fmt == MeshFileFormat.Plot3D && !LooksLikeText(bytes)) raw = ReadPlot3DBinary(bytes);
+            else raw = ReadText(fmt, Encoding.UTF8.GetString(bytes));
+        }
         if (s.Scale != 1) for (int i = 0; i < raw.Nodes.Count; i++) raw.Nodes[i] *= s.Scale;
         return Build(raw, s.Naming, s.MergeTolerance);
     }
@@ -144,7 +155,7 @@ public static class MeshImport
         if (fmtLine < 0) throw new InvalidDataException("Не файл Gmsh: нет раздела $MeshFormat");
         var hdr = Split(lines[fmtLine + 1]);
         double version = Num(hdr[0]);
-        if (hdr.Length > 1 && hdr[1] != "0") throw new InvalidDataException("Двоичный формат Gmsh не поддерживается — сохраните сетку как ASCII (Mesh.Binary = 0).");
+        if (hdr.Length > 1 && hdr[1] != "0") throw new InvalidDataException("Двоичный файл Gmsh: текстовый разбор читает только ASCII, двоичный файл загружается импортом из файла.");
         if (version >= 3 && version < 4.1 - 1e-9) throw new InvalidDataException($"Версия Gmsh {version} не поддерживается: сохраните в формате 2.2 или 4.1");
 
         // Физические имена
@@ -436,7 +447,7 @@ public static class MeshImport
         {
             var t = tok[i].Replace('D', 'E').Replace('d', 'e');
             if (!double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out v[i]))
-                throw new InvalidDataException($"Plot3D: не число «{tok[i]}». Поддерживается только текстовый (formatted) формат.");
+                throw new InvalidDataException($"Plot3D: не число «{tok[i]}» (текстовый формат).");
         }
         foreach (bool multi in new[] { true, false })
             foreach (int dims in new[] { 2, 3 })
@@ -581,7 +592,7 @@ public static class MeshImport
             wall++;
             foreach (int f in loops[i]) name[DelaunayMesher.Key(m.FaceN0[f], m.FaceN1[f])] = wall == 1 ? "wall" : $"wall-{wall}";
         }
-        return new Mesh2D(m.Nodes, m.Cells, (a, b) => name.TryGetValue(DelaunayMesher.Key(a, b), out var z) ? z : null) { CellLevel = m.CellLevel };
+        return new Mesh2D(m.Nodes, m.Cells, (a, b) => name.TryGetValue(DelaunayMesher.Key(a, b), out var z) ? z : null) { CellLevel = m.CellLevel, History = m.History };
     }
 
     /// <summary>Граничные грани, сгруппированные в замкнутые контуры.</summary>

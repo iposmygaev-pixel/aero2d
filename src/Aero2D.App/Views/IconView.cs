@@ -321,6 +321,12 @@ public sealed class IconView : Control
                 Circle(Green, null, 24, 24, 6.5);
                 Poly(Paper, null, 0, 22, 20.5, 28, 24, 22, 27.5);
                 break;
+            case "adapt-undo":
+                Grid(Gray, 3, 3, 26, 26, 2, 2, 1);
+                Grid(Orange, 3, 3, 13, 13, 2, 2, 0.8);
+                Curve(Blue, 2.6, 28, 26, 29, 16, 22, 13, 15, 15);
+                Poly(Blue, Blue, 0.6, 10, 15, 16, 10, 16, 20);
+                break;
             case "mesh-quality":
                 Grid(Gray, 3, 3, 24, 24, 4, 4, 1);
                 Rect(Red, null, 15.2, 9.2, 5.6, 5.6); Rect(Orange, null, 9.2, 15.2, 5.6, 5.6);

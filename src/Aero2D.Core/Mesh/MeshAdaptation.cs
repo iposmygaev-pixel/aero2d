@@ -49,6 +49,8 @@ public static class MeshAdaptation
             }
         }
 
+        var hist = m.History;
+        var families = new List<RefinementHistory.Family>(hist?.Families ?? Array.Empty<RefinementHistory.Family>());
         var nodes = new List<Vec2>(m.Nodes);
         var tags = m.BoundaryTags();
         var split = EdgeKey.Map<int>();            // ребро (a, b) → новый узел
@@ -123,19 +125,32 @@ public static class MeshAdaptation
         var outCells = new List<int[]>(nc * 2);
         var parent = new List<int>(nc * 2);
         var level = new List<int>(nc * 2);
+        var family = new List<int>(nc * 2);
         int refined = 0;
         for (int c = 0; c < nc; c++)
         {
             var loop = loops[c];
             List<int[]>? kids = refine[c] ? Split(loop, m.Cells[c], corners[c], m.CellCenter[c], mode[c]) : null;
+            // Спроецированная на кривую стенку середина может уйти дальше толщины тонкой пристеночной ячейки —
+            // тогда дробление повторяется с серединой на прямом ребре (иначе ячейка осталась бы неразбитой
+            // с узлами на стенке, которые нельзя убрать огрублением)
+            if (kids != null && !kids.All(k => Area(nodes, k) > 0) && projected.Count > 0 && loop.Any(projected.ContainsKey))
+            {
+                foreach (int nd in loop)
+                    if (projected.Remove(nd, out var flat)) nodes[nd] = flat;
+                kids = Split(loop, m.Cells[c], corners[c], m.CellCenter[c], mode[c]);
+            }
+            int fam = hist?.FamilyOf(c) ?? -1;
             if (kids != null && kids.All(k => Area(nodes, k) > 0))
             {
                 refined++;
-                foreach (var k in kids) { outCells.Add(k); parent.Add(c); level.Add(m.Level(c) + 1); }
+                int id = families.Count;
+                families.Add(new RefinementHistory.Family(fam, kids.Count, corners[c].Select(i => m.Cells[c][i]).ToArray()));
+                foreach (var k in kids) { outCells.Add(k); parent.Add(c); level.Add(m.Level(c) + 1); family.Add(id); }
             }
             else
             {
-                outCells.Add(loop.ToArray()); parent.Add(c); level.Add(m.Level(c));
+                outCells.Add(loop.ToArray()); parent.Add(c); level.Add(m.Level(c)); family.Add(fam);
             }
         }
 
@@ -201,18 +216,236 @@ public static class MeshAdaptation
         }
 
         // Удалить неиспользуемые узлы (центры несостоявшихся разбиений)
-        var used = new int[nodes.Count]; Array.Fill(used, -1);
+        var mesh = Assemble(nodes, outCells, tags, level, family, families, hist?.OriginalNodeCount ?? m.NodeCount);
+        return new Result { Mesh = mesh, Parent = parent.ToArray(), Requested = requested, Refined = refined, Directional = directional };
+    }
+
+    /// <summary>
+    /// Сетка из списка ячеек: неиспользуемые узлы удаляются с сохранением порядка остальных (узлы исходной сетки
+    /// остаются первыми и с прежними номерами), граничные зоны — по ключам рёбер, история семей сжимается.
+    /// </summary>
+    private static Mesh2D Assemble(List<Vec2> nodes, List<int[]> outCells, Dictionary<long, string> tags, List<int> level,
+        List<int> family, List<RefinementHistory.Family> families, int originalNodes)
+    {
+        var isUsed = new bool[nodes.Count];
+        foreach (var cell in outCells) foreach (int o in cell) isUsed[o] = true;
+        var used = new int[nodes.Count];
         var finalNodes = new List<Vec2>(nodes.Count);
-        foreach (var cell in outCells) for (int i = 0; i < cell.Length; i++) { int o = cell[i]; if (used[o] < 0) { used[o] = finalNodes.Count; finalNodes.Add(nodes[o]); } cell[i] = used[o]; }
+        for (int i = 0; i < nodes.Count; i++) { used[i] = isUsed[i] ? finalNodes.Count : -1; if (isUsed[i]) finalNodes.Add(nodes[i]); }
+        foreach (var cell in outCells) for (int i = 0; i < cell.Length; i++) cell[i] = used[cell[i]];
         var finalTags = EdgeKey.Map<string>();
         foreach (var (key, z) in tags)
         {
             int a = (int)(key >> 32), b = (int)(key & 0xffffffff);
             if (a < used.Length && b < used.Length && used[a] >= 0 && used[b] >= 0) finalTags[DelaunayMesher.Key(used[a], used[b])] = z;
         }
-        var mesh = new Mesh2D(finalNodes, outCells, (a, b) => finalTags.TryGetValue(DelaunayMesher.Key(a, b), out var z) ? z : null)
-        { CellLevel = level.ToArray() };
-        return new Result { Mesh = mesh, Parent = parent.ToArray(), Requested = requested, Refined = refined, Directional = directional };
+        // узлы исходной сетки используются всегда, поэтому их номера не меняются
+        int orig = Math.Min(originalNodes, finalNodes.Count);
+        return new Mesh2D(finalNodes, outCells, (a, b) => finalTags.TryGetValue(DelaunayMesher.Key(a, b), out var z) ? z : null)
+        {
+            CellLevel = level.ToArray(),
+            History = RefinementHistory.Compact(orig, family.ToArray(), families, used),
+        };
+    }
+
+    public sealed class CoarsenResult
+    {
+        public required Mesh2D Mesh { get; init; }
+        /// <summary>Ячейки исходной сетки, из которых состоит каждая ячейка новой (одна — ячейка не менялась).</summary>
+        public required int[][] Sources { get; init; }
+        /// <summary>Сколько семей слито (сколько родительских ячеек восстановлено).</summary>
+        public int Merged { get; init; }
+        /// <summary>Сколько семей было отмечено целиком, но не слито (баланс 2:1 или геометрия).</summary>
+        public int Blocked { get; init; }
+    }
+
+    /// <summary>
+    /// Огрубление: дети одной родительской ячейки (семья в <see cref="Mesh2D.History"/>), если все они отмечены и ни один
+    /// не измельчён дальше, сливаются обратно в родителя. Баланс 2:1 сохраняется: семья не сливается, если у неё есть
+    /// сосед на два уровня мельче после слияния. Лишние узлы (середины рёбер, центр, спроецированные на стенку узлы)
+    /// удаляются, если они больше не угол ни одной ячейки; узлы исходной сетки остаются всегда. Повторное огрубление
+    /// всех ячеек возвращает исходную сетку.
+    /// </summary>
+    public static CoarsenResult Coarsen(Mesh2D m, IReadOnlyList<bool> mark)
+    {
+        int nc = m.CellCount;
+        var hist = m.History;
+        CoarsenResult Same() => new() { Mesh = m, Sources = Enumerable.Range(0, nc).Select(c => new[] { c }).ToArray() };
+        if (hist == null) return Same();
+        var groups = new Dictionary<int, List<int>>();
+        for (int c = 0; c < nc; c++)
+        {
+            int f = hist.FamilyOf(c);
+            if (f < 0) continue;
+            if (!groups.TryGetValue(f, out var l)) groups[f] = l = new List<int>();
+            l.Add(c);
+        }
+        var merging = new int[nc]; Array.Fill(merging, -1);
+        var cand = new List<int>();
+        int marked = 0;
+        foreach (var (f, cells) in groups)
+        {
+            if (cells.Count != hist.Families[f].Size || !cells.All(c => mark[c])) continue;
+            int lv = m.Level(cells[0]);
+            if (lv < 1 || cells.Any(c => m.Level(c) != lv)) continue;
+            marked++;
+            cand.Add(f);
+            foreach (int c in cells) merging[c] = f;
+        }
+        // баланс 2:1 после слияния: уровень соседа (с учётом его слияния) не выше уровня детей
+        for (bool changed = true; changed;)
+        {
+            changed = false;
+            foreach (int f in cand)
+            {
+                var cells = groups[f];
+                if (merging[cells[0]] != f) continue;
+                int lv = m.Level(cells[0]);
+                bool ok = true;
+                foreach (int c in cells)
+                    foreach (int fc in m.CellFaces[c])
+                    {
+                        int nb = m.Owner[fc] == c ? m.Neighbour[fc] : m.Owner[fc];
+                        if (nb < 0 || merging[nb] == f) continue;
+                        if (m.Level(nb) - (merging[nb] >= 0 ? 1 : 0) > lv) { ok = false; break; }
+                    }
+                if (!ok) { foreach (int c in cells) merging[c] = -1; changed = true; }
+            }
+        }
+        // контуры слитых ячеек: рёбра детей без пар встречных
+        var merged = new Dictionary<int, int[]>();
+        foreach (int f in cand)
+        {
+            var cells = groups[f];
+            if (merging[cells[0]] != f) continue;
+            var loop = UnionLoop(cells.Select(c => m.Cells[c]));
+            if (loop == null) { foreach (int c in cells) merging[c] = -1; continue; }
+            merged[f] = loop;
+        }
+        if (merged.Count == 0) return new CoarsenResult { Mesh = m, Sources = Same().Sources, Blocked = marked };
+
+        var outCells = new List<int[]>(nc);
+        var sources = new List<int[]>(nc);
+        var level = new List<int>(nc);
+        var family = new List<int>(nc);
+        var mergedFamily = new List<int>(); // семья слитой ячейки (по номеру в outCells) или −1
+        var done = new HashSet<int>();
+        for (int c = 0; c < nc; c++)
+        {
+            int f = merging[c];
+            if (f < 0)
+            {
+                outCells.Add((int[])m.Cells[c].Clone()); sources.Add(new[] { c }); level.Add(m.Level(c)); family.Add(hist.FamilyOf(c)); mergedFamily.Add(-1);
+                continue;
+            }
+            if (!done.Add(f)) continue;
+            outCells.Add(merged[f]); sources.Add(groups[f].ToArray()); level.Add(m.Level(c) - 1); family.Add(hist.Families[f].Parent); mergedFamily.Add(f);
+        }
+
+        // Лишние узлы слитых ячеек: не угол ни одной ячейки, где они встречаются, и не стык разных граничных зон
+        var tags = m.BoundaryTags();
+        var users = new Dictionary<int, List<int>>();
+        for (int i = 0; i < outCells.Count; i++)
+        {
+            if (mergedFamily[i] < 0) continue;
+            foreach (int nd in outCells[i]) if (nd >= hist.OriginalNodeCount && !users.ContainsKey(nd)) users[nd] = new List<int>();
+        }
+        for (int i = 0; i < outCells.Count; i++)
+            foreach (int nd in outCells[i]) if (users.TryGetValue(nd, out var l)) l.Add(i);
+        var nodes = new List<Vec2>(m.Nodes);
+        var remove = new HashSet<int>();
+        foreach (var (nd, cellsUsing) in users)
+        {
+            bool keep = false;
+            foreach (int i in cellsUsing)
+            {
+                var cell = outCells[i];
+                int f = mergedFamily[i];
+                if (f >= 0) { if (hist.Families[f].Corners.Contains(nd)) { keep = true; break; } }
+                else
+                {
+                    int pos = Array.IndexOf(cell, nd);
+                    if (Corners(nodes, cell).Contains(pos)) { keep = true; break; }
+                }
+                // стык зон: соседние по контуру граничные рёбра с разными зонами
+                int k = Array.IndexOf(cell, nd), n = cell.Length;
+                tags.TryGetValue(DelaunayMesher.Key(cell[(k - 1 + n) % n], nd), out var z0);
+                tags.TryGetValue(DelaunayMesher.Key(nd, cell[(k + 1) % n]), out var z1);
+                if (z0 != null && z1 != null && z0 != z1) { keep = true; break; }
+            }
+            if (!keep) remove.Add(nd);
+        }
+        if (remove.Count > 0)
+            for (int i = 0; i < outCells.Count; i++)
+            {
+                var cell = outCells[i];
+                if (!cell.Any(remove.Contains)) continue;
+                var kept = new List<int>(cell.Length);
+                int n = cell.Length;
+                int start = Array.FindIndex(cell, nd => !remove.Contains(nd));
+                if (start < 0) continue;
+                for (int t = 0; t < n; t++)
+                {
+                    int a = cell[(start + t) % n];
+                    if (remove.Contains(a)) continue;
+                    kept.Add(a);
+                    // граничная зона ребра к следующему оставшемуся узлу — по первому отрезку
+                    int nx = cell[(start + t + 1) % n];
+                    if (!remove.Contains(nx)) continue;
+                    int u = t + 1;
+                    while (remove.Contains(cell[(start + u) % n])) u++;
+                    int b = cell[(start + u) % n];
+                    if (tags.TryGetValue(DelaunayMesher.Key(a, nx), out var z)) tags[DelaunayMesher.Key(a, b)] = z;
+                }
+                outCells[i] = kept.ToArray();
+            }
+        var mesh = Assemble(nodes, outCells, tags, level, family, new List<RefinementHistory.Family>(hist.Families), hist.OriginalNodeCount);
+        return new CoarsenResult { Mesh = mesh, Sources = sources.ToArray(), Merged = merged.Count, Blocked = marked - merged.Count };
+    }
+
+    /// <summary>
+    /// Контур объединения многоугольников (против часовой стрелки): рёбра, у которых нет встречного ребра
+    /// в другом многоугольнике, сцепленные в цикл. null — объединение не односвязно.
+    /// </summary>
+    private static int[]? UnionLoop(IEnumerable<int[]> cells)
+    {
+        var edges = new HashSet<long>();
+        var list = new List<(int A, int B)>();
+        foreach (var c in cells)
+            for (int i = 0; i < c.Length; i++) { int a = c[i], b = c[(i + 1) % c.Length]; list.Add((a, b)); edges.Add(((long)a << 32) | (uint)b); }
+        var next = new Dictionary<int, int>();
+        foreach (var (a, b) in list)
+        {
+            if (edges.Contains(((long)b << 32) | (uint)a)) continue;
+            if (!next.TryAdd(a, b)) return null;
+        }
+        if (next.Count < 3) return null;
+        var loop = new List<int>(next.Count);
+        int s0 = next.Keys.First(), p = s0;
+        do
+        {
+            loop.Add(p);
+            if (!next.TryGetValue(p, out p) || loop.Count > next.Count) return null;
+        } while (p != s0);
+        return loop.Count == next.Count ? loop.ToArray() : null;
+    }
+
+    /// <summary>Перенос поля на огрублённую сетку: среднее по площади детей (консервативно).</summary>
+    public static double[] TransferCoarsened(Mesh2D old, CoarsenResult r, double[] w, int nvar)
+    {
+        var res = new double[r.Mesh.CellCount * nvar];
+        for (int c = 0; c < r.Sources.Length; c++)
+        {
+            double area = 0;
+            foreach (int s in r.Sources[c])
+            {
+                double a = old.CellArea[s];
+                area += a;
+                for (int k = 0; k < nvar; k++) res[c * nvar + k] += a * w[s * nvar + k];
+            }
+            for (int k = 0; k < nvar; k++) res[c * nvar + k] /= area;
+        }
+        return res;
     }
 
     /// <summary>

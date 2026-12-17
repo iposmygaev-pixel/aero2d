@@ -14,7 +14,15 @@ public class AccuracyStage21UiTests
         var w = WindowTests.Create();
         w.Open("methods");
         Assert.Contains(w.TaskPanelTexts(), t => t.Contains("Поправка дальнего поля на циркуляцию"));
-        w.CurrentProject.Setup.Solver = SolverKind.PressureBasedIncompressible;
+        // этап 31: поправка есть и у несжимаемого решателя, кроме расчёта с плавучестью и осесимметричного
+        var s = w.CurrentProject.Setup;
+        s.Solver = SolverKind.PressureBasedIncompressible;
+        w.Open("methods");
+        Assert.Contains(w.TaskPanelTexts(), t => t.Contains("Поправка дальнего поля на циркуляцию"));
+        s.EnergyEquation = true; s.Buoyancy = true;
+        w.Open("methods");
+        Assert.DoesNotContain(w.TaskPanelTexts(), t => t.Contains("Поправка дальнего поля на циркуляцию"));
+        s.Buoyancy = false; s.Axisymmetric = true;
         w.Open("methods");
         Assert.DoesNotContain(w.TaskPanelTexts(), t => t.Contains("Поправка дальнего поля на циркуляцию"));
         WindowTests.AssertNoErrors(w);
