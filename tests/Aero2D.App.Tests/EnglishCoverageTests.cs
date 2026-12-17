@@ -84,7 +84,7 @@ public class EnglishCoverageTests(ITestOutputHelper output)
             await Visit("template subsonic", "mesh", "it 30");
             await Visit("template subsonic", "mesh", "it 30", "forces", "panel", "help", "template", "example", "massflow", "cp", "heat",
                 "polar -2 2 2", "series mach 0.3 0.4 0.1", "sensitivity cd", "optimize 1 cd", "apply-shape", "line 0 0 1 1", "stream 5", "vectors", "contour p",
-                "adapt gradient p 10", "queue", "autosave", "compare off", "exp clear", "undo", "redo", "fit", "foo",
+                "adapt gradient p 10", "adapt gradient p 10 coarsen", "adapt reset", "adapt reset", "queue", "autosave", "compare off", "exp clear", "undo", "redo", "fit", "foo",
                 "hotkey", "hotkey mesh F5", "hotkey bogus F2", "theme", "theme light");
             await Visit("template transonic", "mesh", "it 20", "adapt shock 5");
             await Visit("template rans-sa", "mesh", "it 5");

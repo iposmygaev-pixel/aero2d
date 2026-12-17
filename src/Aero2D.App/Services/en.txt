@@ -54,8 +54,8 @@
 = number of solver threads (0 — all cores)
 Потоков решателя: {0} (задано {1}; логических ядер {2})
 = Solver threads: {0} (set {1}; logical cores {2})
-адаптация сетки (по умолчанию — текущие параметры; aniso — четырёхугольники пополам поперёк перепада)
-= mesh adaptation (default — current settings; aniso — split quads in half across the gradient)
+адаптация сетки (по умолчанию — текущие параметры; aniso — четырёхугольники пополам поперёк перепада; coarsen — огрублять, где течение гладкое; reset — вернуть исходную сетку)
+= mesh adaptation (default — current settings; aniso — split quads in half across the gradient; coarsen — coarsen where the flow is smooth; reset — return to the original mesh)
 инициализация (potential — поле панельного метода)
 = initialization (potential — panel-method field)
 выполнить N итераций
@@ -564,8 +564,8 @@ Aero2D — руководство пользователя
 = Mesh in CGNS/HDF5 format with boundary zones (and fields, if solved)
 Критерий адаптации: градиент, скачки, область, граница
 = Adaptation criterion: gradient, shocks, region, boundary
-Измельчить сетку по критерию и перенести решение
-= Refine the mesh by the criterion and transfer the solution
+Измельчить сетку по критерию (и огрубить, если включено) и перенести решение
+= Refine the mesh by the criterion (and coarsen, if enabled) and transfer the solution
 Показать ячейки, которые будут измельчены
 = Show the cells that will be refined
 Проверка сетки: объёмы, замкнутость ячеек
@@ -1026,8 +1026,8 @@ C-сетка с разрезом по следу за задней кромко�
 = Delaunay triangulation with Ruppert refinement; cell size grows from the bodies to the outer boundary.
 Автоматическое число слоёв: верхний слой по высоте близок к шагу по поверхности — плавный переход к треугольникам. В узких зазорах (между телами, у закрылка) толщина слоёв уменьшается до 40 % зазора, чтобы слои не пересекались.
 = Automatic number of layers: the top layer height is close to the surface spacing — a smooth transition to triangles. In narrow gaps (between bodies, at the flap) the layer thickness is reduced to 40 % of the gap so that layers do not intersect.
-Gmsh: ASCII-формат 2.2 или 4.1 (треугольники, четырёхугольники; для элементов высокого порядка берутся угловые узлы). Зоны границ — физические группы линий. SU2: ASCII, NDIME= 2, ячейки 5 и 9, зоны — маркеры (MARKER_TAG). CGNS: файл HDF5, двумерная база; неструктурированные зоны (TRI, QUAD, MIXED; зоны границ — разделы BAR и ГУ ZoneBC) и структурированные (ГУ — диапазоны индексов). Plot3D: текстовый формат, один или несколько блоков, 2D или 3D (берётся плоскость k = 1); совпадающие узлы (разрезы O/C-сеток, стыки блоков) сливаются. В Plot3D нет имён границ — удобно называть зоны по контурам.
-= Gmsh: ASCII format 2.2 or 4.1 (triangles, quadrilaterals; corner nodes are taken for high-order elements). Boundary zones are physical line groups. SU2: ASCII, NDIME= 2, cells 5 and 9, zones are markers (MARKER_TAG). CGNS: HDF5 file, two-dimensional base; unstructured zones (TRI, QUAD, MIXED; boundary zones are BAR sections and ZoneBC) and structured ones (BCs are index ranges). Plot3D: text format, one or several blocks, 2D or 3D (plane k = 1 is taken); coincident nodes (O/C-grid cuts, block interfaces) are merged. Plot3D has no boundary names — it is convenient to name zones after contours.
+Gmsh: формат 2.2 или 4.1, текстовый или двоичный (треугольники, четырёхугольники; для элементов высокого порядка берутся угловые узлы). Зоны границ — физические группы линий. SU2: ASCII, NDIME= 2, ячейки 5 и 9, зоны — маркеры (MARKER_TAG). CGNS: файл HDF5, двумерная база; неструктурированные зоны (TRI, QUAD, MIXED; зоны границ — разделы BAR и ГУ ZoneBC) и структурированные (ГУ — диапазоны индексов). Plot3D: текстовый или двоичный (записи Фортрана или поток C, одинарная или двойная точность, с iblank или без — вариант определяется по размеру файла), один или несколько блоков, 2D или 3D (берётся плоскость k = 1); совпадающие узлы (разрезы O/C-сеток, стыки блоков) сливаются. В Plot3D нет имён границ — удобно называть зоны по контурам.
+= Gmsh: format 2.2 or 4.1, text or binary (triangles, quadrilaterals; corner nodes are taken for high-order elements). Boundary zones are physical line groups. SU2: ASCII, NDIME= 2, cells 5 and 9, zones are markers (MARKER_TAG). CGNS: HDF5 file, two-dimensional base; unstructured zones (TRI, QUAD, MIXED; boundary zones are BAR sections and ZoneBC) and structured ones (BCs are index ranges). Plot3D: text or binary (Fortran records or C stream, single or double precision, with or without iblank — the variant is detected from the file size), one or several blocks, 2D or 3D (plane k = 1 is taken); coincident nodes (O/C-grid cuts, block interfaces) are merged. Plot3D has no boundary names — it is convenient to name zones after contours.
 Прямоугольный канал (вход слева, выход справа) с бугорком на нижней стенке — для внутренних задач и проверки решателя.
 = Rectangular channel (inlet on the left, outlet on the right) with a bump on the lower wall — for internal flows and solver verification.
 Сетка ещё не построена.
@@ -1058,8 +1058,8 @@ Re по хорде ≈ {0}: для y+ = 1 высота 1-го слоя ≈ {1} �
 = Chord Re ≈ {0}: for y+ = 1 the first-layer height ≈ {1} m (flat-plate friction estimate). {2} m will be used.
 Отмеченные ячейки делятся на 4 (треугольники) или на четырёхугольники вокруг центра; у соседей появляются висячие узлы — такие ячейки считаются многоугольниками. Уровни соседних ячеек отличаются не более чем на 1. Решение переносится консервативно (линейная реконструкция с ограничителем), расчёт продолжается с перенесённого поля. Анизотропно: четырёхугольник, у которого величина меняется в основном вдоль одной пары рёбер (скачок поперёк C-сетки), делится пополам поперёк скачка — ячеек вдвое меньше, чем при дроблении на четыре.
 = Marked cells are split into 4 (triangles) or into quadrilaterals around the centre; neighbours get hanging nodes — such cells are treated as polygons. Levels of neighbouring cells differ by at most 1. The solution is transferred conservatively (linear reconstruction with a limiter), and the run continues from the transferred field. Anisotropic: a quadrilateral whose quantity changes mainly across one pair of edges (a shock across a C-grid) is split in half across the shock — half as many cells as with splitting into four.
-Градиент: измельчаются ячейки с наибольшим перепадом величины между соседями. Скачки: перепад давления в зонах сжатия. Вытянутые пристеночные ячейки по умолчанию не измельчаются. Чтобы вернуться к исходной сетке, постройте её заново (F5).
-= Gradient: cells with the largest jump of the quantity between neighbours are refined. Shocks: pressure jump in compression zones. Stretched near-wall cells are not refined by default. To return to the original mesh, rebuild it (F5).
+Градиент: измельчаются ячейки с наибольшим перепадом величины между соседями. Скачки: перепад давления в зонах сжатия. Вытянутые пристеночные ячейки по умолчанию не измельчаются.
+= Gradient: cells with the largest jump of the quantity between neighbours are refined. Shocks: pressure jump in compression zones. Stretched near-wall cells are not refined by default.
 Цвета зон на графике: стенка — чёрный, далее синий, красный, зелёный…
 = Zone colours in the view: wall — black, then blue, red, green…
 Подбираются углы отклонения, зазоры и перекрытия закрылка и предкрылка. Каждая конфигурация — новая геометрия и сетка, поэтому используется поиск по образцу без производных: из лучшей точки пробуются шаги ± по каждому параметру, удачный шаг повторяется, а если ни один не улучшил цель — шаги уменьшаются вдвое. Поиск заканчивается, когда шаги уменьшились в 8 раз или исчерпано число расчётов. В невязком расчёте нет отрыва, и Cl растёт с углом закрылка до верхней границы — для подбора по Cl используйте вязкий расчёт (шаблон «flap1-sa»).
@@ -1866,3 +1866,35 @@ Ra = gβΔT·L³/(ν·a) = {0}, Pr = {1} (L = {2} м — опорная длин
 = Natural convection in a cavity, Ra = {0}
 Квадратная каверна 1×1 м: левая стенка 305 К, правая 295 К, верх и низ теплоизолированы. Несжимаемый ламинарный решатель с уравнением энергии и плавучестью (приближение Буссинеска), Pr = 0.71, Ra = 10⁵, сетка 48×48 со сгущением к стенкам. Эталон de Vahl Davis (1983): среднее число Нуссельта горячей стенки 4.519.
 = Square 1×1 m cavity: left wall 305 K, right wall 295 K, top and bottom adiabatic. Incompressible laminar solver with the energy equation and buoyancy (Boussinesq approximation), Pr = 0.71, Ra = 10⁵, 48×48 mesh clustered toward the walls. Reference: de Vahl Davis (1983), mean Nusselt number of the hot wall 4.519.
+
+# ---------- этап 31: огрубление адаптации, двоичные импорты ----------
+Огрубление
+= Coarsening
+Огрублять, где течение гладкое
+= Coarsen where the flow is smooth
+Порог огрубления (индикатор 0…1)
+= Coarsening threshold (indicator 0…1)
+Исходная сетка
+= Original mesh
+Огрубить все измельчённые ячейки — вернуть исходную сетку, решение переносится
+= Coarsen all refined cells — return to the original mesh; the solution is transferred
+Огрубление: ячейки, полученные дроблением одной ячейки, сливаются обратно, если индикатор у всех ниже порога (у критериев «область» и «граница» — вне области) и их не нужно измельчать; баланс уровней 2:1 сохраняется. Решение переносится средним по площади (консервативно). «Исходная сетка» огрубляет всё измельчённое — сетка возвращается узел в узел, решение сохраняется; перестраивать сетку (F5) не нужно.
+= Coarsening: cells obtained by splitting one cell are merged back if the indicator is below the threshold in all of them (for the «region» and «boundary» criteria — outside the region) and they need no refinement; the 2:1 level balance is kept. The solution is transferred as an area-weighted average (conservatively). «Original mesh» coarsens everything refined — the mesh returns node for node and the solution is kept; there is no need to rebuild the mesh (F5).
+Огрубление сетки…
+= Coarsening mesh…
+У сетки нет истории адаптации (проект сохранён прежней версией) — чтобы вернуться к исходной сетке, постройте её заново (F5).
+= The mesh has no adaptation history (the project was saved by an earlier version) — to return to the original mesh, rebuild it (F5).
+Сетка не адаптировалась.
+= The mesh has not been adapted.
+Исходная сетка восстановлена: слито {0} групп ячеек, ячеек {1} → {2}; решение перенесено.
+= Original mesh restored: {0} cell groups merged, cells {1} → {2}; solution transferred.
+Исходная сетка восстановлена: слито {0} групп ячеек, ячеек {1} → {2}.
+= Original mesh restored: {0} cell groups merged, cells {1} → {2}.
+Огрублять нечего: сетка не измельчалась.
+= Nothing to coarsen: the mesh has not been refined.
+Адаптация: отмечено {0}, разбито {1} (с балансом 2:1), слито {2}, ячеек {3} → {4}, макс. уровень {5}; решение перенесено ({6} с).
+= Adaptation: marked {0}, split {1} (with 2:1 balancing), merged {2}, cells {3} → {4}, max level {5}; solution transferred ({6} s).
+Адаптация: отмечено {0}, разбито {1} (с балансом 2:1), слито {2}, ячеек {3} → {4}, макс. уровень {5} ({6} с).
+= Adaptation: marked {0}, split {1} (with 2:1 balancing), merged {2}, cells {3} → {4}, max level {5} ({6} s).
+Адаптация: отмечено {0}, разбито {1} (с балансом 2:1; пополам — {2}), слито {3}, ячеек {4} → {5}, макс. уровень {6}; решение перенесено ({7} с).
+= Adaptation: marked {0}, split {1} (with 2:1 balancing; halved — {2}), merged {3}, cells {4} → {5}, max level {6}; solution transferred ({7} s).
