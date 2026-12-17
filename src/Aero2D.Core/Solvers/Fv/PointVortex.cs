@@ -7,11 +7,13 @@ namespace Aero2D.Core.Solvers;
 /// Несущий профиль индуцирует на расстоянии r возмущение скорости ~Γ/(2πr): при внешней границе в 20 хордах
 /// оно составляет ~1 % скорости потока, и без поправки Cl занижен на несколько процентов. С поправкой состояние
 /// набегающего потока на внешней границе берётся из поля вихря, циркуляция которого Γ = L′/(ρ∞V∞) обновляется
-/// по текущей подъёмной силе; энтальпия торможения и энтропия — как у набегающего потока.
+/// по текущей подъёмной силе; энтальпия торможения и энтропия — как у набегающего потока. В несжимаемом решателе
+/// (q = P, u, v) — тот же вихрь при M = 0 и давление по уравнению Бернулли.
 /// </summary>
 public sealed class PointVortex
 {
     private readonly double _gamma, _mach, _speed, _rho, _p, _c2;
+    private readonly bool _incompressible;
     private readonly Vec2 _dir;
 
     /// <summary>Центр вихря (обычно четверть хорды — опорная точка момента).</summary>
@@ -30,6 +32,21 @@ public sealed class PointVortex
         _mach = _speed / Math.Sqrt(_c2);
         Center = center;
     }
+
+    private PointVortex(ReadOnlySpan<double> qf, Vec2 center)
+    {
+        _incompressible = true;
+        _p = qf[0];
+        _speed = Math.Sqrt(qf[1] * qf[1] + qf[2] * qf[2]);
+        _dir = _speed > 0 ? new Vec2(qf[1] / _speed, qf[2] / _speed) : new Vec2(1, 0);
+        Center = center;
+    }
+
+    /// <summary>Вихрь для несжимаемого решателя: <paramref name="qf"/> — (P = p/ρ, u, v, …) набегающего потока.</summary>
+    public static PointVortex Incompressible(ReadOnlySpan<double> qf, Vec2 center) => new(qf, center);
+
+    /// <summary>Вихрь для несжимаемой жидкости (M = 0, давление по Бернулли).</summary>
+    public bool IsIncompressible => _incompressible;
 
     /// <summary>Скорость в точке <paramref name="x"/> (набегающий поток + вихрь).</summary>
     public Vec2 Velocity(Vec2 x)
@@ -55,6 +72,12 @@ public sealed class PointVortex
         qf.CopyTo(q);
         if (Circulation == 0) return;
         var u = Velocity(x);
+        if (_incompressible)
+        {
+            q[0] = _p + 0.5 * (_speed * _speed - (u.X * u.X + u.Y * u.Y));
+            q[1] = u.X; q[2] = u.Y;
+            return;
+        }
         double g1 = _gamma - 1;
         double c2 = _c2 + 0.5 * g1 * (_speed * _speed - (u.X * u.X + u.Y * u.Y));
         if (c2 <= 0.05 * _c2) return; // вихрь слишком близко к границе — поправка неприменима

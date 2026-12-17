@@ -78,10 +78,13 @@ public class AccuracyStage21Tests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void FarfieldVortex_InactiveForIncompressibleAndMotion()
+    public void FarfieldVortex_InactiveForBuoyancyAndMotion()
     {
+        // этап 31: несжимаемый решатель тоже с поправкой, кроме расчёта с плавучестью
         var p = CaseTemplates.Find("cylinder")!.Create();
         p.PrepareMesh();
+        Assert.True(new FvSolver(p.Mesh!, p.Setup).FarfieldVortexActive);
+        p.Setup.EnergyEquation = true; p.Setup.Buoyancy = true; p.Setup.Material.ThermalExpansion = 3e-3;
         Assert.False(new FvSolver(p.Mesh!, p.Setup).FarfieldVortexActive);
         var q = Cases.Structured("pitching", 60, 20, 10);
         Assert.False(new FvSolver(q.Mesh!, q.Setup).FarfieldVortexActive);

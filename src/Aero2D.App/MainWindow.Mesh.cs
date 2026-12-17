@@ -78,6 +78,39 @@ public partial class MainWindow
         finally { SetBusy(false); }
     }
 
+    /// <summary>Вернуть исходную сетку: огрубить все семьи адаптации, решение переносится средним по площади.</summary>
+    private async Task UnrefineMesh()
+    {
+        if (_busy) return;
+        if (_p.Mesh == null) { Log("Сначала постройте сетку."); return; }
+        if (_p.Mesh.History == null)
+        {
+            Log(_p.Mesh.CellLevel is { Length: > 0 }
+                ? "У сетки нет истории адаптации (проект сохранён прежней версией) — чтобы вернуться к исходной сетке, постройте её заново (F5)."
+                : "Сетка не адаптировалась.");
+            return;
+        }
+        SetBusy(true, "Огрубление сетки…");
+        try
+        {
+            int it = _p.Solver?.Iteration ?? 0, before = _p.Mesh.CellCount;
+            int merged = await Task.Run(() => Adaptation.Unrefine(_p));
+            var m = _p.Mesh!;
+            _quality = await Task.Run(() => MeshQuality.Analyze(m));
+            if (_p.Solver != null) { _itOffset += it; _eqNames = _p.Solver.EquationNames; }
+            else ResetHistory();
+            Graphics.SetMesh(null);
+            BuildOutline();
+            UpdateMeshStatus();
+            if (_p.Solver != null && _gfx is Gfx.Contours or Gfx.Vectors) ShowResults(); else ShowMesh();
+            Log(merged > 0 ? $"Исходная сетка восстановлена: слито {merged} групп ячеек, ячеек {before} → {m.CellCount}" + (_p.Solver != null ? "; решение перенесено." : ".")
+                : "Огрублять нечего: сетка не измельчалась.");
+            SetStatus("Исходная сетка");
+            if (_currentPage is "adapt" or "mesh" or "mesh-quality") ShowPage(_currentPage);
+        }
+        finally { SetBusy(false); }
+    }
+
     private async Task BuildMesh()
     {
         if (_busy) return;

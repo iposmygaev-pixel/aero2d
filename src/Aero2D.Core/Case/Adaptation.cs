@@ -44,14 +44,22 @@ public sealed class AdaptSettings
     public bool Anisotropic { get; set; }
     /// <summary>Новые узлы на стенках тел проецируются на исходную геометрию.</summary>
     public bool ProjectToGeometry { get; set; } = true;
+    /// <summary>
+    /// Огрублять: дети одной ячейки, у которых индикатор не выше <see cref="CoarsenBelow"/> (у критериев «область»
+    /// и «зона» — вне области), сливаются обратно, если их не нужно измельчать.
+    /// </summary>
+    public bool Coarsen { get; set; }
+    /// <summary>Порог нормированного индикатора (0…1) для огрубления.</summary>
+    public double CoarsenBelow { get; set; } = 0.02;
 }
 
 public sealed class AdaptReport
 {
-    public int CellsBefore, CellsAfter, Marked, Refined, Directional, MaxLevel;
+    public int CellsBefore, CellsAfter, Marked, Refined, Directional, MaxLevel, Coarsened;
     public bool SolutionTransferred;
     public override string ToString() =>
-        $"Адаптация: отмечено {Marked}, разбито {Refined} (с балансом 2:1{(Directional > 0 ? $"; пополам — {Directional}" : "")}), ячеек {CellsBefore} → {CellsAfter}, макс. уровень {MaxLevel}" +
+        $"Адаптация: отмечено {Marked}, разбито {Refined} (с балансом 2:1{(Directional > 0 ? $"; пополам — {Directional}" : "")})" +
+        (Coarsened > 0 ? $", слито {Coarsened}" : "") + $", ячеек {CellsBefore} → {CellsAfter}, макс. уровень {MaxLevel}" +
         (SolutionTransferred ? "; решение перенесено" : "");
 }
 
@@ -210,21 +218,45 @@ public static class Adaptation
         };
     }
 
-    /// <summary>Адаптировать сетку проекта; текущее решение переносится на новую сетку.</summary>
+    /// <summary>
+    /// Адаптировать сетку проекта; текущее решение переносится на новую сетку. С огрублением сначала сливаются
+    /// семьи с малым индикатором (решение — средним по площади), затем дробятся отмеченные ячейки.
+    /// </summary>
     public static AdaptReport Adapt(Project p, AdaptSettings? settings = null)
     {
         var a = settings ?? p.Adaptation;
-        var m = p.Mesh ?? throw new InvalidOperationException("Сначала постройте сетку");
-        var s = p.Solver != null && p.Solver.Mesh == m ? p.Solver : null;
+        var m0 = p.Mesh ?? throw new InvalidOperationException("Сначала постройте сетку");
+        var s = p.Solver != null && p.Solver.Mesh == m0 ? p.Solver : null;
         if (NeedsSolution(a.Criterion) && s == null) throw new InvalidOperationException("Для этого критерия нужно решение: выполните расчёт");
-        var e = Indicator(m, s, a);
-        var mark = Mark(m, e, a);
-        var dirs = a.Anisotropic && s != null && NeedsSolution(a.Criterion) ? Directions(m, s, a) : null;
+        var e = Indicator(m0, s, a);
+        var mark0 = Mark(m0, e, a);
+        var dirs0 = a.Anisotropic && s != null && NeedsSolution(a.Criterion) ? Directions(m0, s, a) : null;
+        var state = s?.ExportState();
+        var m = m0;
+        bool[] mark = mark0;
+        Vec2?[]? dirs = dirs0;
+        int coarsened = 0;
+        if (a.Coarsen && m0.History != null)
+        {
+            double below = a.Criterion is AdaptCriterion.Region or AdaptCriterion.Boundary ? 0 : Math.Max(0, a.CoarsenBelow);
+            var cm = new bool[m0.CellCount];
+            for (int c = 0; c < cm.Length; c++) cm[c] = !mark0[c] && e[c] <= below;
+            var cr = MeshAdaptation.Coarsen(m0, cm);
+            if (cr.Merged > 0)
+            {
+                coarsened = cr.Merged;
+                if (state != null) state = MeshAdaptation.TransferCoarsened(m0, cr, state, s!.NVar);
+                m = cr.Mesh;
+                // отметки и направления — у неслитых ячеек (слитые не отмечены по построению)
+                mark = cr.Sources.Select(src => src.Length == 1 && mark0[src[0]]).ToArray();
+                dirs = dirs0 == null ? null : cr.Sources.Select(src => src.Length == 1 ? dirs0[src[0]] : null).ToArray();
+            }
+        }
         var r = MeshAdaptation.Refine(m, mark, a.MaxLevel, a.ProjectToGeometry ? Projector(p) : null, dirs == null ? null : c => dirs[c]);
         var rep = new AdaptReport
         {
-            CellsBefore = m.CellCount, CellsAfter = r.Mesh.CellCount, Marked = r.Requested, Refined = r.Refined, Directional = r.Directional,
-            MaxLevel = r.Mesh.CellLevel?.DefaultIfEmpty().Max() ?? 0,
+            CellsBefore = m0.CellCount, CellsAfter = r.Mesh.CellCount, Marked = r.Requested, Refined = r.Refined, Directional = r.Directional,
+            MaxLevel = r.Mesh.CellLevel?.DefaultIfEmpty().Max() ?? 0, Coarsened = coarsened,
         };
         p.Mesh = r.Mesh;
         p.Solver = null;
@@ -232,10 +264,42 @@ public static class Adaptation
         {
             var ns = new FvSolver(r.Mesh, p.Setup);
             ns.Initialize();
-            ns.ImportState(MeshAdaptation.Transfer(m, r, s.ExportState(), s.NVar, w => s.IsAdmissible(w)));
+            ns.ImportState(MeshAdaptation.Transfer(m, r, state!, s.NVar, w => s.IsAdmissible(w)));
             p.Solver = ns;
             rep.SolutionTransferred = true;
         }
         return rep;
+    }
+
+    /// <summary>
+    /// Вернуть исходную сетку: огрублять все семьи, пока есть что сливать. Решение переносится средним по площади.
+    /// Возвращает число слитых семей; 0 — сетка не адаптировалась или история адаптации неизвестна.
+    /// </summary>
+    public static int Unrefine(Project p)
+    {
+        var m0 = p.Mesh ?? throw new InvalidOperationException("Сначала постройте сетку");
+        var s = p.Solver != null && p.Solver.Mesh == m0 ? p.Solver : null;
+        var state = s?.ExportState();
+        var m = m0;
+        int total = 0;
+        while (m.History != null)
+        {
+            var cr = MeshAdaptation.Coarsen(m, Enumerable.Repeat(true, m.CellCount).ToArray());
+            if (cr.Merged == 0) break;
+            if (state != null) state = MeshAdaptation.TransferCoarsened(m, cr, state, s!.NVar);
+            m = cr.Mesh; total += cr.Merged;
+        }
+        if (total == 0) return 0;
+        if (m.CellLevel is { } lv && lv.All(l => l == 0) && m.History is { } h && h.Families.Count == 0) { m.CellLevel = null; m.History = null; }
+        p.Mesh = m;
+        p.Solver = null;
+        if (s != null)
+        {
+            var ns = new FvSolver(m, p.Setup);
+            ns.Initialize();
+            ns.ImportState(state!);
+            p.Solver = ns;
+        }
+        return total;
     }
 }

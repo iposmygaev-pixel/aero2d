@@ -319,6 +319,10 @@ public static class CaseIO
         public string[] Zones { get; set; } = Array.Empty<string>();
         /// <summary>Уровни адаптации ячеек (если сетка адаптирована).</summary>
         public int[]? Levels { get; set; }
+        /// <summary>История адаптации для огрубления: число узлов исходной сетки, семьи ячеек, семьи [родитель, детей, углы…].</summary>
+        public int OriginalNodes { get; set; }
+        public int[]? CellFamily { get; set; }
+        public int[][]? Families { get; set; }
     }
 
     private sealed class FileDto
@@ -341,6 +345,9 @@ public static class CaseIO
                 Cells = m.Cells,
                 Zones = m.Zones.Select(z => z.Name).ToArray(),
                 Levels = m.CellLevel,
+                OriginalNodes = m.History?.OriginalNodeCount ?? 0,
+                CellFamily = m.History?.CellFamily,
+                Families = m.History?.FamiliesToArrays(),
             };
             var b = new List<int>();
             for (int f = m.InternalFaceCount; f < m.FaceCount; f++) { b.Add(m.FaceN0[f]); b.Add(m.FaceN1[f]); b.Add(m.FaceZoneId[f]); }
@@ -363,6 +370,8 @@ public static class CaseIO
             for (int i = 0; i + 2 < md.Boundary.Length; i += 3) tags[DelaunayMesher.Key(md.Boundary[i], md.Boundary[i + 1])] = md.Zones[md.Boundary[i + 2]];
             p.Mesh = new Mesh2D(nodes, md.Cells, (a, b) => tags.TryGetValue(DelaunayMesher.Key(a, b), out var z) ? z : null);
             if (md.Levels is { } lv && lv.Length == p.Mesh.CellCount) p.Mesh.CellLevel = lv;
+            if (p.Mesh.CellLevel != null && md.OriginalNodes > 0 && md.OriginalNodes <= p.Mesh.NodeCount)
+                p.Mesh.History = RefinementHistory.FromArrays(md.OriginalNodes, md.CellFamily, md.Families, p.Mesh.CellCount);
             if (dto.Data != null)
             {
                 var s = new FvSolver(p.Mesh, p.Setup);

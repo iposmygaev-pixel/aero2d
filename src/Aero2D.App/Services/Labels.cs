@@ -97,7 +97,8 @@ public static class Labels
         ["AdaptSettings.MaxCells"] = "Макс. число ячеек", ["AdaptSettings.MaxAspectRatio"] = "Не дробить ячейки с удлинением более",
         ["AdaptSettings.RegionMin"] = "Область: мин. угол", ["AdaptSettings.RegionMax"] = "Область: макс. угол",
         ["AdaptSettings.Zone"] = "Граничная зона", ["AdaptSettings.ZoneLayers"] = "Слоёв ячеек от границы",
-        ["AdaptSettings.ProjectToGeometry"] = "Проецировать узлы на геометрию", ["AdaptSettings.Anisotropic"] = "Анизотропно (пополам поперёк перепада)",
+        ["AdaptSettings.ProjectToGeometry"] = "Проецировать узлы на геометрию",
+        ["AdaptSettings.Coarsen"] = "Огрублять, где течение гладкое", ["AdaptSettings.CoarsenBelow"] = "Порог огрубления (индикатор 0…1)", ["AdaptSettings.Anisotropic"] = "Анизотропно (пополам поперёк перепада)",
         // Канал
         ["ChannelSpec.Length"] = "Длина, м", ["ChannelSpec.Height"] = "Высота, м", ["ChannelSpec.Nx"] = "Ячеек по X",
         ["ChannelSpec.Ny"] = "Ячеек по Y", ["ChannelSpec.WallGrowth"] = "Сгущение к нижней стенке",
