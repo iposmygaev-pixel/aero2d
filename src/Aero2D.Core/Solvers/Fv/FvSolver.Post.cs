@@ -16,21 +16,35 @@ public sealed partial class FvSolver
     {
         var z = Mesh.Zones.FirstOrDefault(x => x.Name == zone);
         if (z == null) return double.NaN;
-        int nv = NVar; double m = 0;
-        Span<double> qb = stackalloc double[nv];
+        double m = 0;
         for (int f = Mesh.InternalFaceCount; f < _nf; f++)
-        {
-            if (Mesh.FaceZoneId[f] != z.Id) continue;
-            var qi = Cell(Mesh.Owner[f]);
-            var h = _zone[z.Id];
-            if (h.Impermeable) continue;
-            BoundaryState(f, qi, qb);
-            var n = Mesh.FaceNormal[f];
-            double ux = qb[1], uy = qb[2];
-            if (_frameOn) { var vg = _frame.GridVelocity(Mesh.FaceCenter[f]); ux -= vg.X; uy -= vg.Y; }
-            m += Flow.Density(qb) * (ux * n.X + uy * n.Y) * RevolutionWeight(f);
-        }
+            if (Mesh.FaceZoneId[f] == z.Id) m += FaceMassFlow(f);
         return m;
+    }
+
+    /// <summary>
+    /// Массовый расход через граничную грань из области, кг/с (на 1 м размаха; в осесимметричной задаче — на полный
+    /// оборот): численный поток уравнения неразрывности той же схемой, что и в невязке (восстановленное состояние
+    /// ячейки и граничное состояние, относительно подвижной системы координат). Поэтому расходы границ сходятся
+    /// в баланс точно, а не с ошибкой по граничному состоянию (на входе по скорости — до процентов). У непроницаемых
+    /// граней — 0.
+    /// </summary>
+    public double FaceMassFlow(int f)
+    {
+        if (f < Mesh.InternalFaceCount) throw new ArgumentOutOfRangeException(nameof(f), "Грань не граничная");
+        var h = _zone[Mesh.FaceZoneId[f]];
+        if (h.Impermeable) return 0;
+        int nv = NVar, c = Mesh.Owner[f];
+        Span<double> qL = stackalloc double[nv], qR = stackalloc double[nv], F = stackalloc double[nv];
+        double len = Mesh.FaceLength[f];
+        double nx = Mesh.FaceNormal[f].X / len, ny = Mesh.FaceNormal[f].Y / len;
+        bool second = Setup.Methods.Order == SpatialOrder.Second && Iteration > Setup.Controls.FirstOrderIterations;
+        Reconstruct(c, Mesh.FaceCenter[f], second, qL);
+        BoundaryState(f, qL, qR);
+        ConvectiveFlux(f, h, qL, qR, nx, ny, F, lambda: false);
+        double m = F[0];
+        if (Flow is IncompressibleFlowModel inc) m *= inc.Density(qL) / inc.Beta;
+        return m * len * RevolutionWeight(f);
     }
 
     // ================= силы =================

@@ -76,37 +76,41 @@ public static class Fields
             return v;
         }
         if (s == null) return v;
+        for (int c = 0; c < n; c++) v[c] = CellValue(s, k, c);
+        return v;
+    }
+
+    /// <summary>Величина решения <paramref name="k"/> в ячейке c (метрики сетки — через <see cref="CellValues"/>).</summary>
+    public static double CellValue(FvSolver s, FieldKind k, int c)
+    {
         var rf = s.Setup.Reference;
         double g = s.Setup.Material.Gamma;
-        for (int c = 0; c < n; c++)
+        var V = s.Velocity(c);
+        double p = s.Pressure(c);
+        return k switch
         {
-            var V = s.Velocity(c);
-            double p = s.Pressure(c), rho = s.Density(c);
-            v[c] = k switch
-            {
-                FieldKind.StaticPressure => p,
-                FieldKind.PressureCoefficient => (p - rf.Pressure) / rf.DynamicPressure,
-                FieldKind.TotalPressure => s.IsCompressible
-                    ? p * Math.Pow(1 + 0.5 * (g - 1) * s.Mach(c) * s.Mach(c), g / (g - 1))
-                    : p + 0.5 * rho * V.LengthSq,
-                FieldKind.VelocityMagnitude => V.Length,
-                FieldKind.VelocityX => V.X,
-                FieldKind.VelocityY => V.Y,
-                FieldKind.Mach => s.IsCompressible ? s.Mach(c) : V.Length / 340.3,
-                FieldKind.Density => rho,
-                FieldKind.Temperature => s.TemperatureAt(c),
-                FieldKind.Vorticity => s.Vorticity(c),
-                FieldKind.TurbulentViscosityRatio => s.MuT[c] / Math.Max(s.Mu[c], 1e-300),
-                FieldKind.WallDistance => s.WallDistance[c],
-                FieldKind.TurbulentKineticEnergy => s.TurbulenceVariable(c, "k"),
-                FieldKind.SpecificDissipationRate => s.TurbulenceVariable(c, "omega"),
-                FieldKind.TurbulentDissipation => s.TurbulenceVariable(c, "epsilon"),
-                FieldKind.Intermittency => s.TurbulenceVariable(c, "gamma"),
-                FieldKind.TransitionReynolds => s.TurbulenceVariable(c, "ReThetaT"),
-                _ => 0,
-            };
-        }
-        return v;
+            FieldKind.StaticPressure => p,
+            FieldKind.PressureCoefficient => (p - rf.Pressure) / rf.DynamicPressure,
+            FieldKind.TotalPressure => s.IsCompressible
+                ? p * Math.Pow(1 + 0.5 * (g - 1) * s.Mach(c) * s.Mach(c), g / (g - 1))
+                : p + 0.5 * s.Density(c) * V.LengthSq,
+            FieldKind.VelocityMagnitude => V.Length,
+            FieldKind.VelocityX => V.X,
+            FieldKind.VelocityY => V.Y,
+            FieldKind.Mach => s.IsCompressible ? s.Mach(c) : V.Length / 340.3,
+            FieldKind.Density => s.Density(c),
+            FieldKind.Temperature => s.TemperatureAt(c),
+            FieldKind.Vorticity => s.Vorticity(c),
+            FieldKind.TurbulentViscosityRatio => s.MuT[c] / Math.Max(s.Mu[c], 1e-300),
+            FieldKind.WallDistance => s.WallDistance[c],
+            FieldKind.TurbulentKineticEnergy => s.TurbulenceVariable(c, "k"),
+            FieldKind.SpecificDissipationRate => s.TurbulenceVariable(c, "omega"),
+            FieldKind.TurbulentDissipation => s.TurbulenceVariable(c, "epsilon"),
+            FieldKind.Intermittency => s.TurbulenceVariable(c, "gamma"),
+            FieldKind.TransitionReynolds => s.TurbulenceVariable(c, "ReThetaT"),
+            FieldKind.CellArea => s.Mesh.CellArea[c],
+            _ => 0,
+        };
     }
 
     /// <summary>Перенос значений из ячеек в узлы (взвешивание по обратному расстоянию).</summary>

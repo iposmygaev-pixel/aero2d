@@ -482,6 +482,10 @@ public sealed class FlowSetup
     public int ForceWindow { get; set; } = 50;
     /// <summary>Зоны, по которым считаются силы (пусто — все стенки).</summary>
     public List<string> ForceZones { get; set; } = new();
+    /// <summary>Зонды: точки, в которых значение выражения записывается после каждой итерации (шага по времени).</summary>
+    public List<Post.ProbeSpec> Probes { get; set; } = new();
+    /// <summary>Пользовательские поля (калькулятор полей): доступны в контурах, графиках, зондах и интегралах.</summary>
+    public List<Post.CustomField> CustomFields { get; set; } = new();
 
     public BoundaryCondition? Bc(string zone) => Boundaries.FirstOrDefault(b => b.Zone == zone);
 

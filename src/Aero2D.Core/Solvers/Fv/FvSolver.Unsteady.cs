@@ -116,6 +116,7 @@ public sealed partial class FvSolver
         TimeStepIndex++;
         PhysicalTime += _dtPhys;
         TimeHistory.Add((PhysicalTime, Forces(), it));
+        Probes.Record(this, PhysicalTime, byTime: true);
         if (_frameOn) MotionHistory.Add((PhysicalTime, _frame.Angle * 180 / Math.PI, Setup.Motion.Plunge(PhysicalTime)));
         return it;
     }
