@@ -147,6 +147,26 @@ public static class Fields
     // ================= экспорт =================
 
     /// <summary>VTK (legacy ASCII) — открывается в ParaView/VisIt.</summary>
+    /// <summary>
+    /// Пользовательские поля решения (из постановки) для экспорта: имя и значения в ячейках. Поля, которые в этом
+    /// расчёте не вычисляются (нет модели, ошибка в выражении), пропускаются.
+    /// </summary>
+    public static IEnumerable<(string Name, double[] Values)> CustomColumns(Mesh2D m, FvSolver? s, MeshQualityReport? q = null)
+    {
+        if (s == null) yield break;
+        var custom = s.Setup.CustomFields.ToArray();
+        foreach (var c in custom)
+        {
+            double[]? v;
+            try { v = FieldContext.Evaluate(m, s, custom, c.Expression, q); }
+            catch (Exception e) when (e is InvalidOperationException or FormatException) { v = null; }
+            // имя совпадает со встроенной величиной экспорта (StaticPressure, Density…) — с суффиксом
+            string name = Enum.GetNames<FieldKind>().Concat(Enum.GetValues<FieldKind>().Select(SidsName))
+                .Any(n => string.Equals(n, c.Name, StringComparison.OrdinalIgnoreCase)) ? c.Name + "_user" : c.Name;
+            if (v != null) yield return (name, v);
+        }
+    }
+
     public static void ExportVtk(string path, Mesh2D m, FvSolver? s)
     {
         var ci = CultureInfo.InvariantCulture;
@@ -175,6 +195,12 @@ public static class Fields
             sb.AppendLine("LOOKUP_TABLE default");
             foreach (var x in v) sb.AppendLine(x.ToString("G9", ci));
         }
+        foreach (var (name, v) in CustomColumns(m, s, q))
+        {
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"SCALARS {name} double 1"));
+            sb.AppendLine("LOOKUP_TABLE default");
+            foreach (var x in v) sb.AppendLine(x.ToString("G9", ci));
+        }
         if (s != null)
         {
             sb.AppendLine("VECTORS Velocity double");
@@ -197,6 +223,7 @@ public static class Fields
             if (s == null ? !quality : !Available(s, k)) continue;
             fields.Add(new Cgns.CellField(SidsName(k), CellValues(m, s, k, q)));
         }
+        foreach (var (name, v) in CustomColumns(m, s, q)) fields.Add(new Cgns.CellField(name, v));
         Func<string, string>? bc = setup == null ? null : zone => setup.Bc(zone)?.Type switch
         {
             BcType.Wall => "BCWall",
@@ -237,9 +264,10 @@ public static class Fields
     {
         var ci = CultureInfo.InvariantCulture;
         var kinds = Enum.GetValues<FieldKind>().Where(NeedsSolution).ToArray();
-        var cols = kinds.Select(k => CellValues(m, s, k)).ToArray();
+        var custom = CustomColumns(m, s).ToList();
+        var cols = kinds.Select(k => CellValues(m, s, k)).Concat(custom.Select(c => c.Values)).ToArray();
         using var w = new StreamWriter(path, false, new UTF8Encoding(true));
-        w.WriteLine("x;y;" + string.Join(";", kinds));
+        w.WriteLine("x;y;" + string.Join(";", kinds.Select(k => k.ToString()).Concat(custom.Select(c => c.Name))));
         for (int c = 0; c < m.CellCount; c++)
             w.WriteLine(string.Create(ci, $"{m.CellCenter[c].X};{m.CellCenter[c].Y};") + string.Join(";", cols.Select(a => a[c].ToString("G9", ci))));
     }

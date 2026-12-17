@@ -57,7 +57,8 @@ public sealed partial class BatchRunner
         });
         Register("threads", "threads N", "число потоков (0 — все ядра)", a => Project.Setup.Controls.Threads = (int)Num(a, 1));
         Register("iterations", "iterations N", "число итераций по умолчанию", a => Project.IterationsToRun = (int)Num(a, 1));
-        Register("run", "run [N]", "расчёт (продолжает текущее поле)", a => Run(a.Length > 1 ? (int)Num(a, 1) : Project.IterationsToRun));
+        Register("run", "run [N]", "расчёт (продолжает текущее поле); при нестационарном — N шагов по времени", a =>
+            Run(a.Length > 1 ? (int)Num(a, 1) : Project.Setup.Unsteady.Enabled ? Project.Setup.Unsteady.Steps : Project.IterationsToRun));
         Register("forces", "forces", "отчёт по силам", _ => Say(Reports.Forces(Solver().Forces(), Project.Setup.Reference, Solver().Iteration)));
         Register("heat", "heat", "теплообмен стенок: Q, средние q и T_w, число Нуссельта", _ =>
         {
@@ -66,6 +67,21 @@ public sealed partial class BatchRunner
                 throw new InvalidOperationException("Теплообмен считается для вязкого течения с уравнением энергии");
             Say(Reports.HeatTransfer(sv));
         });
+        Register("time", "time off | time dt [ШАГОВ] [ВНУТР]", "нестационарный расчёт: run [N] делает N шагов по времени (по умолчанию — заданное число)", a =>
+        {
+            var u = Project.Setup.Unsteady;
+            if (Arg(a, 1) is "off" or "steady") u.Enabled = false;
+            else
+            {
+                u.Enabled = true; u.TimeStep = Num(a, 1);
+                if (a.Length > 2) u.Steps = (int)Num(a, 2);
+                if (a.Length > 3) u.InnerIterations = (int)Num(a, 3);
+            }
+            Say(u.Enabled ? string.Create(Ci, $"Нестационарный расчёт: Δt = {u.TimeStep:G4} с, {u.Steps} шагов, до {u.InnerIterations} внутр. итераций") : "Стационарный расчёт");
+        });
+        Register("calc", PostCommands.CalcUsage, PostCommands.CalcHelp, a => Say(PostCommands.Calc(Project.Setup, Project.Solver, a)));
+        Register("probe", PostCommands.ProbeUsage, PostCommands.ProbeHelp, a => Say(PostCommands.Probe(Project.Setup, Project.Solver, a)));
+        Register("integrate", PostCommands.IntegrateUsage, PostCommands.IntegrateHelp, a => Say(PostCommands.Integrate(Solver(), a).ToString()));
         Register("polar", "polar ОТ ДО ШАГ", "поляра по углу потока", a =>
         {
             NeedMesh();
@@ -139,7 +155,7 @@ public sealed partial class BatchRunner
             foreach (var l in lines) Project.Experiments.Add(ExperimentCurve.From(l, t));
             Say($"Загружено кривых: {lines.Count}");
         });
-        Register("export", "export vtk|csv|hist|wall|polar|series|sensitivity|optimization|flapopt|msh|su2|cgns ФАЙЛ", "экспорт", a => Export(Arg(a, 1).ToLowerInvariant(), PathArg(a, 2)));
+        Register("export", "export vtk|csv|hist|probes|wall|polar|series|sensitivity|optimization|flapopt|msh|su2|cgns ФАЙЛ", "экспорт", a => Export(Arg(a, 1).ToLowerInvariant(), PathArg(a, 2)));
         Register("save", "save ФАЙЛ.a2d", "сохранить проект (с сеткой и решением)", a => { var f = PathArg(a, 1); CaseIO.Save(f, Project); Say("Записан " + f); });
         Register("set", "set ПУТЬ ЗНАЧЕНИЕ", "задать параметр проекта, например set structured.surfacepoints 80, set bodies.0.nacacode 2412, set setup.controls.cflmax 200", a =>
         {

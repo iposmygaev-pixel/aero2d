@@ -120,6 +120,18 @@ public sealed partial class BatchRunner
         if (old != null && old.NVar == s.NVar && old.W.Length == s.W.Length) s.ImportState(old.ExportState());
         Project.Solver = s;
         var t0 = DateTime.UtcNow;
+        if (Project.Setup.Unsteady.Enabled)
+        {
+            s.RunUnsteady(n, (k, t) =>
+            {
+                if (LogEvery > 0 && k % Math.Max(1, LogEvery / 10) == 0) Say(string.Create(Ci, $"    шаг {k,5}  t = {t:G6} с"));
+                return true;
+            }, Cancellation);
+            Say(string.Create(Ci, $"Расчёт: {s.TimeStepIndex} шагов по времени, t = {s.PhysicalTime:G6} с, за {(DateTime.UtcNow - t0).TotalSeconds:F1} с"));
+            var fu = s.Forces();
+            Say(string.Create(Ci, $"  Cl = {fu.Cl:F5}  Cd = {fu.Cd:F6}  Cm = {fu.Cm:F5}"));
+            return;
+        }
         bool conv = s.Run(n, (it, r) => { Progress(0, it, r); return true; }, Cancellation);
         var f = s.Forces();
         Say(string.Create(Ci, $"Расчёт: {s.Iteration} итераций за {(DateTime.UtcNow - t0).TotalSeconds:F1} с, {(conv ? "сошёлся" : "не сошёлся")} ({s.StopReason})"));
@@ -142,6 +154,7 @@ public sealed partial class BatchRunner
             case "vtk": NeedMesh(); Fields.ExportVtk(path, Project.Mesh!, Project.Solver); break;
             case "csv": NeedMesh(); Fields.ExportCellCsv(path, Project.Mesh!, Solver()); break;
             case "hist": Fields.ExportHistoryCsv(path, Solver()); break;
+            case "probes": File.WriteAllText(path, Solver().Probes.ToCsv(), utf8); break;
             case "wall": File.WriteAllText(path, PlotData.WallCsv(Solver(), Project.Bodies.Count > 0 ? Project.Bodies[0].Zone : "wall"), utf8); break;
             default: throw new ArgumentException("неизвестный вид экспорта: " + what);
         }

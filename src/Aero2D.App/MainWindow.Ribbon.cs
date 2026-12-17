@@ -133,6 +133,7 @@ public partial class MainWindow
         g.Large("controls", "Управление", "CFL, схема по времени, линейный решатель", () => SelectPage("controls"));
         g.Large("monitors", "Мониторы", "Критерии сходимости по невязкам и по силам", () => SelectPage("monitors"));
         g.Large("unsteady", "Время", "Стационарный или нестационарный расчёт (двойной шаг по времени)", () => SelectPage("unsteady"));
+        g.Large("probe", "Зонды", "Точечные зонды: история величины в точке по итерациям или по времени, спектр", () => SelectPage("probes"));
         g = t.Group("Расчёт");
         Busy(g.Large("init", "Инициализация", "Начальное поле по граничным условиям", () => Initialize()));
         Busy(g.Large("run", "Запуск", "Запустить итерации (F6)", A(() => RunSolver())));
@@ -162,6 +163,16 @@ public partial class MainWindow
         g.Small("residuals", "Невязки", "", () => SelectPage("residuals"));
         g.Small("forcemon", "Мониторы сил", "", () => ViewTabs.SelectedIndex = 3);
         g.Small("polar", "Поляра", "", () => SelectPage("polar"));
+        g = t.Group("Обработка");
+        g.Large("calc", "Калькулятор", "Поля пользователя: новая величина по формуле из величин решения", () => SelectPage("calc"));
+        g.Large("probe", "Зонды", "Точечные зонды: история величины в точке, спектр и число Струхаля", () => SelectPage("probes"));
+        g.Large("integral", "Интегралы", "Интеграл, среднее и расход по граничной зоне, отрезку или области", () => SelectPage("integrals"));
+        g.Small("spectrum", "Спектр зонда", "Спектр истории выбранного зонда по времени: частота пика, число Струхаля", () =>
+        {
+            var name = _probeSel ?? _p.Setup.Probes.FirstOrDefault()?.Name;
+            if (name == null) { SelectPage("probes"); Log("Зондов нет: добавьте их на странице «Зонды»."); }
+            else ProbeSpectrum(name);
+        });
         g = t.Group("Отчёты");
         g.Large("forces", "Силы и моменты", "Cl, Cd, Cm, составляющие давления и трения", () => SelectPage("forces"));
         g.Large("export", "Экспорт", "VTK, CSV", () => SelectPage("export"));

@@ -91,6 +91,8 @@ public partial class MainWindow
         int raised0 = (s.Integrator as NewtonKrylovIntegrator)?.FillRaisedAt ?? -1;
         int live = _liveUpdateEvery;
         var field = _field;
+        var custom = FindCustom(_customField);
+        var customAll = CustomFields.ToArray();
         var mesh = _p.Mesh;
         await RunCancellable(async () =>
         {
@@ -103,10 +105,13 @@ public partial class MainWindow
                 int lin = s.LastLinearIterations;
                 double cfl = s.Cfl;
                 double[]? cv = null, nv = null;
-                if (live > 0 && it % live == 0 && _gfx == Gfx.Contours && Fields.NeedsSolution(field))
+                if (live > 0 && it % live == 0 && _gfx == Gfx.Contours && (custom != null || Fields.NeedsSolution(field)))
                 {
-                    cv = Fields.CellValues(mesh, s, field);
-                    nv = Fields.ToNodes(mesh, cv);
+                    if (custom == null) cv = Fields.CellValues(mesh, s, field);
+                    else
+                        try { cv = FieldContext.Evaluate(mesh, s, customAll, custom.Expression); }
+                        catch (Exception e) when (e is InvalidOperationException or FormatException) { cv = null; }
+                    nv = cv != null ? Fields.ToNodes(mesh, cv) : null;
                 }
                 Dispatcher.UIThread.Post(() =>
                 {
@@ -121,7 +126,7 @@ public partial class MainWindow
                         RefreshResidualPlot(); RefreshForcePlot();
                         SetStatus($"Итерация {offset + it}, невязка {copy.Max().ToString("0.00e+00", Ci)}");
                     }
-                    if (cv != null && nv != null && _gfx == Gfx.Contours && _field == field && _p.Mesh == mesh) ApplyField(cv, nv);
+                    if (cv != null && nv != null && _gfx == Gfx.Contours && _field == field && FindCustom(_customField) == custom && _p.Mesh == mesh) ApplyField(cv, nv);
                 });
                 return true;
             }, ct), ct);

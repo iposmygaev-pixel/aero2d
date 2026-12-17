@@ -1,3 +1,4 @@
+using Aero2D.App.Services;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -40,7 +41,15 @@ public partial class MainWindow
             .Where(k => _p.Solver == null || _p.Solver.IsCompressible || k is not (FieldKind.Density or FieldKind.Mach) && (k != FieldKind.Temperature || _p.Solver.SolvesEnergy))
             .ToList();
         if (!kinds.Contains(_field)) _field = kinds[0];
-        Combo(g, "Величина", kinds.Select(Fields.Title).ToList(), kinds.IndexOf(_field), i => _field = kinds[i]);
+        // встроенные величины, затем поля пользователя (калькулятор)
+        var custom = CustomFields.ToList();
+        var titles = kinds.Select(Fields.Title).Concat(custom.Select(c => Loc.T("Поле") + ": " + c.Title)).ToList();
+        int sel = FindCustom(_customField) is { } cur ? kinds.Count + custom.IndexOf(cur) : kinds.IndexOf(_field);
+        Combo(g, "Величина", titles, sel, i =>
+        {
+            if (i < kinds.Count) { _field = kinds[i]; _customField = null; }
+            else _customField = custom[i - kinds.Count].Name;
+        });
         var banded = new CheckBox { IsChecked = _banded, Content = "Ступенчатая заливка" };
         banded.IsCheckedChanged += (_, _) => _banded = banded.IsChecked == true;
         g.AddRow(new TextBlock { Text = "Вид", VerticalAlignment = VerticalAlignment.Center }, banded);
@@ -62,11 +71,12 @@ public partial class MainWindow
         {
             if (double.TryParse(mn.Text, NumberStyles.Float, Ci, out var a)) _rangeMin = a;
             if (double.TryParse(mx.Text, NumberStyles.Float, Ci, out var b)) _rangeMax = b;
-            _gfx = Fields.NeedsSolution(_field) ? Gfx.Contours : Gfx.Quality;
+            _gfx = _customField != null ? (_p.Solver != null ? Gfx.Contours : Gfx.Quality) : Fields.NeedsSolution(_field) ? Gfx.Contours : Gfx.Quality;
             ShowResults();
             if (_autoRange) { mn.Text = Graphics.RangeMin.ToString("G6", Ci); mx.Text = Graphics.RangeMax.ToString("G6", Ci); }
         }, true);
         if (_p.Solver == null) Note("Нет решения — доступны только метрики сетки.");
+        Button("Поля пользователя…", () => SelectPage("calc"));
     }
 
     private void PageVectors(string tag)

@@ -24,6 +24,7 @@ public static class ContextHelp
         ("optimize", "Оптимизация формы"),
         ("flap-optimize", "Оптимизация механизации"),
         ("animation", "Анимация"),
+        ("probes", "Зонды"), ("calc", "Поля пользователя (калькулятор)"), ("integrals", "Интегралы"),
         ("export", "Импорт и экспорт"),
         ("report", "Отчёт"),
         ("compare", "Сравнение расчётов"),

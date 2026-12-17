@@ -57,6 +57,7 @@ public sealed class ProbeMonitor
     private int[][] _stencil = Array.Empty<int[]>();
     private FieldExpression?[] _expr = Array.Empty<FieldExpression?>();
     private string _customKey = "";
+    private CustomField[] _custom = Array.Empty<CustomField>();
 
     public IReadOnlyList<ProbeTrace> Traces => _traces;
 
@@ -65,22 +66,54 @@ public sealed class ProbeMonitor
     /// <summary>Очистить истории (новая инициализация).</summary>
     public void Clear() { foreach (var t in _traces) t.Clear(); }
 
+    /// <summary>
+    /// Истории зондов в CSV (разделитель «;»): первая колонка — итерация или время, далее по колонке на зонд
+    /// («имя: выражение»); пусто, где зонд в этой точке истории не писал.
+    /// </summary>
+    public string ToCsv()
+    {
+        var ci = System.Globalization.CultureInfo.InvariantCulture;
+        var traces = _traces.ToArray();
+        bool byTime = traces.Any(t => t.ByTime && t.Values.Count > 0);
+        var xs = new SortedSet<double>();
+        foreach (var t in traces) foreach (var x in t.X) xs.Add(x);
+        var sb = new System.Text.StringBuilder(byTime ? "t" : "iter");
+        foreach (var t in traces) sb.Append(';').Append(t.Spec.Name).Append(": ").Append(t.Spec.Expression.Replace(';', ','));
+        sb.Append('\n');
+        var idx = new int[traces.Length];
+        foreach (var x in xs)
+        {
+            sb.Append(x.ToString("G10", ci));
+            for (int i = 0; i < traces.Length; i++)
+            {
+                sb.Append(';');
+                var t = traces[i];
+                while (idx[i] < t.X.Count && t.X[idx[i]] < x) idx[i]++;
+                if (idx[i] < t.X.Count && t.X[idx[i]] == x) sb.Append(t.Values[idx[i]].ToString("G10", ci));
+            }
+            sb.Append('\n');
+        }
+        return sb.ToString();
+    }
+
     /// <summary>Сверить набор зондов с постановкой; true — что-то изменилось.</summary>
     internal bool Sync(FvSolver s)
     {
-        var specs = s.Setup.Probes;
-        string customKey = string.Join("\u0001", s.Setup.CustomFields.Select(c => c.Name + "=" + c.Expression));
-        bool same = specs.Count == _traces.Count && customKey == _customKey && _sampler?.Mesh == s.Mesh;
-        for (int i = 0; same && i < specs.Count; i++) same = specs[i].SameAs(_traces[i].Spec);
+        // снимки: список зондов и полей могут править из интерфейса во время расчёта
+        var specs = s.Setup.Probes.ToArray();
+        var custom = s.Setup.CustomFields.ToArray();
+        string customKey = string.Join("\u0001", custom.Select(c => c.Name + "=" + c.Expression));
+        bool same = specs.Length == _traces.Count && customKey == _customKey && _sampler?.Mesh == s.Mesh;
+        for (int i = 0; same && i < specs.Length; i++) same = specs[i].SameAs(_traces[i].Spec);
         if (same) return false;
         _customKey = customKey;
+        _custom = custom.Select(c => new CustomField(c.Name, c.Expression, c.Unit)).ToArray();
         var old = _traces.ToList();
         _traces.Clear();
-        if (specs.Count > 0 && _sampler?.Mesh != s.Mesh) _sampler = new FieldSampler(s.Mesh);
-        _stencil = new int[specs.Count][];
-        _expr = new FieldExpression?[specs.Count];
-        var custom = s.Setup.CustomFields;
-        for (int i = 0; i < specs.Count; i++)
+        if (specs.Length > 0 && _sampler?.Mesh != s.Mesh) _sampler = new FieldSampler(s.Mesh);
+        _stencil = new int[specs.Length][];
+        _expr = new FieldExpression?[specs.Length];
+        for (int i = 0; i < specs.Length; i++)
         {
             var sp = specs[i];
             var keep = old.FirstOrDefault(t => t.Spec.SameAs(sp) && _sampler?.Mesh == s.Mesh);
@@ -117,19 +150,19 @@ public sealed class ProbeMonitor
         {
             var tr = _traces[i];
             if (tr.ByTime != byTime) { tr.Clear(); tr.ByTime = byTime; }
-            if (_expr[i] == null) continue;
+            if (_expr[i] == null || _stencil[i].Length == 0) continue; // ошибка в выражении или точка вне области
             double v;
-            try { v = Value(s, _expr[i]!, _stencil[i], tr.Spec.Point); }
+            try { v = Value(s, _expr[i]!, _stencil[i], tr.Spec.Point, _custom); }
             catch (InvalidOperationException e) { tr.Error = e.Message; continue; }
             tr.X.Add(x); tr.Values.Add(v);
         }
     }
 
     /// <summary>Значение выражения в точке по ячейке и её соседям (NaN — точка вне области).</summary>
-    public static double Value(FvSolver s, FieldExpression e, int[] stencil, Vec2 p)
+    public static double Value(FvSolver s, FieldExpression e, int[] stencil, Vec2 p, IReadOnlyList<CustomField>? custom = null)
     {
         if (stencil.Length == 0) return double.NaN;
-        var ctx = new FieldContext(s.Mesh, s, s.Setup.CustomFields, stencil);
+        var ctx = new FieldContext(s.Mesh, s, custom ?? s.Setup.CustomFields, stencil);
         return PointValue(s.Mesh, stencil, e.Evaluate(ctx), p);
     }
 

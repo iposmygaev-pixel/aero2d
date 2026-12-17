@@ -247,7 +247,7 @@ public partial class MainWindow
         r.Children.Add(MakeButton("Контуры метрики", () =>
         {
             _field = combo.SelectedIndex switch { 0 => FieldKind.CellOrthogonalQuality, 1 => FieldKind.CellSkewness, 2 => FieldKind.CellAspectRatio, _ => FieldKind.CellArea };
-            _gfx = Gfx.Quality; ShowResults();
+            _customField = null; _gfx = Gfx.Quality; ShowResults();
         }));
         r.Children.Add(MakeButton("Подсветить плохие", () =>
         {

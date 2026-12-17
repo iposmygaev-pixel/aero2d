@@ -623,3 +623,79 @@ public sealed class FieldContext
         return FieldExpression.Parse(expression, nm => ctx.FindCustom(nm) != null).Evaluate(ctx);
     }
 }
+
+/// <summary>
+/// Набор пользовательских полей проекта: добавление и правка с проверкой имени, выражения, ссылок между полями
+/// (без циклов) и удаление без поломки полей, которые на него ссылаются.
+/// </summary>
+public static class FieldCalculator
+{
+    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Поля, на которые прямо ссылается выражение поля (пустой набор, если оно не разбирается).</summary>
+    public static IReadOnlyCollection<string> References(IReadOnlyList<CustomField> fields, CustomField f)
+    {
+        try
+        {
+            var names = FieldExpression.Parse(f.Expression, nm => fields.Any(c => Same(c.Name, nm))).Names;
+            return names.Where(n => fields.Any(c => Same(c.Name, n)) && !FieldExpression.IsReserved(n)).ToList();
+        }
+        catch (FormatException) { return Array.Empty<string>(); }
+    }
+
+    /// <summary>
+    /// Добавить поле или заменить поле <paramref name="replacing"/> (по имени). null — готово, иначе текст ошибки
+    /// (набор при ошибке не меняется).
+    /// </summary>
+    public static string? Define(List<CustomField> fields, string name, string expression, string unit = "", string? replacing = null)
+    {
+        name = (name ?? "").Trim(); expression = (expression ?? "").Trim(); unit = (unit ?? "").Trim();
+        if (FieldExpression.NameError(name) is { } ne) return ne;
+        int at = replacing == null ? -1 : fields.FindIndex(c => Same(c.Name, replacing));
+        if (replacing != null && at < 0) return $"Поля «{replacing}» нет";
+        if (fields.Where((c, i) => i != at).Any(c => Same(c.Name, name))) return $"Поле «{name}» уже есть";
+        if (at >= 0 && !Same(name, replacing!))
+            foreach (var c in fields.Where((_, i) => i != at))
+                if (References(fields, c).Any(r => Same(r, replacing!)))
+                    return $"Поле «{replacing}» используется в «{c.Name}» — переименование сломает его";
+        var trial = fields.ToList();
+        var f = new CustomField(name, expression, unit);
+        if (at >= 0) trial[at] = f; else trial.Add(f);
+        if (FieldExpression.Check(expression, nm => trial.Any(c => Same(c.Name, nm))) is { } err) return err;
+        if (CycleThrough(trial, f) is { } cyc) return $"Поля ссылаются друг на друга по кругу: {cyc}";
+        if (at >= 0) fields[at] = f; else fields.Add(f);
+        return null;
+    }
+
+    /// <summary>Удалить поле; ошибка, если на него ссылаются другие поля.</summary>
+    public static string? Remove(List<CustomField> fields, string name)
+    {
+        int at = fields.FindIndex(c => Same(c.Name, name));
+        if (at < 0) return $"Поля «{name}» нет";
+        foreach (var c in fields.Where((_, i) => i != at))
+            if (References(fields, c).Any(r => Same(r, name)))
+                return $"Поле «{fields[at].Name}» используется в «{c.Name}» — сначала измените или удалите его";
+        fields.RemoveAt(at);
+        return null;
+    }
+
+    /// <summary>Цикл ссылок, проходящий через поле <paramref name="start"/> («a → b → a»), или null.</summary>
+    private static string? CycleThrough(IReadOnlyList<CustomField> fields, CustomField start)
+    {
+        var path = new List<string>();
+        var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? Walk(CustomField f)
+        {
+            if (path.Any(p => Same(p, f.Name)))
+                return string.Join(" → ", path.SkipWhile(p => !Same(p, f.Name)).Append(f.Name));
+            if (done.Contains(f.Name)) return null;
+            path.Add(f.Name);
+            foreach (var r in References(fields, f))
+                if (fields.FirstOrDefault(c => Same(c.Name, r)) is { } g && Walk(g) is { } cyc) return cyc;
+            path.RemoveAt(path.Count - 1);
+            done.Add(f.Name);
+            return null;
+        }
+        return Walk(start);
+    }
+}

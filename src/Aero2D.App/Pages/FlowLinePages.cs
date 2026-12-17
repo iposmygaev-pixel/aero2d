@@ -1,3 +1,4 @@
+using Aero2D.App.Services;
 using System.Globalization;
 using System.Text;
 using Aero2D.App.Views;
@@ -99,7 +100,14 @@ public partial class MainWindow
             .Where(k => _p.Solver.IsCompressible || k is not (FieldKind.Density or FieldKind.Mach) && (k != FieldKind.Temperature || _p.Solver.SolvesEnergy))
             .ToList();
         if (!kinds.Contains(_lineField)) _lineField = kinds[0];
-        Combo(g, "Величина", kinds.Select(Fields.Title).ToList(), kinds.IndexOf(_lineField), i => _lineField = kinds[i]);
+        var custom = CustomFields.ToList();
+        var titles = kinds.Select(Fields.Title).Concat(custom.Select(c => Loc.T("Поле") + ": " + c.Title)).ToList();
+        int sel = FindCustom(_lineCustom) is { } cur ? kinds.Count + custom.IndexOf(cur) : kinds.IndexOf(_lineField);
+        Combo(g, "Величина", titles, sel, i =>
+        {
+            if (i < kinds.Count) { _lineField = kinds[i]; _lineCustom = null; }
+            else _lineCustom = custom[i - kinds.Count].Name;
+        });
         g.AddObject(_line);
         g.Changed += _ => { Graphics.ProbeLine = (_line.A, _line.B); Graphics.Refresh(); };
         var row = Row();
@@ -116,12 +124,15 @@ public partial class MainWindow
     {
         if (_p.Solver == null || _p.Mesh == null) { Log("Нет решения."); return; }
         var m = _p.Mesh;
-        var nv = Fields.ToNodes(m, Fields.CellValues(m, _p.Solver, _lineField));
+        var lc = FindCustom(_lineCustom);
+        if ((lc != null ? CustomValues(lc, _p.Solver) : Fields.CellValues(m, _p.Solver, _lineField)) is not { } cv) return;
+        var nv = Fields.ToNodes(m, cv);
         _lineData = Sampler().SampleLine(nv, _line.A, _line.B, Math.Clamp(_line.Points, 2, 100000));
+        string title = lc?.Title ?? Fields.Title(_lineField);
         XyPlot.Series.Clear();
         XyPlot.InvertY = false; XyPlot.LogY = false;
-        XyPlot.Title = $"{Fields.Title(_lineField)} вдоль линии " + string.Create(Ci, $"({_line.X1:G4}; {_line.Y1:G4}) – ({_line.X2:G4}; {_line.Y2:G4})");
-        XyPlot.XLabel = "Расстояние от начала, м"; XyPlot.YLabel = Fields.Title(_lineField);
+        XyPlot.Title = $"{title} вдоль линии " + string.Create(Ci, $"({_line.X1:G4}; {_line.Y1:G4}) – ({_line.X2:G4}; {_line.Y2:G4})");
+        XyPlot.XLabel = "Расстояние от начала, м"; XyPlot.YLabel = title;
         // разрывы (тело на пути) — отдельными сериями, чтобы линия не проходила через тело
         PlotSeries? cur = null;
         foreach (var (s, _, v) in _lineData)
@@ -129,7 +140,7 @@ public partial class MainWindow
             if (double.IsNaN(v)) { cur = null; continue; }
             if (cur == null)
             {
-                cur = new PlotSeries { Name = XyPlot.Series.Count == 0 ? Fields.Title(_lineField) : "", Color = PlotView.Palette[0] };
+                cur = new PlotSeries { Name = XyPlot.Series.Count == 0 ? title : "", Color = PlotView.Palette[0] };
                 XyPlot.Series.Add(cur);
             }
             cur.Points.Add(new Point(s, v));
@@ -147,7 +158,7 @@ public partial class MainWindow
         if (_lineData == null) PlotLine();
         if (_lineData == null) return;
         if (await AskSavePath("График вдоль линии", _p.Name + "_line", "csv") is not { } path) return;
-        var sb = new StringBuilder($"s;x;y;{_lineField}\n");
+        var sb = new StringBuilder($"s;x;y;{FindCustom(_lineCustom)?.Name ?? _lineField.ToString()}\n");
         foreach (var (s, pt, v) in _lineData.Where(d => !double.IsNaN(d.V)))
             sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{s:G9};{pt.X:G9};{pt.Y:G9};{v:G9}"));
         await File.WriteAllTextAsync(path, sb.ToString(), new UTF8Encoding(true));
@@ -165,6 +176,7 @@ public partial class MainWindow
     private void OnGraphicsClick(Vec2 w)
     {
         if (_pickStep == 0) return;
+        if (PostPick(w)) return;
         if (_pickStep == 1) { _pickA = w; _pickStep = 2; SetStatus("Щёлкните конец отрезка"); return; }
         _pickStep = 0;
         var a = new Vec2(Math.Round(_pickA.X, 4), Math.Round(_pickA.Y, 4));

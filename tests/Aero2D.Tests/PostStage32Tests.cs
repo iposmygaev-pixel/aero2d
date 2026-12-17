@@ -164,7 +164,7 @@ public class PostStage32Tests(ITestOutputHelper output)
         Assert.Equal(wake.Last, ProbeMonitor.ValueAt(f, "cp", new Vec2(1.5, 0.02)), 12);
         var outside = f.Probes.Find("out")!;
         Assert.Equal(-1, outside.Cell);
-        Assert.All(outside.Values, v => Assert.True(double.IsNaN(v)));
+        Assert.Empty(outside.Values); // точка вне области — не пишется
         var bad = f.Probes.Find("bad")!;
         Assert.Contains("оборвано", bad.Error);
         Assert.Empty(bad.Values);
@@ -294,7 +294,7 @@ public class PostStage32Tests(ITestOutputHelper output)
         var ff = Integrals.Zone(f, "farfield", "1");
         Assert.Equal(f.ZoneMassFlow("farfield"), ff.MassFlow, 9);
         Assert.Equal(1, ff.MassAverage, 9);
-        Assert.Contains("зона «wall»", fx.ToString());
+        Assert.Contains("Зона «wall»", fx.ToString());
         Assert.Contains("длина", fx.ToString());
         Assert.Throws<ArgumentException>(() => Integrals.Zone(f, "nope", "1"));
         Assert.Throws<FormatException>(() => Integrals.Zone(f, "wall", "p +"));
@@ -333,7 +333,205 @@ public class PostStage32Tests(ITestOutputHelper output)
         Assert.Equal(5, Integrals.Area(f, "x").Average, 6);
         var half = Integrals.Area(f, "1", new Vec2(0, 0), new Vec2(5, 1));
         Assert.Equal(vol.Measure / 2, half.Measure, 6);
-        Assert.Contains("площадь", half.ToString());
+        Assert.Contains("объём", half.ToString()); // осесимметрично: объём тела вращения
+        Assert.Contains("площадь поверхности 0.785398 м²", line.ToString());
         Assert.Throws<ArgumentException>(() => Integrals.Area(f, "1", new Vec2(20, 20), new Vec2(30, 30)));
+    }
+
+    // ================= набор полей, команды, пакетный режим, экспорт =================
+
+    [Fact]
+    public void FieldCalculator_DefineRenameCyclesRemove()
+    {
+        var fs = new List<CustomField>();
+        Assert.Null(FieldCalculator.Define(fs, " a ", " p*2 ", " Па "));
+        Assert.Equal(("a", "p*2", "Па"), (fs[0].Name, fs[0].Expression, fs[0].Unit));
+        Assert.Equal("Поле «A» уже есть", FieldCalculator.Define(fs, "A", "1"));
+        Assert.StartsWith("Имя «1a»", FieldCalculator.Define(fs, "1a", "1"));
+        Assert.StartsWith("Имя «mach» занято", FieldCalculator.Define(fs, "mach", "1"));
+        Assert.Contains("(позиция", FieldCalculator.Define(fs, "b", "a +"));
+        Assert.Null(FieldCalculator.Define(fs, "b", "a + 1"));
+        Assert.Null(FieldCalculator.Define(fs, "c", "b*a"));
+        // круг через правку и ссылка на себя
+        Assert.Equal("Поля ссылаются друг на друга по кругу: a → c → a", FieldCalculator.Define(fs, "a", "c", replacing: "a"));
+        Assert.Equal("Поля ссылаются друг на друга по кругу: d → d", FieldCalculator.Define(fs, "d", "d + 1"));
+        Assert.Equal(3, fs.Count);
+        Assert.Equal("p*2", fs[0].Expression);
+        // переименование используемого — нельзя; неиспользуемого — можно, порядок сохраняется
+        Assert.Equal("Поле «b» используется в «c» — переименование сломает его", FieldCalculator.Define(fs, "bb", "a + 1", replacing: "b"));
+        Assert.Null(FieldCalculator.Define(fs, "cc", "b*a*2", "", replacing: "c"));
+        Assert.Equal(new[] { "a", "b", "cc" }, fs.Select(f => f.Name));
+        Assert.Equal("Поля «zz» нет", FieldCalculator.Define(fs, "zz", "1", replacing: "zz"));
+        Assert.Equal(new[] { "a" }, FieldCalculator.References(fs, fs[1]));
+        // удаление: используемое — нельзя
+        Assert.Equal("Поле «a» используется в «b» — сначала измените или удалите его", FieldCalculator.Remove(fs, "A"));
+        Assert.Null(FieldCalculator.Remove(fs, "cc"));
+        Assert.Null(FieldCalculator.Remove(fs, "b"));
+        Assert.Null(FieldCalculator.Remove(fs, "a"));
+        Assert.Equal("Поля «a» нет", FieldCalculator.Remove(fs, "a"));
+        Assert.Empty(fs);
+    }
+
+    [Fact]
+    public void PostCommands_ParseAndErrors()
+    {
+        Assert.Equal(("cpt", "(p0 - p_inf)/q_inf", "Па"), PostCommands.FieldDefinition("cpt = (p0 - p_inf)/q_inf [Па]"));
+        Assert.Equal(("x2", "x >= 0", ""), PostCommands.FieldDefinition("x2 = x >= 0"));
+        Assert.Throws<ArgumentException>(() => PostCommands.FieldDefinition("= 1"));
+        Assert.Throws<ArgumentException>(() => PostCommands.FieldDefinition("no equals"));
+        var setup = new FlowSetup();
+        Assert.Equal("Полей пользователя нет (calc ИМЯ = ВЫРАЖЕНИЕ).", PostCommands.Calc(setup, null, new[] { "calc" }));
+        Assert.Equal("Поле задано: m2 = mach^2", PostCommands.Calc(setup, null, "calc m2 = mach^2".Split(' ')));
+        Assert.Equal("Поле изменено: m2 = mach^3 [-]", PostCommands.Calc(setup, null, "calc m2 = mach^3 [-]".Split(' ')));
+        Assert.Equal("  m2 = mach^3 [-]", PostCommands.Calc(setup, null, new[] { "calc", "list" }));
+        Assert.Throws<ArgumentException>(() => PostCommands.Calc(setup, null, new[] { "calc", "del" }));
+        Assert.Equal("Поле «m2» удалено.", PostCommands.Calc(setup, null, new[] { "calc", "del", "m2" }));
+
+        Assert.Equal("Зондов нет (probe add ИМЯ X Y [ВЫРАЖЕНИЕ]).", PostCommands.Probe(setup, null, new[] { "probe" }));
+        Assert.Equal("Зонд «a» в точке (0.5; -0.25): vmag", PostCommands.Probe(setup, null, "probe add a 0.5 -0.25 vmag".Split(' ')));
+        Assert.Equal("Зонд «b» в точке (0; 0): p", PostCommands.Probe(setup, null, "probe add b 0 0".Split(' ')));
+        Assert.Throws<ArgumentException>(() => PostCommands.Probe(setup, null, "probe add c x 0".Split(' ')));
+        Assert.Throws<ArgumentException>(() => PostCommands.Probe(setup, null, "probe add a 1 1".Split(' ')));
+        Assert.Throws<ArgumentException>(() => PostCommands.AddProbe(setup, "c", double.NaN, 0, "p"));
+        Assert.Throws<ArgumentException>(() => PostCommands.AddProbe(setup, " ", 0, 0, "p"));
+        Assert.Throws<ArgumentException>(() => PostCommands.Probe(setup, null, "probe spectrum a".Split(' ')));
+        Assert.Throws<ArgumentException>(() => PostCommands.Probe(setup, null, "probe del zz".Split(' ')));
+        Assert.Throws<ArgumentException>(() => PostCommands.Probe(setup, null, "probe what".Split(' ')));
+        Assert.Equal("  a          (0.5; -0.25)  vmag\n  b          (0; 0)  p", PostCommands.ListProbes(setup, null));
+        Assert.Equal("Зонд «a» удалён.", PostCommands.Probe(setup, null, "probe del A".Split(' ')));
+        Assert.Equal("Удалено зондов: 1.", PostCommands.Probe(setup, null, "probe del all".Split(' ')));
+    }
+
+    [Fact]
+    public void Batch_CalcProbeIntegrateTimeAndExports()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "a2d-s32-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var log = new List<string>();
+            var b = new BatchRunner(log.Add) { LogEvery = 0, BaseDirectory = dir };
+            b.RunScript(string.Join("\n",
+                "template subsonic",
+                "set structured.surfacepoints 60", "set structured.normallayers 16", "set structured.wakepoints 10",
+                "mesh",
+                "calc cpt = (p0 - p_inf)/q_inf [-]",
+                "calc StaticPressure = p",
+                "probe add up 0.5 0.3 vmag/v_inf",
+                "probe add out 1e6 0",
+                "run 6",
+                "probe",
+                "integrate zone wall p*nx",
+                "integrate line -1 -1 -1 1 rho*u",
+                "integrate area 0 -1 1 1",
+                "export probes probes.csv",
+                "export vtk f.vtk",
+                "export csv cells.csv",
+                "time 1e-5 3 2",
+                "run",
+                "probe",
+                "calc"));
+            string all = string.Join("\n", log);
+            output.WriteLine(all);
+            Assert.Contains("Поле задано: cpt = (p0 - p_inf)/q_inf [-]", all);
+            Assert.Matches(@"up +\(0\.5; 0\.3\)  vmag/v_inf  = [\d.]+  \(6 итер\.\)", all);
+            Assert.Contains("  out        (1E+06; 0)  p  — точка вне расчётной области", all);
+            Assert.Contains("Зона «wall», p*nx: длина ", all);
+            Assert.Contains("Отрезок (-1; -1) – (-1; 1), rho*u: длина 2 м", all);
+            Assert.Contains("Прямоугольник (0; -1) – (1; 1), p: площадь ", all);
+            var csv = File.ReadAllLines(Path.Combine(dir, "probes.csv"));
+            Assert.Equal("iter;up: vmag/v_inf;out: p", csv[0].TrimStart('\uFEFF'));
+            Assert.Equal(7, csv.Length);
+            Assert.EndsWith(";", csv[1]); // зонд вне области не пишет
+            var vtk = File.ReadAllText(Path.Combine(dir, "f.vtk"));
+            Assert.Contains("SCALARS cpt double 1", vtk);
+            Assert.Contains("SCALARS StaticPressure_user double 1", vtk);
+            var cells = File.ReadLines(Path.Combine(dir, "cells.csv")).First();
+            Assert.EndsWith(";cpt;StaticPressure_user", cells);
+            // нестационарный расчёт в пакетном режиме: история зондов по времени
+            Assert.Contains("Нестационарный расчёт: Δt = 1E-05 с, 3 шагов, до 2 внутр. итераций", all);
+            Assert.Contains("Расчёт: 3 шагов по времени, t = 3E-05 с", all);
+            Assert.Matches(@"up +\(0\.5; 0\.3\)  vmag/v_inf  = [\d.]+  \(3 шаг\.\)", all);
+            Assert.Contains("  StaticPressure = p", all);
+            var tr = b.Project.Solver!.Probes.Find("up")!;
+            Assert.True(tr.ByTime);
+            Assert.Equal(3e-5, tr.X[^1], 15);
+            var ex = Assert.Throws<BatchException>(() => b.Execute("probe spectrum up"));
+            Assert.Contains("не меньше 16 шагов по времени (записано 3)", ex.Message);
+            Assert.Throws<BatchException>(() => b.Execute("integrate zone nowhere"));
+            Assert.Throws<BatchException>(() => b.Execute("calc 1 = 2"));
+            b.Execute("time off");
+            Assert.False(b.Project.Setup.Unsteady.Enabled);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Probes_OutOfDomainAndErrors_AreNotRecorded_CsvJoinsHistories()
+    {
+        var f = Subsonic(2);
+        var probes = f.Setup.Probes;
+        probes.Add(new ProbeSpec("in", 0.5, 0.2, "cp"));
+        probes.Add(new ProbeSpec("out", 1e6, 0, "cp"));
+        probes.Add(new ProbeSpec("err", 0.5, 0.2, "k")); // нет модели турбулентности
+        f.Run(2);
+        Assert.Equal(2, f.Probes.Find("in")!.Values.Count);
+        Assert.Equal(-1, f.Probes.Find("out")!.Cell);
+        Assert.Empty(f.Probes.Find("out")!.Values);
+        Assert.Contains("не определена", f.Probes.Find("err")!.Error);
+        Assert.Empty(f.Probes.Find("err")!.Values);
+        // зонд, добавленный позже, пишет со следующей итерации; CSV объединяет истории по итерациям
+        probes.Add(new ProbeSpec("late", 0.5, -0.2, "p"));
+        f.Run(1);
+        var csv = f.Probes.ToCsv().TrimEnd('\n').Split('\n');
+        Assert.Equal("iter;in: cp;out: cp;err: k;late: p", csv[0]);
+        Assert.Equal(4, csv.Length);
+        Assert.Matches(@"^3;[-\d.E]+;;;$", csv[1]);
+        Assert.Matches(@"^5;[-\d.E]+;;;[-\d.E]+$", csv[3]);
+        // правка выражения поля, на которое ссылается зонд, — история зонда начинается заново
+        f.Setup.CustomFields.Add(new CustomField("q", "p*2"));
+        probes.Add(new ProbeSpec("cq", 0.5, -0.2, "q"));
+        f.Run(1);
+        Assert.Single(f.Probes.Find("cq")!.Values);
+        Assert.Equal(2 * f.Probes.Find("late")!.Last, f.Probes.Find("cq")!.Last, 3);
+    }
+
+    [Fact]
+    public void Spectrum_ShortRecord_UsesLast16Steps()
+    {
+        var tr = new ProbeTrace(new ProbeSpec("s", 0, 0, "p")) { ByTime = true };
+        for (int i = 0; i < 20; i++) { tr.X.Add(0.1 * i); tr.Values.Add(Math.Sin(2 * Math.PI * 2.5 * 0.1 * i)); }
+        var r = PostCommands.SpectrumOf(tr);
+        Assert.Equal(16, r.Samples);
+        Assert.InRange(r.PeakFrequency, 2.2, 2.8);
+        tr.Values.RemoveAt(19); tr.X.RemoveAt(19);
+        for (int i = 0; i < 4; i++) { tr.Values.RemoveAt(tr.Values.Count - 1); tr.X.RemoveAt(tr.X.Count - 1); }
+        Assert.Throws<ArgumentException>(() => PostCommands.SpectrumOf(tr));
+        var steady = new ProbeTrace(new ProbeSpec("s", 0, 0, "p"));
+        Assert.Throws<ArgumentException>(() => PostCommands.SpectrumOf(steady));
+    }
+
+    /// <summary>
+    /// Число Струхаля цилиндра Re = 100 по зонду в следе (v на оси за цилиндром) совпадает с частотой Cl
+    /// и эталоном St ≈ 0.165.
+    /// </summary>
+    [SlowFact]
+    public void Cylinder_Re100_ProbeStrouhalMatchesLift()
+    {
+        var p = CaseTemplates.Find("cylinder-re100")!.Create();
+        p.PrepareMesh();
+        p.Setup.Probes.Add(new ProbeSpec("wake", 2, 0, "v"));
+        var f = new FvSolver(p.Mesh!, p.Setup);
+        f.InitializeVelocity(x => new Vec2(1, 0.3 * Math.Exp(-((x.X - 1.5) * (x.X - 1.5) + x.Y * x.Y))));
+        f.RunUnsteady(p.Setup.Unsteady.Steps);
+        var t = f.TimeHistory.Select(h => h.Time).ToList();
+        var cl = f.TimeHistory.Select(h => h.Forces.Cl).ToList();
+        double stCl = TimeSeries.Frequency(t, cl, 0.6);
+        var tr = f.Probes.Find("wake")!;
+        var r = Spectrum.Compute(tr.X, tr.Values, 0.6);
+        double st = r.Strouhal(p.Setup.Reference.Length, p.Setup.Reference.Velocity);
+        output.WriteLine($"St по зонду {st:F4}, по Cl {stCl:F4}");
+        Assert.InRange(st, 0.155, 0.175);
+        Assert.Equal(1, st / stCl, 1);
     }
 }

@@ -8,8 +8,18 @@ namespace Aero2D.Core.Post;
 /// Результат интегрирования выражения: мера (длина, м, или площадь, м²; в осесимметричной задаче — площадь поверхности
 /// или объём тела вращения), интеграл, среднее по мере, массовый расход (у зоны и линии) и среднее по расходу.
 /// </summary>
-public sealed record IntegralResult(string Where, string Expression, double Measure, double Integral, double MassFlow, double MassIntegral, bool Area)
+public sealed record IntegralResult(string Where, string Expression, double Measure, double Integral, double MassFlow, double MassIntegral, bool Area,
+    bool Revolved = false)
 {
+    /// <summary>Название меры: длина, площадь (поверхности вращения) или объём — и единица.</summary>
+    public (string Name, string Unit) MeasureName => (Area, Revolved) switch
+    {
+        (false, false) => ("длина", "м"),
+        (false, true) => ("площадь поверхности", "м²"),
+        (true, false) => ("площадь", "м²"),
+        _ => ("объём", "м³"),
+    };
+
     /// <summary>Среднее по длине (площади).</summary>
     public double Average => Measure > 0 ? Integral / Measure : double.NaN;
     /// <summary>Среднее по расходу ∫ρ(u·n)φ / ∫ρ(u·n) (NaN — расхода нет).</summary>
@@ -18,7 +28,8 @@ public sealed record IntegralResult(string Where, string Expression, double Meas
     public override string ToString()
     {
         var ci = CultureInfo.InvariantCulture;
-        string m = Area ? string.Create(ci, $"площадь {Measure:G6} м²") : string.Create(ci, $"длина {Measure:G6} м");
+        var (mn, mu) = MeasureName;
+        string m = string.Create(ci, $"{mn} {Measure:G6} {mu}");
         string s = string.Create(ci, $"{Where}, {Expression}: {m}; ∫ = {Integral:G6}; среднее {Average:G6}");
         if (!Area && double.IsFinite(MassFlow))
             s += string.Create(ci, $"; расход {MassFlow:G6} кг/с") + (double.IsFinite(MassAverage) ? string.Create(ci, $"; среднее по расходу {MassAverage:G6}") : "");
@@ -56,7 +67,7 @@ public static class Integrals
             double fm = s.FaceMassFlow(f);
             meas += w; sum += w * v[i]; mf += fm; msum += fm * v[i];
         }
-        return new IntegralResult($"зона «{zone}»", expression, meas, sum, mf, msum, false);
+        return new IntegralResult($"Зона «{zone}»", expression, meas, sum, mf, msum, false, s.Axisymmetric);
     }
 
     /// <summary>
@@ -93,7 +104,7 @@ public static class Integrals
             meas += w; sum += w * v; mf += w * r * u; msum += w * r * u * v;
         }
         var ci = CultureInfo.InvariantCulture;
-        return new IntegralResult(string.Create(ci, $"линия ({a.X:G4}; {a.Y:G4}) – ({b.X:G4}; {b.Y:G4})"), expression, meas, sum, mf, msum, false);
+        return new IntegralResult(string.Create(ci, $"Отрезок ({a.X:G4}; {a.Y:G4}) – ({b.X:G4}; {b.Y:G4})"), expression, meas, sum, mf, msum, false, s.Axisymmetric);
     }
 
     private static double At(Mesh.Mesh2D m, int c, double[] v, Vec2 p) => ProbeMonitor.PointValue(m, c, v, p);
@@ -115,7 +126,7 @@ public static class Integrals
         }
         if (meas == 0) throw new ArgumentException("В прямоугольнике нет центров ячеек");
         var ci = CultureInfo.InvariantCulture;
-        string where = min is { } a && max is { } b ? string.Create(ci, $"область ({a.X:G4}; {a.Y:G4}) – ({b.X:G4}; {b.Y:G4})") : "вся область";
-        return new IntegralResult(where, expression, meas, sum, double.NaN, double.NaN, true);
+        string where = min is { } a && max is { } b ? string.Create(ci, $"Прямоугольник ({a.X:G4}; {a.Y:G4}) – ({b.X:G4}; {b.Y:G4})") : "Вся область";
+        return new IntegralResult(where, expression, meas, sum, double.NaN, double.NaN, true, s.Axisymmetric);
     }
 }

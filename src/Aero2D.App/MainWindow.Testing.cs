@@ -109,6 +109,7 @@ public partial class MainWindow
     internal Views.PlotView XyPlotControl => XyPlot;
     internal IEnumerable<Views.PlotView> AllPlots => new[] { ResidualPlot, XyPlot, ForcePlot };
     internal string CursorText => StatusCursor.Text ?? "";
+    internal Aero2D.Core.Post.IntegralResult? LastIntegral => _lastIntegral;
     internal int ViewTab { get => ViewTabs.SelectedIndex; set => ViewTabs.SelectedIndex = value; }
     internal void SaveImageTo(string path) => SaveControlPng(Graphics, path, 1);
 }

@@ -73,6 +73,7 @@ public partial class MainWindow
         RegisterPage(PageMethods, "solution", "methods");
         RegisterPage(PageControls, "controls");
         RegisterPage(PageMonitors, "monitors");
+        RegisterPage(PageProbes, "probes");
         RegisterPage(PageUnsteady, "unsteady");
         RegisterPage(PageInit, "init");
         RegisterPage(PageRun, "run");
@@ -84,6 +85,8 @@ public partial class MainWindow
         RegisterPage(PageFlapOptimize, "flap-optimize");
         // Результаты
         RegisterPage(PageGraphics, "results", "graphics", "show-mesh");
+        RegisterPage(PageCalc, "calc");
+        RegisterPage(PageIntegrals, "integrals");
         RegisterPage(PageContours, "contours");
         RegisterPage(PageVectors, "vectors");
         RegisterPage(PageStreamlines, "streamlines");
@@ -141,6 +144,7 @@ public partial class MainWindow
             new OutlineNode("Методы", "methods"),
             new OutlineNode("Управление", "controls"),
             new OutlineNode("Мониторы", "monitors"),
+            new OutlineNode("Зонды", "probes") { Info = s.Probes.Count > 0 ? $"{s.Probes.Count} шт." : null },
             new OutlineNode("Время", "unsteady") { Info = s.Unsteady.Enabled ? "нестац." : "стац." },
             new OutlineNode("Инициализация", "init"),
             new OutlineNode("Запуск расчёта", "run") { Info = _p.Solver != null ? $"{_itOffset + _p.Solver.Iteration} ит." : null },
@@ -152,6 +156,7 @@ public partial class MainWindow
             new OutlineNode("Панельный метод", "panel"),
             new OutlineNode("Очередь заданий", "queue") { Info = QueueInfo() is { Length: > 0 } qi ? qi : null });
         yield return new OutlineNode("Результаты", "results",
+            new OutlineNode("Поля пользователя", "calc") { Info = s.CustomFields.Count > 0 ? $"{s.CustomFields.Count} шт." : null },
             new OutlineNode("Графика", "graphics",
                 new OutlineNode("Сетка", "show-mesh"),
                 new OutlineNode("Контуры", "contours"),
@@ -164,6 +169,7 @@ public partial class MainWindow
                 new OutlineNode("Невязки", "residuals")),
             new OutlineNode("Отчёты", "reports",
                 new OutlineNode("Силы и моменты", "forces"),
+                new OutlineNode("Интегралы", "integrals"),
                 new OutlineNode("Отчёт HTML/PDF", "report"),
                 new OutlineNode("Сравнение", "compare") { Info = _comparison != null ? "B" : null },
                 new OutlineNode("Эксперимент", "experiments") { Info = _p.Experiments.Count > 0 ? $"{_p.Experiments.Count} кр." : null },
@@ -276,7 +282,7 @@ public partial class MainWindow
             "results" => "contours", "graphics" => "view-graphics", "show-mesh" => "show-mesh", "contours" => "contours",
             "vectors" => "vectors", "streamlines" => "streamlines", "animation" => "animation",
             "plots" => "wallplot", "xy" => "wallplot", "line-plot" => "lineplot", "residuals" => "residuals",
-            "reports" => "report", "forces" => "forces", "export" => "export", "queue" => "queue", "wizard" => "wizard", "preferences" => "settings",
+            "reports" => "report", "forces" => "forces", "calc" => "calc", "probes" => "probe", "integrals" => "integral", "export" => "export", "queue" => "queue", "wizard" => "wizard", "preferences" => "settings",
             _ => "report",
         };
     }
@@ -333,6 +339,8 @@ public partial class MainWindow
         CommitHistory(); // правки кнопками на предыдущей странице
         if (tag != "animation" && _currentPage == "animation") EndAnimation(true);
         if (_contourEdit != null && tag != "body:" + _contourEdit.Body) StopContourEdit();
+        if (tag != "probes" && Graphics.Markers != null) { Graphics.Markers = null; Graphics.Refresh(); }
+        if (tag != "probes" && _pickStep == 3) _pickStep = 0;
         _currentPage = tag;
         TaskPanel.Children.Clear();
         try { BuildPage(tag); }

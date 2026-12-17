@@ -119,8 +119,8 @@ public partial class MainWindow
             ApplyHighLift(null);
             return Task.CompletedTask;
         }, refreshPage: true);
-        RegisterCommand("export", "export vtk|csv|hist|wall|polar|series|sensitivity|optimization|msh|su2 ФАЙЛ", "экспорт полей, истории, распределения по стенке, поляры, серии, чувствительности, оптимизации или сетки", a =>
-            a.Length < 3 ? Say("Укажите вид экспорта и файл: export vtk|csv|hist|wall|polar|series|sensitivity|optimization|msh|su2 ФАЙЛ") : ExportTo(a[1].ToLowerInvariant(), string.Join(' ', a.Skip(2))));
+        RegisterCommand("export", "export vtk|csv|hist|probes|wall|polar|series|sensitivity|optimization|msh|su2 ФАЙЛ", "экспорт полей, истории, зондов, распределения по стенке, поляры, серии, чувствительности, оптимизации или сетки", a =>
+            a.Length < 3 ? Say("Укажите вид экспорта и файл: export vtk|csv|hist|probes|wall|polar|series|sensitivity|optimization|msh|su2 ФАЙЛ") : ExportTo(a[1].ToLowerInvariant(), string.Join(' ', a.Skip(2))));
         RegisterCommand("export-mesh", "export-mesh ФАЙЛ.msh|ФАЙЛ.su2|ФАЙЛ.cgns", "записать сетку в формате Gmsh 2.2, SU2 или CGNS (по расширению; в CGNS — и поля решения)", a =>
             a.Length < 2 ? Say("Укажите путь к файлу.") : ExportTo(Path.GetExtension(Rest(a)).ToLowerInvariant() switch { ".su2" => "su2", ".cgns" => "cgns", _ => "msh" }, Rest(a)));
         RegisterCommand("threads", "threads [N]", "число потоков решателя (0 — все ядра)", a =>
@@ -337,7 +337,8 @@ public partial class MainWindow
             _line.X1 = double.Parse(a[1], Ci); _line.Y1 = double.Parse(a[2], Ci);
             _line.X2 = double.Parse(a[3], Ci); _line.Y2 = double.Parse(a[4], Ci);
             if (a.Length > 5) _line.Points = int.Parse(a[5], Ci);
-            if (Fields.NeedsSolution(_field)) _lineField = _field;
+            if (_customField != null) _lineCustom = _customField;
+            else if (Fields.NeedsSolution(_field)) { _lineField = _field; _lineCustom = null; }
             PlotLine();
         });
         RegisterCommand("time|unsteady", "time off | time dt [шагов] [внутр.]", "нестационарный расчёт (двойной шаг по времени)", a =>
@@ -399,14 +400,56 @@ public partial class MainWindow
             if (a.Length > 1) _p.Panel.AlphaDeg = double.Parse(a[1], Ci);
             RunPanel();
         });
-        RegisterCommand("contour", "contour <поле>", "контуры: " + string.Join(", ", ContourFields.Keys), a =>
+        RegisterCommand("contour", "contour <поле>", "контуры: " + string.Join(", ", ContourFields.Keys) + " или имя поля пользователя (calc)", a =>
         {
-            if (a.Length < 2 || !ContourFields.TryGetValue(a[1].ToLowerInvariant(), out var k)) { Log("Укажите поле: " + string.Join(", ", ContourFields.Keys)); return; }
+            if (a.Length > 1 && FindCustom(a[1]) is { } cf) { ShowCustom(cf.Name); return; }
+            if (a.Length < 2 || !ContourFields.TryGetValue(a[1].ToLowerInvariant(), out var k))
+            {
+                Log("Укажите поле: " + string.Join(", ", ContourFields.Keys.Concat(CustomFields.Select(c => c.Name))));
+                return;
+            }
             var gfx = Fields.NeedsSolution(k) ? Gfx.Contours : Gfx.Quality;
             if (gfx == Gfx.Contours && _p.Solver == null) { Log("Нет решения."); return; }
-            _field = k; _gfx = gfx;
+            _field = k; _customField = null; _gfx = gfx;
             ShowResults();
         });
+        RegisterCommand("calc", PostCommands.CalcUsage, PostCommands.CalcHelp + "; calc show ИМЯ — контуры поля", a =>
+        {
+            if (a.Length > 2 && a[1].Equals("show", StringComparison.OrdinalIgnoreCase)) { ShowCustom(a[2]); return; }
+            int before = CustomFields.Count;
+            string msg;
+            try { msg = PostCommands.Calc(_p.Setup, _p.Solver, a); }
+            catch (ArgumentException e) { Log(e.Message); return; }
+            Log(msg);
+            if (a.Length > 1 && !a[1].Equals("list", StringComparison.OrdinalIgnoreCase))
+            {
+                if (FindCustom(_customField) == null) _customField = null;
+                if (FindCustom(_lineCustom) == null) _lineCustom = null;
+                CommitHistory();
+                if (before != CustomFields.Count) BuildOutline();
+            }
+        }, refreshPage: true);
+        RegisterCommand("probe", PostCommands.ProbeUsage + " | probe plot [ИМЯ] | probe csv ФАЙЛ", PostCommands.ProbeHelp + "; plot — история на графике, csv — в файл", a =>
+        {
+            string sub = a.Length > 1 ? a[1].ToLowerInvariant() : "list";
+            if (sub == "plot") { PlotProbes(a.Length > 2 ? a[2] : null); return Task.CompletedTask; }
+            if (sub == "csv") return a.Length < 3 ? Say("Укажите файл: probe csv ФАЙЛ") : ExportTo("probes", string.Join(' ', a.Skip(2)));
+            if (sub == "spectrum" && a.Length > 2) { _probeSel = a[2]; ProbeSpectrum(a[2]); return Task.CompletedTask; }
+            int before = _p.Setup.Probes.Count;
+            try { Log(PostCommands.Probe(_p.Setup, _p.Solver, a)); }
+            catch (ArgumentException e) { Log(e.Message); return Task.CompletedTask; }
+            if (sub == "add") _probeSel = a[2];
+            if (before != _p.Setup.Probes.Count) { CommitHistory(); BuildOutline(); }
+            if (_currentPage == "probes") UpdateProbeMarkers();
+            return Task.CompletedTask;
+        }, refreshPage: true);
+        RegisterCommand("integrate", PostCommands.IntegrateUsage, PostCommands.IntegrateHelp, a =>
+        {
+            if (_p.Solver is not { } sv) { Log("Нет решения."); return; }
+            try { _lastIntegral = PostCommands.Integrate(sv, a, Sampler()); }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or FormatException) { Log(e.Message); return; }
+            Log(_lastIntegral.ToString());
+        }, refreshPage: true);
         RegisterCommand("vectors", "vectors", "векторы скорости", _ => { _gfx = Gfx.Vectors; ShowResults(); });
         RegisterCommand("cp", "cp [zone]", "распределение Cp по стенке", a =>
         {
