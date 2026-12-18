@@ -48,9 +48,9 @@ public static class MeshQuality
                 var n = m.FaceNormal[f];
                 if (m.Owner[f] != c) n = -n;
                 Vec2 d = m.Neighbour[f] >= 0
-                    ? m.CellCenter[m.Owner[f] == c ? m.Neighbour[f] : m.Owner[f]] - m.CellCenter[c]
+                    ? m.CellCenter[m.Owner[f] == c ? m.Neighbour[f] : m.Owner[f]] + m.NeighbourOffset(f, c) - m.CellCenter[c]
                     : m.FaceCenter[f] - m.CellCenter[c];
-                Vec2 df = m.FaceCenter[f] - m.CellCenter[c];
+                Vec2 df = m.FaceCenterFrom(f, c) - m.CellCenter[c];
                 double q1 = Vec2.Dot(n, d) / (n.Length * d.Length + 1e-300);
                 double q2 = Vec2.Dot(n, df) / (n.Length * df.Length + 1e-300);
                 oq = Math.Min(oq, Math.Min(q1, q2));

@@ -45,7 +45,7 @@ public sealed partial class FvSolver
                     {
                         // у непроницаемой стенки отклонение не меняется по нормали: давление там гидростатическое
                         dq = nb < 0 && _zone[Mesh.FaceZoneId[Mesh.InternalFaceCount - 1 - nb]].Impermeable
-                            ? 0 : dq - HydrostaticDifference(hydro, Q[o + 3], arr[src + 3], StencilPoint(nb) - xc);
+                            ? 0 : dq - HydrostaticDifference(hydro, Q[o + 3], arr[src + 3], _lsD[i]);
                         qn = Q[o] + dq;
                     }
                     bx[k] += wx * dq; by[k] += wy * dq;
@@ -65,7 +65,7 @@ public sealed partial class FvSolver
                 double eps2 = eps2Cell * _qScale[k] * _qScale[k];
                 foreach (int f in Mesh.CellFaces[c])
                 {
-                    var df = Mesh.FaceCenter[f] - xc;
+                    var df = Mesh.FaceCenterFrom(f, c) - xc;
                     double d2 = gx * df.X + gy * df.Y;
                     if (Math.Abs(d2) < 1e-300) continue;
                     double dmax = (d2 > 0 ? qmax[k] : qmin[k]) - q0;

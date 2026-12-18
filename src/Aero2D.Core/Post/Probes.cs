@@ -136,7 +136,7 @@ public sealed class ProbeMonitor
         foreach (int f in m.CellFaces[c])
         {
             int nb = m.Owner[f] == c ? m.Neighbour[f] : m.Owner[f];
-            if (nb >= 0 && !l.Contains(nb)) l.Add(nb);
+            if (nb >= 0 && !m.IsPeriodicFace(f) && !l.Contains(nb)) l.Add(nb);
         }
         return l.ToArray();
     }

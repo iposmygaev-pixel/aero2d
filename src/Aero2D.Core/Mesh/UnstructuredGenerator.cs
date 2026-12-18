@@ -51,15 +51,30 @@ public sealed class UnstructuredMeshSettings
     public string BottomZone { get; set; } = "bottom";
 }
 
+/// <summary>
+/// Внешняя граница, заданная явно (например, область решётки профилей): контур против часовой стрелки, зона каждого
+/// отрезка (точки i → i+1) и пары периодических отрезков (b — копия a со сдвигом), которые делятся вместе.
+/// </summary>
+public sealed class OuterBoundary
+{
+    public required Polyline Loop { get; init; }
+    public required Func<int, string> Zones { get; init; }
+    public List<(int A, int B)> Links { get; init; } = new();
+}
+
 /// <summary>Неструктурированные треугольные и гибридные (призматический слой + треугольники) сетки.</summary>
 public static class UnstructuredGenerator
 {
-    public static Mesh2D Generate(IReadOnlyList<BodyDef> bodies, UnstructuredMeshSettings s)
+    public static Mesh2D Generate(IReadOnlyList<BodyDef> bodies, UnstructuredMeshSettings s, OuterBoundary? boundary = null)
     {
         var mesher = new DelaunayMesher { MinAngleDeg = s.MinAngle, SmoothingPasses = s.SmoothingPasses };
         // Внешняя граница (обход против ч.с.)
         Polyline outer; Func<int, string> outerZones;
-        if (s.Farfield == FarfieldShape.Circle)
+        if (boundary != null)
+        {
+            outer = boundary.Loop; outerZones = boundary.Zones;
+        }
+        else if (s.Farfield == FarfieldShape.Circle)
         {
             outer = Polyline.Circle(s.FarfieldCenter, s.FarfieldRadius, s.FarfieldPoints, "farfield");
             outerZones = _ => s.FarfieldZone;
@@ -78,6 +93,7 @@ public static class UnstructuredGenerator
             outerZones = i => zones[i];
         }
         mesher.AddLoop(outer, true, outerZones);
+        if (boundary != null) foreach (var (a, b) in boundary.Links) mesher.LinkSegments(a, b);
 
         // Тела
         var surfaces = new List<Polyline>();

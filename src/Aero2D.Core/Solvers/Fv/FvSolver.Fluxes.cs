@@ -53,7 +53,7 @@ public sealed partial class FvSolver
         double nx = nrm.X / len, ny = nrm.Y / len;
         Reconstruct(cL, Mesh.FaceCenter[f], second, qL);
         IBoundaryHandler? bh = null;
-        if (cR >= 0) Reconstruct(cR, Mesh.FaceCenter[f], second, qR);
+        if (cR >= 0) Reconstruct(cR, Mesh.FaceCenterFrom(f, cR), second, qR);
         else
         {
             bh = _zone[Mesh.FaceZoneId[f]];
@@ -154,7 +154,7 @@ public sealed partial class FvSolver
 
     private double ViscousLambda(int f, int cL, int cR)
     {
-        var d = (cR >= 0 ? Mesh.CellCenter[cR] : Mesh.FaceCenter[f]) - Mesh.CellCenter[cL];
+        var d = cR >= 0 ? Mesh.CenterDelta(f) : Mesh.FaceCenter[f] - Mesh.CellCenter[cL];
         double dist = Math.Abs(Vec2.Dot(d, Mesh.FaceNormal[f])) / Mesh.FaceLength[f];
         dist = Math.Max(dist, 1e-12);
         double mu = Mu[cL] + MuT[cL], rho = Flow.Density(Q.AsSpan(cL * NVar, NVar));
@@ -166,9 +166,8 @@ public sealed partial class FvSolver
     private void ViscousFlux(int f, int cL, int cR, double nx, double ny, IBoundaryHandler? bh, Span<double> Fv)
     {
         int nv = NVar;
-        var xL = Mesh.CellCenter[cL];
-        var xR = cR >= 0 ? Mesh.CellCenter[cR] : Mesh.FaceCenter[f];
-        var dv = xR - xL; double dl = dv.Length; var e = dv / dl;
+        var dv = cR >= 0 ? Mesh.CenterDelta(f) : Mesh.FaceCenter[f] - Mesh.CellCenter[cL];
+        double dl = dv.Length; var e = dv / dl;
         Span<double> gx = stackalloc double[nv], gy = stackalloc double[nv], qf = stackalloc double[nv];
         int bOff = (f - Mesh.InternalFaceCount) * nv;
         for (int k = 0; k < nv; k++)
@@ -224,7 +223,7 @@ public sealed partial class FvSolver
     {
         int cL = Mesh.Owner[f], cR = Mesh.Neighbour[f];
         var nrm = Mesh.FaceNormal[f] / Mesh.FaceLength[f];
-        var dv = (cR >= 0 ? Mesh.CellCenter[cR] : Mesh.FaceCenter[f]) - Mesh.CellCenter[cL];
+        var dv = cR >= 0 ? Mesh.CenterDelta(f) : Mesh.FaceCenter[f] - Mesh.CellCenter[cL];
         double dn = Math.Max(Math.Abs(Vec2.Dot(dv, nrm)), 1e-14);
         double mu = cR >= 0 ? 0.5 * (Mu[cL] + Mu[cR]) : Mu[cL];
         double mut = cR >= 0 ? 0.5 * (MuT[cL] + MuT[cR]) : BoundaryEddyViscosity(f);
@@ -305,7 +304,7 @@ public sealed partial class FvSolver
                     double sx = 0, sy = 0;
                     foreach (int f in Mesh.CellFaces[c])
                     {
-                        double ph = HydrostaticToPoint(inc, c, Mesh.FaceCenter[f] - Mesh.CellCenter[c]) * FaceArea[f];
+                        double ph = HydrostaticToPoint(inc, c, Mesh.FaceCenterFrom(f, c) - Mesh.CellCenter[c]) * FaceArea[f];
                         var n = Mesh.FaceNormal[f] / Mesh.FaceLength[f];
                         if (Mesh.Owner[f] != c) ph = -ph;
                         sx += ph * n.X; sy += ph * n.Y;

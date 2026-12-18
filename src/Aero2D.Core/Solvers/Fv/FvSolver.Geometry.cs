@@ -29,38 +29,39 @@ public sealed partial class FvSolver
                 (nodeBFaces[Mesh.FaceN1[f]] ??= new()).Add(f);
             }
         }
-        var lists = new List<int>[_nc];
+        // сосед и вектор до него от центра ячейки (через периодическую грань — до образа соседа)
+        var lists = new List<(int Nb, Vec2 D)>[_nc];
         Par.For(_nc, Threads, (c0, c1) =>
         {
             var seen = new HashSet<int>();
             for (int c = c0; c < c1; c++)
             {
-                var l = new List<int>(Mesh.CellFaces[c].Length);
+                var l = new List<(int, Vec2)>(Mesh.CellFaces[c].Length);
+                var xc = Mesh.CellCenter[c];
                 seen.Clear(); seen.Add(c);
                 foreach (int f in Mesh.CellFaces[c])
                 {
                     int nb = Mesh.Owner[f] == c ? Mesh.Neighbour[f] : Mesh.Owner[f];
-                    if (nb >= 0) { if (seen.Add(nb)) l.Add(nb); }
-                    else l.Add(-1 - (f - Mesh.InternalFaceCount));
+                    if (nb >= 0) { if (seen.Add(nb)) l.Add((nb, Mesh.CellCenter[nb] + Mesh.NeighbourOffset(f, c) - xc)); }
+                    else l.Add((-1 - (f - Mesh.InternalFaceCount), Mesh.FaceCenter[f] - xc));
                 }
                 bool nodes = stencil == GradientStencil.Nodes || (stencil == GradientStencil.Auto && Mesh.Cells[c].Length == 3);
                 if (nodes)
                     foreach (int n in Mesh.Cells[c])
                         foreach (int nb in nodeCells![n])
-                            if (!seen.Contains(nb) && Visible(c, nb, nodeBFaces![n])) { seen.Add(nb); l.Add(nb); }
+                            if (!seen.Contains(nb) && Visible(c, nb, nodeBFaces![n])) { seen.Add(nb); l.Add((nb, Mesh.CellCenter[nb] - xc)); }
                 lists[c] = l;
             }
         }, 512);
         _lsStart = new int[_nc + 1];
         for (int c = 0; c < _nc; c++) _lsStart[c + 1] = _lsStart[c] + lists[c].Count;
         int m = _lsStart[_nc];
-        _lsWx = new double[m]; _lsWy = new double[m]; _lsNb = new int[m];
+        _lsWx = new double[m]; _lsWy = new double[m]; _lsNb = new int[m]; _lsD = new Vec2[m];
         for (int c = 0; c < _nc; c++)
         {
             double a = 0, b = 0, cc = 0;
-            foreach (int nb in lists[c])
+            foreach (var (_, d) in lists[c])
             {
-                var d = StencilPoint(nb) - Mesh.CellCenter[c];
                 double w = LsWeight(d);
                 a += w * d.X * d.X; b += w * d.X * d.Y; cc += w * d.Y * d.Y;
             }
@@ -69,12 +70,12 @@ public sealed partial class FvSolver
             _lsA[c] = cc / det; _lsB[c] = -b / det; _lsC[c] = a / det;
             // веса: ∇q = Σ (wx, wy)·(q_nb − q_c) — без пересчёта геометрии при каждом вычислении градиентов
             int i = _lsStart[c];
-            foreach (int nb in lists[c])
+            foreach (var (nb, d) in lists[c])
             {
-                var d = StencilPoint(nb) - Mesh.CellCenter[c];
                 double w = LsWeight(d);
                 _lsWx[i] = w * (_lsA[c] * d.X + _lsB[c] * d.Y);
                 _lsWy[i] = w * (_lsB[c] * d.X + _lsC[c] * d.Y);
+                _lsD[i] = d;
                 _lsNb[i++] = nb;
             }
         }
@@ -93,10 +94,11 @@ public sealed partial class FvSolver
     /// <summary>Шаблон МНК-градиента ячейки: номера соседних ячеек (граничные грани — отрицательные коды).</summary>
     internal ReadOnlySpan<int> StencilOf(int c) => _lsNb.AsSpan(_lsStart[c], _lsStart[c + 1] - _lsStart[c]);
 
-    /// <summary>Точка соседа в шаблоне: центр ячейки или (код −1 − номер граничной грани) центр граничной грани.</summary>
-    private Vec2 StencilPoint(int nb) => nb >= 0 ? Mesh.CellCenter[nb] : Mesh.FaceCenter[Mesh.InternalFaceCount - 1 - nb];
+    /// <summary>Вектор от центра ячейки до точки соседа в шаблоне (номер — как в <see cref="StencilOf"/>).</summary>
+    internal ReadOnlySpan<Vec2> StencilOffsets(int c) => _lsD.AsSpan(_lsStart[c], _lsStart[c + 1] - _lsStart[c]);
 
     private int[] _lsStart = Array.Empty<int>(), _lsNb = Array.Empty<int>();
+    private Vec2[] _lsD = Array.Empty<Vec2>();
     private double[] _lsWx = Array.Empty<double>(), _lsWy = Array.Empty<double>();
 
     /// <summary>
@@ -113,6 +115,12 @@ public sealed partial class FvSolver
         var segs = new List<(Vec2, Vec2)>();
         for (int f = Mesh.InternalFaceCount; f < _nf; f++)
             if (_zone[Mesh.FaceZoneId[f]].IsNoSlipWall) segs.Add((Mesh.Nodes[Mesh.FaceN0[f]], Mesh.Nodes[Mesh.FaceN1[f]]));
+        // решётка: стенки соседних лопаток — образы стенок со сдвигом на шаг (±1 и ±2 шага)
+        int own = segs.Count;
+        foreach (var p in Mesh.Periodic)
+            for (int k = -2; k <= 2; k++)
+                if (k != 0)
+                    for (int i = 0; i < own; i++) segs.Add((segs[i].Item1 + p.Translation * k, segs[i].Item2 + p.Translation * k));
         var tree = new SegmentTree(segs);
         Par.For(_nc, Threads, (c0, c1) =>
         {

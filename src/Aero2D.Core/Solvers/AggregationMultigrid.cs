@@ -45,7 +45,7 @@ public sealed class AggregationMultigrid
         {
             int a = mesh.Owner[f], c = mesh.Neighbour[f];
             if (c < 0 || a == c) continue;
-            double d = Math.Max((mesh.CellCenter[c] - mesh.CellCenter[a]).Length, 1e-300);
+            double d = Math.Max(mesh.CenterDelta(f).Length, 1e-300);
             edgeList.Add((a, c, mesh.FaceLength[f] / d));
         }
         var levels = new List<BlockSparse> { fine };

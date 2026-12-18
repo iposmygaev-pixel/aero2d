@@ -226,6 +226,7 @@ public static class Adaptation
     {
         var a = settings ?? p.Adaptation;
         var m0 = p.Mesh ?? throw new InvalidOperationException("Сначала постройте сетку");
+        if (m0.IsPeriodic) throw new InvalidOperationException("Адаптация сетки с периодическими границами (решётка профилей) не поддерживается: измельчите сетку параметрами генератора");
         var s = p.Solver != null && p.Solver.Mesh == m0 ? p.Solver : null;
         if (NeedsSolution(a.Criterion) && s == null) throw new InvalidOperationException("Для этого критерия нужно решение: выполните расчёт");
         var e = Indicator(m0, s, a);
