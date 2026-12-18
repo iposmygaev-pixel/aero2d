@@ -81,7 +81,7 @@ public partial class MainWindow
         }
         if (_gfx == Gfx.Contours && _p.Solver == null) return;
         _quality ??= MeshQuality.Analyze(m);
-        var cv = Fields.CellValues(m, _p.Solver, _field, _quality);
+        if (CurrentFieldValues(m, _p.Solver) is not { } cv) return;
         ApplyField(cv, Fields.ToNodes(m, cv));
     }
 
@@ -92,7 +92,7 @@ public partial class MainWindow
         Graphics.ShowContours = true;
         Graphics.ShowVectors = _gfx == Gfx.Vectors;
         Graphics.ShowMesh = _contourMesh;
-        Graphics.Title = Fields.Title(_field);
+        Graphics.Title = CurrentFieldTitle();
         Graphics.Subtitle = _p.Solver != null ? $"{_p.Name} — итерация {_itOffset + _p.Solver.Iteration}" : _p.Name;
         Graphics.Refresh();
     }

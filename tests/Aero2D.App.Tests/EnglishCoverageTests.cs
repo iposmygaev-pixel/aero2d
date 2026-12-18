@@ -105,6 +105,14 @@ public class EnglishCoverageTests(ITestOutputHelper output)
             await Visit("template rans-sa-wf", "mesh", "it 3", "viscous sst-wf", "viscous ke-std", "viscous ke-rlz", "viscous ke-wf");
             await Visit("template rans-ke-wf", "viscous sa", "viscous transition");
             await Visit("template cavity-natural", "set channel.nx 12", "set channel.ny 12", "mesh", "it 3", "heat", "contour t");
+            await Visit("template subsonic", "mesh", "it 3", "calc", "calc cpt = (p0 - p_inf)/q_inf [-]", "calc dp = cpt*q_inf", "calc cpt = dp", "calc del cpt",
+                "calc 1x = p", "calc bad = p+", "calc nope", "calc del zzz", "calc vx = u [m/s]", "calc vx = ddx(u)", "calc k2 = k", "contour cpt", "line -1 0.2 2 0.2",
+                "probe add p1 0.5 0.2 vmag", "probe add p1 0 0", "probe add far 1e6 0", "probe add bad 0 0 p+", "probe add q", "it 2", "probe", "probe plot",
+                "probe plot p1", "probe spectrum p1", "probe del far", "probe del zzz", "probe foo",
+                "integrate zone wall p*nx", "integrate zone nowhere", "integrate line -1 -1 -1 1 rho*u", "integrate area 0 -1 1 1 1", "integrate area",
+                "integrate foo", "integrate zone wall nx2", "integrate line 0 0 1");
+            await Visit("template cylinder-re100", "set setup.unsteady.steps 16", "set setup.unsteady.inneriterations 1", "mesh", "probe add w 3 0.5 v", "it 1",
+                "probe spectrum w", "probe plot w", "probe del all", "probe spectrum w");
             logs.Add(w.ConsoleLog);
             if (includeLog) Grab(logs);
         }

@@ -78,6 +78,8 @@ public sealed partial class FvSolver
     public int Iteration { get; private set; }
     public List<double[]> ResidualHistory { get; } = new();
     public List<ForceCoefficients> ForceHistory { get; } = new();
+    /// <summary>Зонды: история выражений в точках (см. <see cref="FlowSetup.Probes"/>).</summary>
+    public Post.ProbeMonitor Probes { get; } = new();
     private readonly double[] _resNorm;
     // нижняя граница нормы невязки: 1e-8 от характерного потока через грань (иначе точное начальное поле нормируется на шум округления)
     private readonly double[] _resFloor;
@@ -290,7 +292,7 @@ public sealed partial class FvSolver
         PrimToCons(_qFree, w);
         for (int c = 0; c < _nc; c++)
             for (int k = 0; k < NVar; k++) { W[c * NVar + k] = w[k]; Q[c * NVar + k] = _qFree[k]; }
-        Iteration = 0; ResidualHistory.Clear(); ForceHistory.Clear(); ResetTime();
+        Iteration = 0; ResidualHistory.Clear(); ForceHistory.Clear(); Probes.Clear(); ResetTime();
         if (_vortex != null) _vortex.Circulation = 0;
         Array.Clear(_resNorm); _normCount = 0;
         PseudoTime.Reset();
@@ -442,6 +444,7 @@ public sealed partial class FvSolver
         Iteration++;
         ResidualHistory.Add(scaled);
         ForceHistory.Add(Forces());
+        if (!IsUnsteady) Probes.Record(this, Iteration, byTime: false);
         PseudoTime.AfterStep(scaled, second);
         return scaled;
     }

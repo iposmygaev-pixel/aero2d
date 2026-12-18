@@ -42,10 +42,10 @@
 = slat ahead of the main airfoil («High lift» section)
 Укажите on или off.
 = Specify on or off.
-экспорт полей, истории, распределения по стенке, поляры, серии, чувствительности, оптимизации или сетки
-= export fields, history, wall distribution, polar, series, sensitivity, optimization or mesh
-Укажите вид экспорта и файл: export vtk|csv|hist|wall|polar|series|sensitivity|optimization|msh|su2 ФАЙЛ
-= Specify the export kind and file: export vtk|csv|hist|wall|polar|series|sensitivity|optimization|msh|su2 FILE
+экспорт полей, истории, зондов, распределения по стенке, поляры, серии, чувствительности, оптимизации или сетки
+= export fields, history, probes, wall distribution, polar, series, sensitivity, optimization or mesh
+Укажите вид экспорта и файл: export vtk|csv|hist|probes|wall|polar|series|sensitivity|optimization|msh|su2 ФАЙЛ
+= Specify the export kind and file: export vtk|csv|hist|probes|wall|polar|series|sensitivity|optimization|msh|su2 FILE
 записать сетку в формате Gmsh 2.2, SU2 или CGNS (по расширению; в CGNS — и поля решения)
 = write the mesh as Gmsh 2.2, SU2 or CGNS (by extension; CGNS also gets the solution fields)
 Укажите путь к файлу.
@@ -262,6 +262,12 @@ usage:ПОЛЕ
 = FIELD
 usage:ЗОНА
 = ZONE
+usage:ВЫРАЖЕНИЕ
+= EXPR
+usage:ВЫР
+= EXPR
+usage:ЕДИНИЦА
+= UNIT
 usage:шагов
 = steps
 usage:расчётов
@@ -1898,3 +1904,445 @@ Ra = gβΔT·L³/(ν·a) = {0}, Pr = {1} (L = {2} м — опорная длин
 = Adaptation: marked {0}, split {1} (with 2:1 balancing), merged {2}, cells {3} → {4}, max level {5} ({6} s).
 Адаптация: отмечено {0}, разбито {1} (с балансом 2:1; пополам — {2}), слито {3}, ячеек {4} → {5}, макс. уровень {6}; решение перенесено ({7} с).
 = Adaptation: marked {0}, split {1} (with 2:1 balancing; halved — {2}), merged {3}, cells {4} → {5}, max level {6}; solution transferred ({7} s).
+
+# ---------- этап 32: поля пользователя, зонды, интегралы ----------
+Поля пользователя
+= User fields
+Зонды
+= Probes
+Интегралы
+= Integrals
+Калькулятор
+= Calculator
+Обработка
+= Post-processing
+Спектр зонда
+= Probe spectrum
+Поля пользователя: новая величина по формуле из величин решения
+= User fields: a new quantity defined by a formula of solution quantities
+Точечные зонды: история величины в точке по итерациям или по времени, спектр
+= Point probes: history of a quantity at a point over iterations or time, spectrum
+Точечные зонды: история величины в точке, спектр и число Струхаля
+= Point probes: history of a quantity at a point, spectrum and Strouhal number
+Интеграл, среднее и расход по граничной зоне, отрезку или области
+= Integral, average and mass flow over a boundary zone, segment or region
+Спектр истории выбранного зонда по времени: частота пика, число Струхаля
+= Spectrum of the selected probe's time history: peak frequency, Strouhal number
+Поля пользователя…
+= User fields…
+Поле
+= Field
+{0} шт.
+= {0}
+Новая величина по формуле из величин решения, координат и опорных значений. Поле показывается контурами и вдоль линии, записывается зондами, интегрируется и экспортируется в VTK, CSV и CGNS. Поля хранятся в проекте.
+= A new quantity defined by a formula of solution quantities, coordinates and reference values. The field is shown as contours and along a line, recorded by probes, integrated and exported to VTK, CSV and CGNS. Fields are stored in the project.
+Поля проекта
+= Project fields
+Полей пока нет — задайте первое ниже.
+= No fields yet — define the first one below.
+Изменить
+= Edit
+Новое поле
+= New field
+Правка поля «{0}»
+= Editing field «{0}»
+Имя
+= Name
+Выражение
+= Expression
+Единица
+= Unit
+имя: буквы, цифры, _
+= name: letters, digits, _
+например, (p0 - p_inf)/q_inf
+= e.g. (p0 - p_inf)/q_inf
+например, Па
+= e.g. Pa
+например, p или rho*u
+= e.g. p or rho*u
+Проверить
+= Check
+Добавить
+= Add
+Сохранить и показать
+= Save and show
+Выражение верно.
+= The expression is valid.
+Справка: что можно писать в выражении
+= Help: what an expression may contain
+Операции: + − * / ^ (степень), сравнения < <= > >= == != (1 — да, 0 — нет), && || !, скобки. Имена без учёта регистра; в выражении можно ссылаться на другие поля пользователя.
+= Operations: + − * / ^ (power), comparisons < <= > >= == != (1 — true, 0 — false), && || !, parentheses. Names are case-insensitive; an expression may refer to other user fields.
+Величины в ячейках:
+= Cell quantities:
+В интегралах по зоне и по линии:
+= In zone and line integrals:
+Постоянные:
+= Constants:
+Функции:
+= Functions:
+Примеры:
+= Examples:
+статическое давление, Па
+= static pressure, Pa
+коэффициент давления
+= pressure coefficient
+полное давление, Па
+= total pressure, Pa
+скорость по x, м/с
+= x velocity, m/s
+скорость по y, м/с
+= y velocity, m/s
+модуль скорости, м/с
+= velocity magnitude, m/s
+число Маха
+= Mach number
+плотность, кг/м³
+= density, kg/m³
+температура, К
+= temperature, K
+завихренность, 1/с
+= vorticity, 1/s
+отношение μt/μ
+= ratio μt/μ
+кинетическая энергия турбулентности, м²/с²
+= turbulent kinetic energy, m²/s²
+удельная скорость диссипации ω, 1/с
+= specific dissipation rate ω, 1/s
+скорость диссипации ε, м²/с³
+= dissipation rate ε, m²/s³
+перемежаемость γ
+= intermittency γ
+расстояние до стенки, м
+= wall distance, m
+ортогональное качество ячейки
+= cell orthogonal quality
+скошенность ячейки
+= cell skewness
+удлинение ячейки
+= cell aspect ratio
+площадь ячейки, м²
+= cell area, m²
+координата x центра ячейки, м
+= x coordinate of the cell centre, m
+координата y центра ячейки, м
+= y coordinate of the cell centre, m
+динамическая вязкость, Па·с
+= dynamic viscosity, Pa·s
+x-компонента единичной нормали (из области — у зоны, вправо от направления линии — у линии)
+= x component of the unit normal (out of the domain for a zone, to the right of the line direction for a line)
+y-компонента единичной нормали
+= y component of the unit normal
+число π
+= number π
+опорное давление, Па
+= reference pressure, Pa
+опорная плотность, кг/м³
+= reference density, kg/m³
+опорная скорость, м/с
+= reference velocity, m/s
+опорная температура, К
+= reference temperature, K
+скоростной напор ½ρV², Па
+= dynamic pressure ½ρV², Pa
+опорное число Маха
+= reference Mach number
+опорная длина, м
+= reference length, m
+показатель адиабаты
+= ratio of specific heats
+газовая постоянная, Дж/(кг·К)
+= gas constant, J/(kg·K)
+корень
+= square root
+модуль
+= absolute value
+экспонента
+= exponential
+натуральный логарифм
+= natural logarithm
+десятичный логарифм
+= decimal logarithm
+синус
+= sine
+косинус
+= cosine
+тангенс
+= tangent
+арксинус
+= arcsine
+арккосинус
+= arccosine
+арктангенс
+= arctangent
+гиперболический синус
+= hyperbolic sine
+гиперболический косинус
+= hyperbolic cosine
+гиперболический тангенс
+= hyperbolic tangent
+знак
+= sign
+округление вниз
+= round down
+округление вверх
+= round up
+округление
+= round
+наименьшее
+= minimum
+наибольшее
+= maximum
+if(условие, а, б): а, где условие ≠ 0
+= if(condition, a, b): a where condition ≠ 0
+производная по x (МНК по шаблону решателя)
+= x derivative (least squares on the solver stencil)
+производная по y
+= y derivative
+Зонд записывает величину или выражение калькулятора в точке после каждой итерации (стационарный расчёт) или каждого шага по времени (нестационарный). Значение — линейная реконструкция по ячейке, в которой лежит точка, и её соседям. По истории по времени строится спектр: частота пика и число Струхаля.
+= A probe records a quantity or a calculator expression at a point after every iteration (steady run) or every time step (unsteady). The value is a linear reconstruction from the cell containing the point and its neighbours. A spectrum is built from the time history: peak frequency and Strouhal number.
+Зонды проекта
+= Project probes
+Зондов пока нет — задайте точку ниже или щёлкните по графике.
+= No probes yet — set a point below or click on the graphics.
+История
+= History
+Спектр
+= Spectrum
+Все на одном графике
+= All on one plot
+Удалить все
+= Delete all
+Новый зонд
+= New probe
+Указать точку мышью
+= Pick point with mouse
+Зонды, добавленные во время расчёта, начинают запись со следующей итерации. История хранится в решении и начинается заново при инициализации; при продолжении расчёта она дописывается.
+= Probes added during a run start recording at the next iteration. The history is stored in the solution and restarts on initialization; when a run continues it is appended.
+вне области
+= outside the domain
+Щёлкните точку зонда в графическом окне (Esc — отмена)
+= Click the probe point in the graphics window (Esc — cancel)
+Точка зонда задана — нажмите «Добавить»
+= Probe point set — press «Add»
+Зонд {0}: {1}
+= Probe {0}: {1}
+Значение
+= Value
+Частота, Гц
+= Frequency, Hz
+Амплитуда
+= Amplitude
+Пик f = {0} Гц
+= Peak f = {0} Hz
+Спектр: зонд {0} ({1})
+= Spectrum: probe {0} ({1})
+Истории зондов нет: выполните расчёт (запись идёт после каждой итерации или шага по времени).
+= No probe history: run the solver (recording happens after every iteration or time step).
+Зонд «{0}» ({1}): {2} записей, последнее значение {3}
+= Probe «{0}» ({1}): {2} records, last value {3}
+У зонда «{0}» нет истории: выполните расчёт
+= Probe «{0}» has no history: run the solver
+Зонд «{0}» в точке ({1}): {2}
+= Probe «{0}» at point ({1}): {2}
+Зонд «{0}» уже есть
+= Probe «{0}» already exists
+Зонда «{0}» нет
+= There is no probe «{0}»
+Зонд «{0}» удалён.
+= Probe «{0}» deleted.
+Удалено зондов: {0}.
+= Probes deleted: {0}.
+Зондов нет (probe add ИМЯ X Y [ВЫРАЖЕНИЕ]).
+= No probes (probe add NAME X Y [EXPR]).
+Зондов нет: добавьте их на странице «Зонды».
+= No probes: add them on the «Probes» page.
+Имя зонда не задано
+= The probe name is empty
+Координаты зонда — конечные числа
+= Probe coordinates must be finite numbers
+{0}  — точка вне расчётной области
+= {0}  — the point is outside the domain
+{0}  = {1}  ({2} итер.)
+= {0}  = {1}  ({2} it.)
+{0}  = {1}  ({2} шаг.)
+= {0}  = {1}  ({2} steps)
+Спектр строится по истории нестационарного расчёта (по времени)
+= The spectrum is built from an unsteady (time) history
+Для спектра нужно не меньше 16 шагов по времени (записано {0})
+= The spectrum needs at least 16 time steps ({0} recorded)
+Зонд «{0}» ({1}): пик спектра f = {2} Гц, амплитуда {3}, среднее {4}; St = f·L/V = {5} (L = {6} м, V = {7} м/с); по {8} шагам за {9} с
+= Probe «{0}» ({1}): spectrum peak f = {2} Hz, amplitude {3}, mean {4}; St = f·L/V = {5} (L = {6} m, V = {7} m/s); from {8} steps over {9} s
+Формат: probe [list] | probe add ИМЯ X Y [ВЫРАЖЕНИЕ] | probe del ИМЯ|all | probe spectrum ИМЯ
+= Format: probe [list] | probe add NAME X Y [EXPR] | probe del NAME|all | probe spectrum NAME
+Формат: probe add ИМЯ X Y [ВЫРАЖЕНИЕ]
+= Format: probe add NAME X Y [EXPR]
+Укажите зонд: probe del ИМЯ (all — все)
+= Specify the probe: probe del NAME (all — every probe)
+Укажите зонд: probe spectrum ИМЯ
+= Specify the probe: probe spectrum NAME
+Укажите файл: probe csv ФАЙЛ
+= Specify the file: probe csv FILE
+точечные зонды: история величины в точке по итерациям или по времени; спектр и число Струхаля; plot — история на графике, csv — в файл
+= point probes: history of a quantity at a point over iterations or time; spectrum and Strouhal number; plot — history on a plot, csv — to a file
+поля пользователя: список, задать или изменить (единица — в квадратных скобках), удалить; calc show ИМЯ — контуры поля
+= user fields: list, define or change (unit in square brackets), delete; calc show NAME — field contours
+интеграл, среднее и среднее по расходу выражения по граничной зоне, отрезку или области
+= integral, average and mass-weighted average of an expression over a boundary zone, segment or region
+{0} или имя поля пользователя (calc)
+= {0} or a user field name (calc)
+Полей пользователя нет (calc ИМЯ = ВЫРАЖЕНИЕ).
+= No user fields (calc NAME = EXPR).
+Поле задано: {0}
+= Field defined: {0}
+Поле изменено: {0}
+= Field changed: {0}
+в ячейках от {0} до {1}
+= in cells from {0} to {1}
+конечных значений нет
+= no finite values
+Поле «{0}» удалено.
+= Field «{0}» deleted.
+Поля «{0}» нет.
+= There is no field «{0}».
+Поля «{0}» нет
+= There is no field «{0}»
+Поле «{0}» уже есть
+= Field «{0}» already exists
+Поле «{0}»: {1}
+= Field «{0}»: {1}
+Поле «{0}» используется в «{1}» — сначала измените или удалите его
+= Field «{0}» is used in «{1}» — change or delete that one first
+Поле «{0}» используется в «{1}» — переименование сломает его
+= Field «{0}» is used in «{1}» — renaming would break it
+Поля ссылаются друг на друга по кругу: {0}
+= Fields refer to each other in a loop: {0}
+Имя поля не задано
+= The field name is empty
+Имя «{0}»: допустимы буквы, цифры и «_», первая — буква
+= Name «{0}»: letters, digits and «_» are allowed, the first one a letter
+Имя «{0}» занято встроенной величиной или функцией
+= Name «{0}» is taken by a built-in quantity or function
+Укажите имя поля: calc del ИМЯ
+= Specify the field name: calc del NAME
+Формат: calc ИМЯ = ВЫРАЖЕНИЕ [ЕДИНИЦА], например calc cpt = (p0 - p_inf)/q_inf
+= Format: calc NAME = EXPR [UNIT], e.g. calc cpt = (p0 - p_inf)/q_inf
+Выражение «{0}»: {1} (позиция {2})
+= Expression «{0}»: {1} (position {2})
+Выражение пустое
+= The expression is empty
+выражение оборвано
+= the expression ends unexpectedly
+неизвестное имя «{0}»
+= unknown name «{0}»
+Величина «{0}» требует решения: выполните расчёт
+= Quantity «{0}» needs a solution: run the solver
+Величина «{0}» в этом расчёте не определена (нет такой модели)
+= Quantity «{0}» is not defined in this run (no such model)
+«{0}» (нормаль) есть только в интегралах по зоне и по линии
+= «{0}» (normal) exists only in zone and line integrals
+Поле «{0}» ссылается само на себя
+= Field «{0}» refers to itself
+Неизвестное имя «{0}»
+= Unknown name «{0}»
+Где
+= Where
+По граничной зоне
+= Over a boundary zone
+Вдоль отрезка
+= Along a segment
+По прямоугольнику
+= Over a rectangle
+По всей области
+= Over the whole domain
+Вычислить
+= Compute
+Результат появится здесь.
+= The result will appear here.
+Зона: значения пристенных ячеек на гранях (как у сил), nx, ny — единичная нормаль из области. Отрезок: значения в точках (линейная реконструкция), правило средней точки; нормаль направлена вправо от направления «начало → конец». Расход ∫ρ(V·n)dS и среднее по расходу ∫ρ(V·n)φ dS / ∫ρ(V·n)dS — у зоны и отрезка. В осесимметричной задаче — на полный оборот вокруг оси.
+= Zone: values of the wall-adjacent cells on the faces (as for forces), nx, ny — the unit normal out of the domain. Segment: values at points (linear reconstruction), midpoint rule; the normal points to the right of the «start → end» direction. Mass flow ∫ρ(V·n)dS and the mass-weighted average ∫ρ(V·n)φ dS / ∫ρ(V·n)dS — for a zone and a segment. In an axisymmetric case — over the full revolution about the axis.
+Зона «{0}»
+= Zone «{0}»
+Отрезок ({0}) – ({1})
+= Segment ({0}) – ({1})
+Прямоугольник ({0}) – ({1})
+= Rectangle ({0}) – ({1})
+Вся область
+= Whole domain
+Длина
+= Length
+Интеграл
+= Integral
+Среднее
+= Average
+Расход
+= Mass flow
+Среднее по расходу
+= Mass-weighted average
+{0}, {1}: длина {2} м; ∫ = {3}; среднее {4}; расход {5} кг/с; среднее по расходу {6}
+= {0}, {1}: length {2} m; ∫ = {3}; average {4}; mass flow {5} kg/s; mass-weighted average {6}
+{0}, {1}: длина {2} м; ∫ = {3}; среднее {4}; расход {5} кг/с
+= {0}, {1}: length {2} m; ∫ = {3}; average {4}; mass flow {5} kg/s
+{0}, {1}: длина {2} м; ∫ = {3}; среднее {4}
+= {0}, {1}: length {2} m; ∫ = {3}; average {4}
+{0}, {1}: площадь {2} м²; ∫ = {3}; среднее {4}
+= {0}, {1}: area {2} m²; ∫ = {3}; average {4}
+Интеграл: {0}
+= Integral: {0}
+Зоны «{0}» нет: {1}
+= There is no zone «{0}»: {1}
+Нет зоны «{0}»
+= There is no zone «{0}»
+В зоне «{0}» нет граней
+= Zone «{0}» has no faces
+Укажите зону: integrate zone ЗОНА [ВЫРАЖЕНИЕ]
+= Specify the zone: integrate zone ZONE [EXPR]
+Формат: integrate line x1 y1 x2 y2 [ВЫРАЖЕНИЕ]
+= Format: integrate line x1 y1 x2 y2 [EXPR]
+Формат: integrate zone ЗОНА [ВЫР] | line x1 y1 x2 y2 [ВЫР] | area [x0 y0 x1 y1] [ВЫР]
+= Format: integrate zone ZONE [EXPR] | line x1 y1 x2 y2 [EXPR] | area [x0 y0 x1 y1] [EXPR]
+Экспорт истории зондов
+= Export probe history
+Вторая половина записи: Cl = {0} ± {1}, Cd = {2} ± {3}; {4}
+= Second half of the record: Cl = {0} ± {1}, Cd = {2} ± {3}; {4}
+частота не определена (менее трёх периодов)
+= frequency undetermined (fewer than three periods)
+f = {0} Гц, St = f·L/U = {1}
+= f = {0} Hz, St = f·L/U = {1}
+неверное число «{0}»
+= invalid number «{0}»
+сравнение записывается «==»
+= a comparison is written «==»
+ожидалось «{0}»
+= expected «{0}»
+недопустимый символ «{0}»
+= invalid character «{0}»
+ожидалось {0}, а не {1}
+= expected {0}, not {1}
+конец выражения
+= end of the expression
+неизвестная функция «{0}»
+= unknown function «{0}»
+у функции «{0}» аргументов должно быть {1}
+= function «{0}» takes {1} arguments
+у функции «{0}» аргументов должно быть от {1} до {2}
+= function «{0}» takes {1} to {2} arguments
+после функции «{0}» нужны скобки
+= function «{0}» needs parentheses
+неожиданное «{0}»
+= unexpected «{0}»
+Площадь поверхности
+= Surface area
+Объём
+= Volume
+м³
+= m³
+{0}, {1}: площадь поверхности {2} м²; ∫ = {3}; среднее {4}; расход {5} кг/с; среднее по расходу {6}
+= {0}, {1}: surface area {2} m²; ∫ = {3}; average {4}; mass flow {5} kg/s; mass-weighted average {6}
+{0}, {1}: площадь поверхности {2} м²; ∫ = {3}; среднее {4}; расход {5} кг/с
+= {0}, {1}: surface area {2} m²; ∫ = {3}; average {4}; mass flow {5} kg/s
+{0}, {1}: площадь поверхности {2} м²; ∫ = {3}; среднее {4}
+= {0}, {1}: surface area {2} m²; ∫ = {3}; average {4}
+{0}, {1}: объём {2} м³; ∫ = {3}; среднее {4}
+= {0}, {1}: volume {2} m³; ∫ = {3}; average {4}
+м²
+= m²

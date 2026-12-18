@@ -96,6 +96,9 @@ public sealed class GraphicsView : Control
     /// <summary>Отрезок выборки для графика вдоль линии.</summary>
     public (Vec2 A, Vec2 B)? ProbeLine { get; set; }
 
+    /// <summary>Точечные зонды: маркер и подпись в мировых координатах (выделенный — крупнее).</summary>
+    public List<(Vec2 P, string Label, bool Selected)>? Markers { get; set; }
+
     // ----- вид -----
     private Vec2 _center = new(0.5, 0);
     private double _scale = 300; // пикселей (логических) на метр
@@ -314,6 +317,7 @@ public sealed class GraphicsView : Control
         DrawOverlays(ctx);
         DrawHairs(ctx);
         DrawProbeLine(ctx);
+        DrawMarkers(ctx);
         if (ShowVectors && CellVectors != null && Mesh != null) DrawVectors(ctx);
         if (ShowContours && CellValues != null) DrawLegend(ctx);
         DrawTitle(ctx);
@@ -552,6 +556,27 @@ public sealed class GraphicsView : Control
         var mark = new SolidColorBrush(Color.FromRgb(0xC0, 0x00, 0xC0));
         ctx.DrawEllipse(mark, null, a, 3.5, 3.5);
         ctx.DrawEllipse(mark, null, b, 3.5, 3.5);
+    }
+
+    private void DrawMarkers(DrawingContext ctx)
+    {
+        if (Markers is not { Count: > 0 } ms) return;
+        var ink = new SolidColorBrush(Color.FromRgb(0xD0, 0x10, 0x10));
+        var halo = new Pen(Brushes.White, 1.4);
+        foreach (var (p, label, sel) in ms)
+        {
+            var s = ToScreen(p);
+            double r = sel ? 5.5 : 4;
+            ctx.DrawEllipse(ink, halo, s, r, r);
+            ctx.DrawLine(new Pen(ink, 1.2), s + new Vector(-r - 3, 0), s + new Vector(r + 3, 0));
+            ctx.DrawLine(new Pen(ink, 1.2), s + new Vector(0, -r - 3), s + new Vector(0, r + 3));
+            if (string.IsNullOrEmpty(label)) continue;
+            var ft = new FormattedText(label, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                new Typeface(FontFamily.Default, FontStyle.Normal, sel ? FontWeight.Bold : FontWeight.SemiBold), 11, ink);
+            var at = s + new Vector(r + 4, -ft.Height - 1);
+            ctx.DrawRectangle(new SolidColorBrush(Color.FromArgb(0xC8, 0xFF, 0xFF, 0xFF)), null, new Rect(at, new Size(ft.Width + 2, ft.Height)));
+            ctx.DrawText(ft, at + new Vector(1, 0));
+        }
     }
 
     private void DrawBodies(DrawingContext ctx)

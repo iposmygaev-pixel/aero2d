@@ -33,6 +33,7 @@ public partial class MainWindow
     private DispatcherTimer? _animTimer;
     private (double Min, double Max)? _animRange;
     private FieldKind _animRangeField;
+    private string? _animRangeCustom;
 
     /// <summary>Записать кадр после шага по времени (поток расчёта).</summary>
     private void RecordFrame(FvSolver s)
@@ -76,13 +77,13 @@ public partial class MainWindow
         }
         if (_gfx == Gfx.Contours || Graphics.ShowContours)
         {
-            var cv = Fields.CellValues(m, s, _field, _quality);
+            var cv = CurrentFieldValues(m, s) ?? Fields.CellValues(m, s, _field, _quality);
             Graphics.Banded = _banded; Graphics.Levels = _levels;
             var range = _anim.FixedRange ? FrameRange() : null;
             if (!_autoRange) range = (_rangeMin, _rangeMax);
             Graphics.SetField(cv, Fields.ToNodes(m, cv), range?.Min, range?.Max);
             Graphics.ShowContours = true;
-            Graphics.Title = Fields.Title(_field);
+            Graphics.Title = CurrentFieldTitle();
         }
         else Graphics.Title = "Векторы скорости";
         Graphics.ShowMesh = _contourMesh;
@@ -94,19 +95,19 @@ public partial class MainWindow
     /// <summary>Диапазон величины по всем кадрам (вычисляется один раз для выбранной величины).</summary>
     private (double Min, double Max)? FrameRange()
     {
-        if (_animRange is { } r && _animRangeField == _field) return r;
+        if (_animRange is { } r && _animRangeField == _field && _animRangeCustom == _customField) return r;
         var s = _p.Solver!; var m = _p.Mesh!;
         double lo = double.MaxValue, hi = double.MinValue;
         lock (_recorder)
             for (int i = 0; i < _recorder.Count; i++)
             {
                 _recorder.Load(s, i);
-                foreach (var v in Fields.ToNodes(m, Fields.CellValues(m, s, _field, _quality)))
+                foreach (var v in Fields.ToNodes(m, CurrentFieldValues(m, s) ?? Fields.CellValues(m, s, _field, _quality)))
                     if (double.IsFinite(v)) { lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
             }
         if (_animFrame >= 0) lock (_recorder) _recorder.Load(s, _animFrame);
         if (!(hi > lo)) return null;
-        _animRange = (lo, hi); _animRangeField = _field;
+        _animRange = (lo, hi); _animRangeField = _field; _animRangeCustom = _customField;
         return _animRange;
     }
 

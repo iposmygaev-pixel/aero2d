@@ -163,6 +163,7 @@ public partial class MainWindow
         ["vtk"] = ("Экспорт VTK", "", "vtk"),
         ["csv"] = ("Экспорт CSV (ячейки)", "_cells", "csv"),
         ["hist"] = ("Экспорт истории", "_history", "csv"),
+        ["probes"] = ("Экспорт истории зондов", "_probes", "csv"),
         ["wall"] = ("Распределение по стенке", "_wall", "csv"),
         ["polar"] = ("Экспорт поляры", "_polar", "csv"),
         ["series"] = ("Экспорт серии расчётов", "_series", "csv"),
@@ -192,6 +193,7 @@ public partial class MainWindow
         if (what == "sensitivity") return _p.Sensitivity == null ? "Чувствительность ещё не рассчитана." : null;
         if (what == "optimization") return _p.Optimization == null ? "Оптимизация ещё не выполнялась." : null;
         if (what == "flapopt") return _p.HighLiftOptimization == null ? "Оптимизация механизации ещё не выполнялась." : null;
+        if (what == "probes" && _p.Setup.Probes.Count == 0) return "Зондов нет: добавьте их на странице «Зонды».";
         if (_p.Mesh == null) return "Нет сетки.";
         if (what is "msh" or "su2" or "vtk" or "cgns") return null;
         if (_p.Solver == null) return "Нет решения.";
@@ -216,6 +218,7 @@ public partial class MainWindow
             case "cgns": Fields.ExportCgns(path, _p.Mesh!, _p.Solver, _p.Setup); break;
             case "csv": Fields.ExportCellCsv(path, _p.Mesh!, _p.Solver!); break;
             case "hist": Fields.ExportHistoryCsv(path, _p.Solver!); break;
+            case "probes": await File.WriteAllTextAsync(path, _p.Solver!.Probes.ToCsv(), utf8); break;
             case "wall": await File.WriteAllTextAsync(path, PlotData.WallCsv(_p.Solver!, _wallZone), utf8); break;
         }
         Log("Записан " + path);

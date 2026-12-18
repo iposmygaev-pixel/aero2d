@@ -529,6 +529,31 @@ public sealed class IconView : Control
                 Arrow(Green, 2.2, 12, 17, 12, 3, 4);
                 Arrow(Red, 2.2, 14, 21, 28, 21, 4);
                 break;
+            case "calc":
+                Rect(LightBlue, Dark, 5, 3, 22, 26, 2, 1.3);
+                Rect(Paper, Dark, 8, 6, 16, 6, 1, 1);
+                Text("f(x)", 16, 9, 5.2, Blue);
+                for (int r = 0; r < 3; r++) for (int c2 = 0; c2 < 3; c2++) Rect(c2 == 2 && r == 2 ? Orange : Gray, null, 8.5 + c2 * 5.5, 15 + r * 4.5, 4, 3, 0.6);
+                break;
+            case "probe":
+                Curve(Blue, 1.3, 2, 10, 10, 10, 14, 6, 30, 7);
+                Curve(Blue, 1.3, 2, 22, 10, 22, 16, 26, 30, 25);
+                Line(Dark, 1.6, 16, 16, 24, 6);
+                Circle(Red, Dark, 16, 16, 3.4, 1.2);
+                Rect(Paper, Dark, 21, 2, 9, 6, 1, 1);
+                Line(Green, 1.2, 22, 6, 24, 3.5, 26, 6, 28, 3.5);
+                break;
+            case "spectrum":
+                Axes();
+                Line(Blue, 2.2, 9, 26, 9, 22); Line(Blue, 2.2, 13, 26, 13, 19); Line(Red, 2.2, 17, 26, 17, 6);
+                Line(Blue, 2.2, 21, 26, 21, 17); Line(Blue, 2.2, 25, 26, 25, 23);
+                break;
+            case "integral":
+                Rect(Paper, Gray, 3, 4, 26, 24, 1.5, 1.1);
+                Poly(LightBlue, null, 0, 13, 24, 13, 12, 17, 9, 22, 11, 26, 15, 26, 24);
+                Curve(Blue, 1.6, 13, 12, 16, 8, 21, 10, 26, 15);
+                Text("∫", 8, 15, 15, Dark, false);
+                break;
             case "report":
                 Page();
                 for (int i = 0; i < 5; i++) Line(i == 0 ? Blue : Gray, i == 0 ? 1.8 : 1.1, 9, 10 + i * 3.6, i == 0 ? 17 : 22, 10 + i * 3.6);

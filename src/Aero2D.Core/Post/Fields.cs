@@ -76,37 +76,41 @@ public static class Fields
             return v;
         }
         if (s == null) return v;
+        for (int c = 0; c < n; c++) v[c] = CellValue(s, k, c);
+        return v;
+    }
+
+    /// <summary>Величина решения <paramref name="k"/> в ячейке c (метрики сетки — через <see cref="CellValues"/>).</summary>
+    public static double CellValue(FvSolver s, FieldKind k, int c)
+    {
         var rf = s.Setup.Reference;
         double g = s.Setup.Material.Gamma;
-        for (int c = 0; c < n; c++)
+        var V = s.Velocity(c);
+        double p = s.Pressure(c);
+        return k switch
         {
-            var V = s.Velocity(c);
-            double p = s.Pressure(c), rho = s.Density(c);
-            v[c] = k switch
-            {
-                FieldKind.StaticPressure => p,
-                FieldKind.PressureCoefficient => (p - rf.Pressure) / rf.DynamicPressure,
-                FieldKind.TotalPressure => s.IsCompressible
-                    ? p * Math.Pow(1 + 0.5 * (g - 1) * s.Mach(c) * s.Mach(c), g / (g - 1))
-                    : p + 0.5 * rho * V.LengthSq,
-                FieldKind.VelocityMagnitude => V.Length,
-                FieldKind.VelocityX => V.X,
-                FieldKind.VelocityY => V.Y,
-                FieldKind.Mach => s.IsCompressible ? s.Mach(c) : V.Length / 340.3,
-                FieldKind.Density => rho,
-                FieldKind.Temperature => s.TemperatureAt(c),
-                FieldKind.Vorticity => s.Vorticity(c),
-                FieldKind.TurbulentViscosityRatio => s.MuT[c] / Math.Max(s.Mu[c], 1e-300),
-                FieldKind.WallDistance => s.WallDistance[c],
-                FieldKind.TurbulentKineticEnergy => s.TurbulenceVariable(c, "k"),
-                FieldKind.SpecificDissipationRate => s.TurbulenceVariable(c, "omega"),
-                FieldKind.TurbulentDissipation => s.TurbulenceVariable(c, "epsilon"),
-                FieldKind.Intermittency => s.TurbulenceVariable(c, "gamma"),
-                FieldKind.TransitionReynolds => s.TurbulenceVariable(c, "ReThetaT"),
-                _ => 0,
-            };
-        }
-        return v;
+            FieldKind.StaticPressure => p,
+            FieldKind.PressureCoefficient => (p - rf.Pressure) / rf.DynamicPressure,
+            FieldKind.TotalPressure => s.IsCompressible
+                ? p * Math.Pow(1 + 0.5 * (g - 1) * s.Mach(c) * s.Mach(c), g / (g - 1))
+                : p + 0.5 * s.Density(c) * V.LengthSq,
+            FieldKind.VelocityMagnitude => V.Length,
+            FieldKind.VelocityX => V.X,
+            FieldKind.VelocityY => V.Y,
+            FieldKind.Mach => s.IsCompressible ? s.Mach(c) : V.Length / 340.3,
+            FieldKind.Density => s.Density(c),
+            FieldKind.Temperature => s.TemperatureAt(c),
+            FieldKind.Vorticity => s.Vorticity(c),
+            FieldKind.TurbulentViscosityRatio => s.MuT[c] / Math.Max(s.Mu[c], 1e-300),
+            FieldKind.WallDistance => s.WallDistance[c],
+            FieldKind.TurbulentKineticEnergy => s.TurbulenceVariable(c, "k"),
+            FieldKind.SpecificDissipationRate => s.TurbulenceVariable(c, "omega"),
+            FieldKind.TurbulentDissipation => s.TurbulenceVariable(c, "epsilon"),
+            FieldKind.Intermittency => s.TurbulenceVariable(c, "gamma"),
+            FieldKind.TransitionReynolds => s.TurbulenceVariable(c, "ReThetaT"),
+            FieldKind.CellArea => s.Mesh.CellArea[c],
+            _ => 0,
+        };
     }
 
     /// <summary>Перенос значений из ячеек в узлы (взвешивание по обратному расстоянию).</summary>
@@ -143,6 +147,26 @@ public static class Fields
     // ================= экспорт =================
 
     /// <summary>VTK (legacy ASCII) — открывается в ParaView/VisIt.</summary>
+    /// <summary>
+    /// Пользовательские поля решения (из постановки) для экспорта: имя и значения в ячейках. Поля, которые в этом
+    /// расчёте не вычисляются (нет модели, ошибка в выражении), пропускаются.
+    /// </summary>
+    public static IEnumerable<(string Name, double[] Values)> CustomColumns(Mesh2D m, FvSolver? s, MeshQualityReport? q = null)
+    {
+        if (s == null) yield break;
+        var custom = s.Setup.CustomFields.ToArray();
+        foreach (var c in custom)
+        {
+            double[]? v;
+            try { v = FieldContext.Evaluate(m, s, custom, c.Expression, q); }
+            catch (Exception e) when (e is InvalidOperationException or FormatException) { v = null; }
+            // имя совпадает со встроенной величиной экспорта (StaticPressure, Density…) — с суффиксом
+            string name = Enum.GetNames<FieldKind>().Concat(Enum.GetValues<FieldKind>().Select(SidsName))
+                .Any(n => string.Equals(n, c.Name, StringComparison.OrdinalIgnoreCase)) ? c.Name + "_user" : c.Name;
+            if (v != null) yield return (name, v);
+        }
+    }
+
     public static void ExportVtk(string path, Mesh2D m, FvSolver? s)
     {
         var ci = CultureInfo.InvariantCulture;
@@ -171,6 +195,12 @@ public static class Fields
             sb.AppendLine("LOOKUP_TABLE default");
             foreach (var x in v) sb.AppendLine(x.ToString("G9", ci));
         }
+        foreach (var (name, v) in CustomColumns(m, s, q))
+        {
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"SCALARS {name} double 1"));
+            sb.AppendLine("LOOKUP_TABLE default");
+            foreach (var x in v) sb.AppendLine(x.ToString("G9", ci));
+        }
         if (s != null)
         {
             sb.AppendLine("VECTORS Velocity double");
@@ -193,6 +223,7 @@ public static class Fields
             if (s == null ? !quality : !Available(s, k)) continue;
             fields.Add(new Cgns.CellField(SidsName(k), CellValues(m, s, k, q)));
         }
+        foreach (var (name, v) in CustomColumns(m, s, q)) fields.Add(new Cgns.CellField(name, v));
         Func<string, string>? bc = setup == null ? null : zone => setup.Bc(zone)?.Type switch
         {
             BcType.Wall => "BCWall",
@@ -233,9 +264,10 @@ public static class Fields
     {
         var ci = CultureInfo.InvariantCulture;
         var kinds = Enum.GetValues<FieldKind>().Where(NeedsSolution).ToArray();
-        var cols = kinds.Select(k => CellValues(m, s, k)).ToArray();
+        var custom = CustomColumns(m, s).ToList();
+        var cols = kinds.Select(k => CellValues(m, s, k)).Concat(custom.Select(c => c.Values)).ToArray();
         using var w = new StreamWriter(path, false, new UTF8Encoding(true));
-        w.WriteLine("x;y;" + string.Join(";", kinds));
+        w.WriteLine("x;y;" + string.Join(";", kinds.Select(k => k.ToString()).Concat(custom.Select(c => c.Name))));
         for (int c = 0; c < m.CellCount; c++)
             w.WriteLine(string.Create(ci, $"{m.CellCenter[c].X};{m.CellCenter[c].Y};") + string.Join(";", cols.Select(a => a[c].ToString("G9", ci))));
     }
