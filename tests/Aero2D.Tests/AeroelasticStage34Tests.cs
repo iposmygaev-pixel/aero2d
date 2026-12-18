@@ -69,7 +69,7 @@ public class AeroelasticTheoryStage34Tests(ITestOutputHelper output)
         var big = Polynomial.Real(1, 1e8, 1).Roots().OrderBy(z => Complex.Abs(z)).ToArray();
         Assert.Equal(-1e-8, big[0].Real, 1e-20);
         Assert.Equal(-1e8, big[1].Real, 6);
-        Assert.Equal(new Polynomial(1, 2, 0, 0).Degree, 1);
+        Assert.Equal(1, new Polynomial(1, 2, 0, 0).Degree);
         Assert.Equal(new Complex(3, 0), (Polynomial.Real(1, 1) * Polynomial.Real(-1, 1) + Polynomial.Real(4)).At(new Complex(0, 0)) + 0);
     }
 
@@ -246,7 +246,7 @@ public class AeroelasticTheoryStage34Tests(ITestOutputHelper output)
         setup.Unsteady.Enabled = true; setup.Motion.Enabled = true;
         Assert.Contains(setup.Validate(), e => e.Contains("одновременно"));
         setup.Motion.Enabled = false; setup.Aeroelastic.MassRatio = -1;
-        Assert.Contains(setup.Validate(), e => e.Contains("μ"));
+        Assert.Contains(setup.Validate(), e => e.Contains('μ', StringComparison.Ordinal));
         Assert.True(setup.BodyMoves);
 
         var p = CaseTemplates.Find("flutter")!.Create();
