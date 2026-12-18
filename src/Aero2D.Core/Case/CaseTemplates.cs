@@ -1,3 +1,4 @@
+using Aero2D.Core.Conjugate;
 using Aero2D.Core.Geometry;
 using Aero2D.Core.Mesh;
 using Aero2D.Core.Solvers;
@@ -258,6 +259,35 @@ public static class CaseTemplates
             "Та же решётка NACA 4410 (c/s = 1, установка 30°, вход 40°), M₁ = 0.5, уравнения Эйлера, вход — скорость и температура, " +
             "выход — статическое давление. Коэффициент потерь показывает численную диссипацию схемы.",
             () => Cascade(SolverKind.DensityBased)));
+
+        Register(new("cht-cylinder", "Сопряжённый теплообмен: цилиндр с источником тепла",
+            "Сплошной медный цилиндр D = 1 м с источником тепла 1000 Вт/м (на единицу длины) в несжимаемом ламинарном потоке, " +
+            "Re = 40, Pr = 0.72, поток 300 К. Теплопроводность в теле решается вместе с газом; в установившемся режиме " +
+            "всё выделенное тепло уходит в газ, температура меди почти одинакова, Nu — как у изотермического цилиндра (3.2–3.4).",
+            () => ConjugateCylinder(false)));
+
+        Register(new("cht-tube", "Сопряжённый теплообмен: труба с горячей полостью",
+            "Труба из нержавеющей стали (λ = 16 Вт/(м·К)), наружный диаметр 1 м, внутренний 0.6 м; полость поддерживается при 350 К, " +
+            "снаружи — несжимаемый ламинарный поток 300 К, Re = 40. Температура стенки трубы меняется по окружности: " +
+            "передняя кромка холоднее кормы. Сравните с условием «теплоотдача через стенку» той же толщины.",
+            () => ConjugateCylinder(true)));
+    }
+
+    /// <summary>Нагретый цилиндр с твёрдым телом внутри стенки (сопряжённый теплообмен): сплошной с источником или труба.</summary>
+    public static Project ConjugateCylinder(bool tube)
+    {
+        var p = HeatedCylinderIncompressible();
+        p.Name = tube ? "Труба с горячей полостью (сопряжённый теплообмен)" : "Цилиндр с источником тепла (сопряжённый теплообмен)";
+        var u = p.Unstructured;
+        u.SurfacePoints = 90; u.FarfieldRadius = 15; u.LayerCount = 8; u.FirstLayerHeight = 0.01;
+        string zone = p.Bodies[0].Zone;
+        foreach (var b in p.Setup.Boundaries.Where(b => b.Type == BcType.Wall)) b.WallTemperature = 300;
+        p.Setup.Solids.Add(tube
+            ? new SolidZone { Zone = zone, Material = SolidMaterial.StainlessSteel, Cavity = true, CavityRadius = 0.3, CavityTemperature = 350 }
+            : new SolidZone { Zone = zone, Material = SolidMaterial.Copper, HeatSource = 1000 });
+        p.Setup.ConvergenceCriterion = 1e-7;
+        p.IterationsToRun = 1500;
+        return p;
     }
 
     /// <summary>Профиль с двумя степенями свободы в несжимаемом потоке (параметры учебного примера Теодорсена).</summary>

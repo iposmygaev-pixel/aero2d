@@ -9,11 +9,7 @@ public static class Labels
         ["SeriesSettings.Parameter"] = "Параметр", ["SeriesSettings.Start"] = "Начальное значение", ["SeriesSettings.End"] = "Конечное значение",
         ["SeriesSettings.Step"] = "Шаг", ["SeriesSettings.Values"] = "Значения списком (вместо шага)",
         ["SeriesSettings.IterationsPerPoint"] = "Итераций на точку", ["SeriesSettings.ForceTolerance"] = "Сходимость по силам (доля)",
-        ["SeriesParameter.AngleOfAttack"] = "Угол потока α", ["SeriesParameter.Mach"] = "Число Маха", ["SeriesParameter.Reynolds"] = "Число Рейнольдса",
-        ["SeriesParameter.FlapDeflection"] = "Отклонение закрылка", ["SeriesParameter.FlapGap"] = "Зазор закрылка", ["SeriesParameter.FlapOverlap"] = "Перекрытие закрылка",
-        ["SeriesParameter.SlatDeflection"] = "Отклонение предкрылка", ["SeriesParameter.SlatGap"] = "Зазор предкрылка",
         ["Project.SensitivityObjective"] = "Целевая величина",
-        ["DesignObjective.Lift"] = "Cl", ["DesignObjective.Drag"] = "Cd", ["DesignObjective.Moment"] = "Cm", ["DesignObjective.LiftToDrag"] = "Cl/Cd",
         ["HighLiftOptimizationSettings.Goal"] = "Цель", ["HighLiftOptimizationSettings.KeepLift"] = "Не снижать Cl (для Cd и Cl/Cd)",
         ["HighLiftOptimizationSettings.MaxEvaluations"] = "Наибольшее число расчётов", ["HighLiftOptimizationSettings.FlowIterations"] = "Итераций на расчёт",
         ["HighLiftOptimizationSettings.ForceTolerance"] = "Критерий установления сил",
@@ -24,8 +20,6 @@ public static class Labels
         ["OptimizationSettings.BumpsPerSide"] = "Горбов на сторону", ["OptimizationSettings.DesignIterations"] = "Шагов оптимизации",
         ["OptimizationSettings.FlowIterations"] = "Итераций течения на шаг", ["OptimizationSettings.TrustRadius"] = "Радиус доверия, доли хорды",
         ["OptimizationSettings.MaxAmplitude"] = "Наибольшая амплитуда горба, доли хорды", ["OptimizationSettings.Gradient"] = "Градиент",
-        ["OptimizationGoal.MinimizeDrag"] = "Минимум Cd", ["OptimizationGoal.MaximizeLiftToDrag"] = "Максимум Cl/Cd", ["OptimizationGoal.MaximizeLift"] = "Максимум Cl",
-        ["GradientMethod.Adjoint"] = "Сопряжённый метод", ["GradientMethod.FiniteDifferences"] = "Конечные разности",
         // Тело
         ["BodySpec.Name"] = "Имя", ["BodySpec.Zone"] = "Зона стенки", ["BodySpec.Source"] = "Источник геометрии",
         ["BodySpec.NacaCode"] = "Профиль NACA (4/5 цифр, 6-я серия)", ["ContourEditSettings.Handles"] = "Опорных точек", ["ContourEditSettings.Influence"] = "Радиус влияния (доля периметра)", ["BodySpec.PointsPerSide"] = "Точек на сторону",
@@ -214,6 +208,13 @@ public static class Labels
 
     private static readonly Dictionary<string, string> Enums = new()
     {
+        // серии, чувствительность, оптимизация
+        ["SeriesParameter.AngleOfAttack"] = "Угол потока α", ["SeriesParameter.Mach"] = "Число Маха", ["SeriesParameter.Reynolds"] = "Число Рейнольдса",
+        ["SeriesParameter.FlapDeflection"] = "Отклонение закрылка", ["SeriesParameter.FlapGap"] = "Зазор закрылка", ["SeriesParameter.FlapOverlap"] = "Перекрытие закрылка",
+        ["SeriesParameter.SlatDeflection"] = "Отклонение предкрылка", ["SeriesParameter.SlatGap"] = "Зазор предкрылка",
+        ["DesignObjective.Lift"] = "Cl", ["DesignObjective.Drag"] = "Cd", ["DesignObjective.Moment"] = "Cm", ["DesignObjective.LiftToDrag"] = "Cl/Cd",
+        ["OptimizationGoal.MinimizeDrag"] = "Минимум Cd", ["OptimizationGoal.MaximizeLiftToDrag"] = "Максимум Cl/Cd", ["OptimizationGoal.MaximizeLift"] = "Максимум Cl",
+        ["GradientMethod.Adjoint"] = "Сопряжённый метод", ["GradientMethod.FiniteDifferences"] = "Конечные разности",
         ["WallThermal.Adiabatic"] = "Теплоизолированная", ["WallThermal.Temperature"] = "Заданная температура",
         ["WallThermal.HeatFlux"] = "Заданный тепловой поток", ["WallThermal.Convection"] = "Теплоотдача через стенку",
         ["SolidMaterial.Custom"] = "Свой (λ задаётся)", ["SolidMaterial.Steel"] = "Углеродистая сталь (45)",

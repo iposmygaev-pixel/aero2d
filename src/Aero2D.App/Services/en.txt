@@ -42,10 +42,10 @@
 = slat ahead of the main airfoil («High lift» section)
 Укажите on или off.
 = Specify on or off.
-экспорт полей, истории, зондов, распределения по стенке, поляры, серии, чувствительности, оптимизации или сетки
-= export fields, history, probes, wall distribution, polar, series, sensitivity, optimization or mesh
-Укажите вид экспорта и файл: export vtk|csv|hist|probes|wall|polar|series|sensitivity|optimization|msh|su2 ФАЙЛ
-= Specify the export kind and file: export vtk|csv|hist|probes|wall|polar|series|sensitivity|optimization|msh|su2 FILE
+экспорт полей, истории, зондов, распределения по стенке, поляры, серии, чувствительности, оптимизации, температуры твёрдых тел или сетки
+= export fields, history, probes, wall distribution, polar, series, sensitivity, optimization, solid temperature or mesh
+Укажите вид экспорта и файл: export vtk|csv|hist|probes|wall|polar|series|sensitivity|optimization|solid|msh|su2 ФАЙЛ
+= Specify the export kind and file: export vtk|csv|hist|probes|wall|polar|series|sensitivity|optimization|solid|msh|su2 FILE
 записать сетку в формате Gmsh 2.2, SU2 или CGNS (по расширению; в CGNS — и поля решения)
 = write the mesh as Gmsh 2.2, SU2 or CGNS (by extension; CGNS also gets the solution fields)
 Укажите путь к файлу.
@@ -2707,3 +2707,205 @@ h/b, теория
 = An airfoil on springs is the typical section of a wing: plunge h (vertical displacement of the elastic axis) and pitch α about the elastic axis. Non-dimensional parameters: mass ratio μ = m/(πρb²), elastic axis position a (in semichords from midchord, −0.5 is the quarter chord), imbalance x_α (centre of mass behind the axis is positive), squared radius of gyration r_α², frequency ratio ω_h/ω_α. The speed index V* = U/(b·ω_α·√μ) sets the spring stiffness at the given flow speed: the flutter boundary is the lowest V* at which the oscillations start to grow.
 Расчёт ведётся в системе координат, связанной с профилем (как при заданном движении): на каждой внутренней итерации шага по времени положение профиля пересчитывается по текущим аэродинамическим нагрузкам (сильная связь), уравнения конструкции интегрируются той же схемой BDF, что и течение. Начинать удобно со стационарного решения: нагрузки отсчитываются от начального состояния, колебания возбуждаются начальной скоростью кручения α̇₀ = θ₀ω_α. Теория Теодорсена — для тонкого профиля в несжимаемом потоке; при M > 0.3 и на трансзвуке граница флаттера по расчёту ниже (трансзвуковой провал).
 = The solution is computed in a frame attached to the airfoil (as for prescribed motion): at every inner iteration of a time step the airfoil position is updated from the current aerodynamic loads (strong coupling), and the structural equations are integrated with the same BDF scheme as the flow. It is convenient to start from a steady solution: loads are measured from the initial state, and the oscillations are excited by an initial pitch rate α̇₀ = θ₀ω_α. Theodorsen theory applies to a thin airfoil in incompressible flow; at M > 0.3 and in the transonic range the computed flutter boundary is lower (the transonic dip).
+# Этап 35: сопряжённый теплообмен (твёрдые тела в стенках)
+usage:Вт
+= W
+usage:м
+= m
+usage:К
+= K
+usage:М
+= M
+Твёрдые тела (сопряжённый теплообмен)
+= Solids (conjugate heat transfer)
+Твёрдые тела: температура и баланс
+= Solids: temperature and balance
+Твёрдые тела
+= Solids
+Твёрдое тело
+= Solid
+Другие тела
+= Other solids
+Стенка
+= Wall
+Добавить твёрдое тело
+= Add a solid
+Удалить тело
+= Delete the solid
+Сетка тела
+= Solid mesh
+Температура
+= Temperature
+Экспорт CSV…
+= Export CSV…
+Температура твёрдых тел (CSV)…
+= Solid temperature (CSV)…
+Экспорт температуры твёрдых тел
+= Export solid temperature
+Нет расчёта с твёрдым телом.
+= No solution with a solid.
+Сопряжённый теплообмен: теплопроводность внутри стенки (материал, источник тепла, полость)
+= Conjugate heat transfer: conduction inside the wall (material, heat source, cavity)
+Температура твёрдых тел и тепловой баланс сопряжённого теплообмена
+= Solid temperature and the heat balance of conjugate heat transfer
+Сопряжённый теплообмен: внутри стенки решается уравнение теплопроводности (материал, источник тепла, полость с заданной температурой или потоком), на поверхности тела температура и тепловой поток газа и тела совпадают. Сетка тела строится по граням стенки сетки газа (треугольники, сгущение к поверхности).
+= Conjugate heat transfer: the heat conduction equation is solved inside the wall (material, heat source, a cavity with a given temperature or heat flux); on the body surface the temperature and the heat flux of the gas and of the solid are equal. The solid mesh is built on the wall faces of the gas mesh (triangles, clustered towards the surface).
+Нет стенок: постройте сетку (зоны стенок задаются граничными условиями).
+= No walls: build the mesh (wall zones are set by the boundary conditions).
+В стенке «{0}» твёрдого тела нет: стенка считается по своему граничному условию.
+= Wall «{0}» has no solid: the wall uses its own boundary condition.
+Связь газа и тела — итерационная: перед каждой итерацией газа решается задача теплопроводности в теле по текущей температуре газа у стенки, затем газу задаётся поток с тела. Поле скорости сходится раньше теплового баланса; следите за строкой «баланс» в отчёте. Температура тела не сохраняется в проекте: после загрузки она устанавливается заново за несколько сотен итераций.
+= The gas and the solid are coupled iteratively: before every gas iteration the conduction problem in the solid is solved with the current gas temperature at the wall, then the gas gets the heat flux from the solid. The velocity field converges before the heat balance; watch the «balance» line of the report. The solid temperature is not saved in the project: after loading it settles again within a few hundred iterations.
+Твёрдых тел нет: добавьте тело на странице «Постановка → Твёрдые тела» или командой solid on.
+= No solids: add a solid on the «Setup → Solids» page or with the solid on command.
+Нет расчёта: постройте сетку и выполните расчёт (F5) — тела решаются вместе с газом.
+= No solution: build the mesh and run (F5) — the solids are solved together with the gas.
+Твёрдое тело в стенке «{0}» удалено.
+= The solid in wall «{0}» is deleted.
+Сетка тела «{0}»: {1} ячеек, {2} узлов, граней на стенке {3}.
+= Solid mesh «{0}»: {1} cells, {2} nodes, {3} faces on the wall.
+Нет включённых твёрдых тел.
+= No enabled solids.
+нет такой стенки
+= no such wall
+# параметры и отчёт (ядро)
+Твёрдое тело «{0}»
+= Solid «{0}»
+{0} (выключено)
+= {0} (disabled)
+углеродистая сталь
+= carbon steel
+нержавеющая сталь
+= stainless steel
+алюминий
+= aluminium
+медь
+= copper
+титан
+= titanium
+стекло
+= glass
+керамика
+= ceramic
+свой материал
+= custom material
+λ = {0} Вт/(м·К)
+= λ = {0} W/(m·K)
+источник {0} Вт/м
+= source {0} W/m
+полость r = {0} м
+= cavity r = {0} m
+поток {0} Вт/м²
+= flux {0} W/m²
+сетка тела: {0} ячеек, площадь сечения {1} м²
+= solid mesh: {0} cells, cross-section area {1} m²
+температура тела: от {0} до {1} К, средняя {2} К
+= solid temperature: from {0} to {1} K, mean {2} K
+поверхность: T_w от {0} до {1} К; поток в газ {2} Вт/м
+= surface: T_w from {0} to {1} K; heat flow into the gas {2} W/m
+поток из полости {0} Вт/м
+= heat flow from the cavity {0} W/m
+баланс: подведено к телу {0} Вт/м, отдано газу {1} Вт/м, небаланс {2} %
+= balance: supplied to the solid {0} W/m, given to the gas {1} W/m, imbalance {2} %
+средняя температура поверхности {0} К, число Нуссельта Nu = {1}
+= mean surface temperature {0} K, Nusselt number Nu = {1}
+Твёрдых тел нет (solid on — тело внутри стенки).
+= No solids (solid on — a solid inside the wall).
+сопряжённый теплообмен: теплопроводность внутри тела (стенки) — материал, источник тепла, полость с заданной температурой или потоком; report — температура тела и тепловой баланс
+= conjugate heat transfer: conduction inside the body (wall) — material, heat source, a cavity with a given temperature or heat flux; report — solid temperature and heat balance
+Нет расчёта с твёрдым телом: включите тело (solid on) и выполните расчёт
+= No solution with a solid: enable a solid (solid on) and run
+Неизвестный материал: {0}
+= Unknown material: {0}
+Неизвестный параметр твёрдого тела: {0}
+= Unknown solid parameter: {0}
+Твёрдого тела в зоне «{0}» нет
+= Zone «{0}» has no solid
+Твёрдого тела в зоне «{0}» нет: solid on
+= Zone «{0}» has no solid: solid on
+Зона «{0}» — не стенка; стенки: {1}
+= Zone «{0}» is not a wall; walls: {1}
+Нет стенок: постройте сетку
+= No walls: build the mesh
+Сопряжённый теплообмен в осесимметричной постановке не поддерживается
+= Conjugate heat transfer is not supported in axisymmetric cases
+Сопряжённый теплообмен требует вязкого расчёта (теплопроводность газа)
+= Conjugate heat transfer needs a viscous solution (gas heat conduction)
+Сопряжённый теплообмен требует уравнения энергии (включите его на странице «Модели»)
+= Conjugate heat transfer needs the energy equation (enable it on the «Models» page)
+Твёрдое тело: зона «{0}» — не стенка
+= Solid: zone «{0}» is not a wall
+Твёрдое тело задано для одной зоны дважды
+= A solid is set twice for one zone
+Твёрдое тело «{0}»: {1}
+= Solid «{0}»: {1}
+теплопроводность должна быть положительной
+= the conductivity must be positive
+мощность источника должна быть числом
+= the source power must be a number
+радиус полости должен быть положительным
+= the cavity radius must be positive
+температура полости должна быть положительной
+= the cavity temperature must be positive
+тепловой поток полости должен быть числом
+= the cavity heat flux must be a number
+размер ячейки не может быть отрицательным
+= the cell size cannot be negative
+полость выходит за контур тела или слишком близко к нему
+= the cavity crosses the body contour or is too close to it
+Твёрдое тело: нет зоны «{0}» в сетке
+= Solid: no zone «{0}» in the mesh
+# подписи
+Твёрдое тело в стенке
+= Solid inside the wall
+Материал
+= Material
+Теплопроводность λ, Вт/(м·К)
+= Conductivity λ, W/(m·K)
+Источник тепла, Вт/м
+= Heat source, W/m
+Круглая полость
+= Circular cavity
+Радиус полости, м
+= Cavity radius, m
+Центр полости (x, y), м (NaN — центр тела)
+= Cavity centre (x, y), m (NaN — body centroid)
+Условие в полости
+= Cavity condition
+Температура полости, К
+= Cavity temperature, K
+Поток из полости в тело, Вт/м²
+= Heat flux from the cavity into the solid, W/m²
+Размер ячейки внутри тела, м (0 — авто)
+= Cell size inside the solid, m (0 — automatic)
+Свой (λ задаётся)
+= Custom (set λ)
+Углеродистая сталь (45)
+= Carbon steel (45)
+Нержавеющая сталь (16)
+= Stainless steel (16)
+Алюминий (205)
+= Aluminium (205)
+Медь (390)
+= Copper (390)
+Титан (22)
+= Titanium (22)
+Стекло (1.0)
+= Glass (1.0)
+Керамика (2.5)
+= Ceramic (2.5)
+# шаблоны
+Сопряжённый теплообмен: цилиндр с источником тепла
+= Conjugate heat transfer: cylinder with a heat source
+Сопряжённый теплообмен: труба с горячей полостью
+= Conjugate heat transfer: tube with a hot cavity
+Цилиндр с источником тепла (сопряжённый теплообмен)
+= Cylinder with a heat source (conjugate heat transfer)
+Труба с горячей полостью (сопряжённый теплообмен)
+= Tube with a hot cavity (conjugate heat transfer)
+Сплошной медный цилиндр D = 1 м с источником тепла 1000 Вт/м (на единицу длины) в несжимаемом ламинарном потоке, Re = 40, Pr = 0.72, поток 300 К. Теплопроводность в теле решается вместе с газом; в установившемся режиме всё выделенное тепло уходит в газ, температура меди почти одинакова, Nu — как у изотермического цилиндра (3.2–3.4).
+= A solid copper cylinder D = 1 m with a heat source of 1000 W/m (per unit length) in incompressible laminar flow, Re = 40, Pr = 0.72, free stream 300 K. Conduction in the solid is solved together with the gas; at steady state all the generated heat goes into the gas, the copper temperature is almost uniform, and Nu is that of an isothermal cylinder (3.2–3.4).
+Труба из нержавеющей стали (λ = 16 Вт/(м·К)), наружный диаметр 1 м, внутренний 0.6 м; полость поддерживается при 350 К, снаружи — несжимаемый ламинарный поток 300 К, Re = 40. Температура стенки трубы меняется по окружности: передняя кромка холоднее кормы. Сравните с условием «теплоотдача через стенку» той же толщины.
+= A stainless steel tube (λ = 16 W/(m·K)), outer diameter 1 m, inner 0.6 m; the cavity is held at 350 K, outside is incompressible laminar flow at 300 K, Re = 40. The tube wall temperature varies around the circumference: the front is colder than the rear. Compare with the «heat transfer through the wall» condition of the same thickness.
+Формат: solid [on|off] [zone ЗОНА] [material steel|stainless|aluminium|copper|titanium|glass|ceramic] [k λ] [source Вт/м] [cavity R|off] [tcav К] [qcav Вт/м²] [size М] | solid report
+= Format: solid [on|off] [zone ZONE] [material steel|stainless|aluminium|copper|titanium|glass|ceramic] [k λ] [source W/m] [cavity R|off] [tcav K] [qcav W/m²] [size M] | solid report

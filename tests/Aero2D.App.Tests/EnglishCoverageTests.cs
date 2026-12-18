@@ -119,6 +119,10 @@ public class EnglishCoverageTests(ITestOutputHelper output)
                 "it 2", "aeroelastic report", "aeroelastic mu -1", "aeroelastic foo 1", "aeroelastic mu", "aeroelastic vstar 0.9 max 0.2", "it 30",
                 "aeroelastic report", "aeroelastic off", "aeroelastic", "flutter", "aeroelastic on");
             await Visit("template isogai", "set setup.unsteady.steps 2", "mesh", "it 1");
+            await Visit("template cht-tube", "mesh", "it 3", "solid", "solid report", "solid foo 1", "solid material wood", "solid k",
+                "solid k -1", "solid on zone farfield", "solid off", "solid report", "solid on material copper source 100 cavity off", "it 2");
+            await Visit("template cht-cylinder");
+            await Visit("template cylinder-heat-inc", "mesh", "solid report", "solid material steel", "solid on", "set setup.energyequation false");
             await Visit("template cascade-euler", "set unstructured.surfacepoints 60", "set unstructured.maxcellsize 0.2", "mesh", "it 2", "cascade report", "set meshkind ogrid", "mesh");
             logs.Add(w.ConsoleLog);
             if (includeLog) Grab(logs);

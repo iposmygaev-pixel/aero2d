@@ -246,18 +246,22 @@ public sealed class DelaunayMesher
     {
         int t = start >= 0 && _alive[start] ? start : (_alive[_last] ? _last : _alive.IndexOf(true));
         var rnd = 0;
+        int prev = -1;
         for (int steps = 0; steps < 1_000_000; steps++)
         {
             bool moved = false;
             for (int kk = 0; kk < 3; kk++)
             {
                 int k = (kk + rnd) % 3;
+                int nt = _adj[3 * t + k];
+                // ребро, через которое пришли, не проверяется: точка на нём (с ошибкой округления по обе стороны)
+                // иначе гоняла бы поиск между двумя треугольниками
+                if (nt >= 0 && nt == prev) continue;
                 int a = _v[3 * t + k], b = _v[3 * t + (k + 1) % 3];
                 if (Orient(_p[a], _p[b], p) < 0)
                 {
-                    int nt = _adj[3 * t + k];
                     if (nt < 0) return -1;
-                    t = nt; moved = true; break;
+                    prev = t; t = nt; moved = true; break;
                 }
             }
             rnd = (rnd + 1) % 3;

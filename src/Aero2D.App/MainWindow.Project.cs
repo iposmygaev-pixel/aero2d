@@ -173,6 +173,7 @@ public partial class MainWindow
         ["su2"] = ("Экспорт сетки SU2", "", "su2"),
         ["cgns"] = ("Экспорт CGNS (сетка и поля)", "", "cgns"),
         ["flapopt"] = ("Экспорт оптимизации механизации", "_flapopt", "csv"),
+        ["solid"] = ("Экспорт температуры твёрдых тел", "_solid", "csv"),
     };
 
     /// <summary>Экспорт с выбором файла в диалоге.</summary>
@@ -197,6 +198,7 @@ public partial class MainWindow
         if (_p.Mesh == null) return "Нет сетки.";
         if (what is "msh" or "su2" or "vtk" or "cgns") return null;
         if (_p.Solver == null) return "Нет решения.";
+        if (what == "solid" && _p.Solver.Conjugate == null) return "Нет расчёта с твёрдым телом.";
         return _busy ? "Дождитесь окончания расчёта." : null;
     }
 
@@ -212,6 +214,7 @@ public partial class MainWindow
             case "sensitivity": await File.WriteAllTextAsync(path, _p.Sensitivity!.ToCsv(), utf8); break;
             case "optimization": await File.WriteAllTextAsync(path, _p.Optimization!.ToCsv(), utf8); break;
             case "flapopt": await File.WriteAllTextAsync(path, _p.HighLiftOptimization!.ToCsv(), utf8); break;
+            case "solid": await File.WriteAllTextAsync(path, ConjugateReports.ToCsv(_p.Solver!), utf8); break;
             case "msh": MeshImport.WriteGmsh(path, _p.Mesh!); break;
             case "su2": MeshImport.WriteSu2(path, _p.Mesh!); break;
             case "vtk": Fields.ExportVtk(path, _p.Mesh!, _p.Solver); break;

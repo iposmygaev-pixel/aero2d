@@ -200,7 +200,7 @@ public class PropertyLabelsTests
     {
         var raw = new SortedSet<string>(StringComparer.Ordinal);
         int seen = 0;
-        foreach (var tpl in new[] { "subsonic", "pitching", "flutter", "cylinder-re100", "cylinder-heat-inc", "cascade", "rans-sst", "cavity-natural" })
+        foreach (var tpl in new[] { "subsonic", "pitching", "flutter", "cylinder-re100", "cylinder-heat-inc", "cascade", "rans-sst", "cavity-natural", "cht-tube" })
         {
             var w = WindowTests.Create();
             await Run(w, "template " + tpl);

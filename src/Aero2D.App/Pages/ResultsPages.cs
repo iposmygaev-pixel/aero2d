@@ -140,5 +140,6 @@ public partial class MainWindow
         AsyncButton("История невязок и сил (CSV)…", () => Export("hist"));
         AsyncButton("Распределение по стенке (CSV)…", () => Export("wall"));
         AsyncButton("Поляра (CSV)…", () => Export("polar"));
+        if (_p.Solver?.Conjugate != null) AsyncButton("Температура твёрдых тел (CSV)…", () => Export("solid"));
     }
 }

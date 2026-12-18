@@ -119,9 +119,9 @@ public static class SolidCommands
         if (on == true || any)
         {
             if (z == null && on != true) throw new ArgumentException($"Твёрдого тела в зоне «{zone}» нет: solid on");
-            z = Enable(p, zone, z?.Enabled ?? true)!;
-            if (on == true) z.Enabled = true;
-            CopyTo(copy, z);
+            // включение — с уравнением энергии; правка параметров выключенного тела его не включает
+            if (on == true) z = Enable(p, zone, true);
+            CopyTo(copy, z!);
             changed = true;
         }
         return Status(p);

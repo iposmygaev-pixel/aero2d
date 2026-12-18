@@ -150,6 +150,7 @@ public partial class MainWindow
             Log($"Предобуславливатель: ILU(1) с итерации {nk.FillRaisedAt} — переходный этап закончился (невязка течения < 5·10⁻², CFL ≥ 0.2 от наибольшего).");
         var fc = s.Forces();
         Log(string.Create(Ci, $"Cl = {fc.Cl:F5}  Cd = {fc.Cd:F6} (давл. {fc.CdPressure:F6}, трение {fc.CdViscous:F6})  Cm = {fc.Cm:F5}"));
+        if (ConjugateReports.Results(s) is { } cht) Log(cht);
         SetStatus(converged ? "Решение сошлось" : "Расчёт завершён");
         if (_gfx is Gfx.Contours or Gfx.Vectors) ShowResults();
         if (_currentPage is "run" or "forces") ShowPage(_currentPage);
@@ -203,6 +204,7 @@ public partial class MainWindow
         if (s.AeroelasticStop != null) Log(s.AeroelasticStop);
         if (_p.Setup.Aeroelastic.Enabled && AeroelasticReports.Response(s, _p.Setup) is { } aer) Log(aer);
         else if (Reports.Unsteady(s, _p.Setup) is { } rep) Log(rep);
+        if (ConjugateReports.Results(s) is { } cht) Log(cht);
         _animRange = null;
         SetStatus("Нестационарный расчёт завершён");
         if (_gfx is Gfx.Contours or Gfx.Vectors) ShowResults();

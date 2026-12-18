@@ -132,6 +132,7 @@ public partial class MainWindow
         var r = Row();
         r.Children.Add(MakeButton("Температура", () => { _customField = null; _field = FieldKind.Temperature; _gfx = Gfx.Contours; ShowResults(); }));
         r.Children.Add(MakeButton("Сетка тела", PreviewSolidMesh));
+        if (_p.Solver?.Conjugate != null) r.Children.Add(MakeButton("Экспорт CSV…", () => Export("solid")));
         r.Children.Add(MakeButton("Параметры", () => SelectPage("solids")));
     }
 }

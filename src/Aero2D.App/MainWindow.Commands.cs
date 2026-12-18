@@ -119,8 +119,8 @@ public partial class MainWindow
             ApplyHighLift(null);
             return Task.CompletedTask;
         }, refreshPage: true);
-        RegisterCommand("export", "export vtk|csv|hist|probes|wall|polar|series|sensitivity|optimization|msh|su2 ФАЙЛ", "экспорт полей, истории, зондов, распределения по стенке, поляры, серии, чувствительности, оптимизации или сетки", a =>
-            a.Length < 3 ? Say("Укажите вид экспорта и файл: export vtk|csv|hist|probes|wall|polar|series|sensitivity|optimization|msh|su2 ФАЙЛ") : ExportTo(a[1].ToLowerInvariant(), string.Join(' ', a.Skip(2))));
+        RegisterCommand("export", "export vtk|csv|hist|probes|wall|polar|series|sensitivity|optimization|solid|msh|su2 ФАЙЛ", "экспорт полей, истории, зондов, распределения по стенке, поляры, серии, чувствительности, оптимизации, температуры твёрдых тел или сетки", a =>
+            a.Length < 3 ? Say("Укажите вид экспорта и файл: export vtk|csv|hist|probes|wall|polar|series|sensitivity|optimization|solid|msh|su2 ФАЙЛ") : ExportTo(a[1].ToLowerInvariant(), string.Join(' ', a.Skip(2))));
         RegisterCommand("export-mesh", "export-mesh ФАЙЛ.msh|ФАЙЛ.su2|ФАЙЛ.cgns", "записать сетку в формате Gmsh 2.2, SU2 или CGNS (по расширению; в CGNS — и поля решения)", a =>
             a.Length < 2 ? Say("Укажите путь к файлу.") : ExportTo(Path.GetExtension(Rest(a)).ToLowerInvariant() switch { ".su2" => "su2", ".cgns" => "cgns", _ => "msh" }, Rest(a)));
         RegisterCommand("threads", "threads [N]", "число потоков решателя (0 — все ядра)", a =>
@@ -417,6 +417,14 @@ public partial class MainWindow
             catch (Exception e) when (e is ArgumentException or InvalidOperationException) { Log(e.Message); return; }
             Log(msg);
             if (changed) { SetupChanged(); BuildOutline(); }
+        }, refreshPage: true);
+        RegisterCommand("solid", SolidCommands.Usage, SolidCommands.Help, a =>
+        {
+            string msg; bool changed;
+            try { msg = SolidCommands.Run(_p, a, out changed); }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException) { Log(e.Message); return; }
+            Log(msg);
+            if (changed) { _solidPreview = null; SetupChanged(); BuildOutline(); }
         }, refreshPage: true);
         RegisterCommand("flutter", AeroelasticCommands.FlutterUsage, AeroelasticCommands.FlutterHelp, _ =>
         {
