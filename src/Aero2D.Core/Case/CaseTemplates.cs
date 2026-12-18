@@ -236,6 +236,18 @@ public static class CaseTemplates
             "треугольная сетка. Предкрылок снимает пик разрежения у носка основного профиля.",
             () => SlottedFlap("Профиль с предкрылком и закрылком", FlapKind.SingleSlotted, slat: true)));
 
+        Register(new("flutter", "Флаттер профиля (2 степени свободы)",
+            "NACA 0012 на пружинах: изгиб и кручение, μ = 20, упругая ось на 0.4 хорды (a = −0.2), x_α = 0.1, r_α² = 0.24, " +
+            "ω_h/ω_α = 0.4. Несжимаемое невязкое течение, U = 30 м/с, приведённая скорость V* = 0.4 — ниже границы флаттера " +
+            "по теории Теодорсена (V*_F = 0.488): колебания затухают. Увеличьте V* до 0.55 — колебания начнут расти.",
+            () => Flutter()));
+
+        Register(new("isogai", "Флаттер Изоги (случай A), трансзвук",
+            "Типовое сечение Изоги: NACA 64A010, упругая ось на полхорды впереди носка (a = −2), x_α = 1.8, r_α² = 3.48, " +
+            "ω_h/ω_α = 1, μ = 60. M = 0.825, уравнения Эйлера, C-сетка. Классическая задача трансзвукового провала " +
+            "границы флаттера; меняйте V* и M и смотрите, затухают колебания или растут.",
+            () => Isogai()));
+
         Register(new("cascade", "Решётка профилей, несжимаемое невязкое течение",
             "Компрессорная решётка NACA 4410: густота c/s = 1, угол установки 30°, угол потока на входе 40°. Расчётная область — " +
             "один межлопаточный канал с периодическими границами, треугольная сетка, несжимаемый невязкий решатель. " +
@@ -246,6 +258,43 @@ public static class CaseTemplates
             "Та же решётка NACA 4410 (c/s = 1, установка 30°, вход 40°), M₁ = 0.5, уравнения Эйлера, вход — скорость и температура, " +
             "выход — статическое давление. Коэффициент потерь показывает численную диссипацию схемы.",
             () => Cascade(SolverKind.DensityBased)));
+    }
+
+    /// <summary>Профиль с двумя степенями свободы в несжимаемом потоке (параметры учебного примера Теодорсена).</summary>
+    private static Project Flutter()
+    {
+        var p = new Project { Name = "Флаттер NACA 0012 (2 степени свободы)", MeshKind = MeshKind.CGrid };
+        p.Structured.SurfacePoints = 80; p.Structured.NormalLayers = 24; p.Structured.WakePoints = 16;
+        var s = p.Setup;
+        s.Solver = SolverKind.PressureBasedIncompressible; s.Viscous = ViscousModel.Inviscid;
+        s.Material.Density = 1.225; s.Material.Viscosity = 1.79e-5;
+        foreach (var bc in s.Boundaries.Where(x => x.Type == BcType.PressureFarfield)) { bc.Velocity = 30; bc.FlowAngleDeg = 0; }
+        s.Controls.CflMax = 1e4;
+        var a = s.Aeroelastic;
+        a.MassRatio = 20; a.ElasticAxis = -0.2; a.StaticImbalance = 0.1; a.GyrationRadiusSq = 0.24; a.FrequencyRatio = 0.4;
+        a.SpeedIndex = 0.4; a.InitialPitchDeg = 1;
+        AeroelasticCommands.Enable(p, true);
+        s.Unsteady.InnerIterations = 20; s.Unsteady.InnerTolerance = 1e-4;
+        p.IterationsToRun = 200;
+        return p;
+    }
+
+    /// <summary>Случай A Изоги: NACA 64A010, a = −2, x_α = 1.8, r_α² = 3.48, ω_h/ω_α = 1, μ = 60.</summary>
+    private static Project Isogai()
+    {
+        var p = new Project { Name = "Изоги, случай A, M = 0.825", MeshKind = MeshKind.CGrid };
+        p.Bodies[0].NacaCode = "64A010";
+        p.Structured.SurfacePoints = 120; p.Structured.NormalLayers = 32; p.Structured.WakePoints = 20;
+        Flow(p, 0.825, 0);
+        var s = p.Setup;
+        s.Viscous = ViscousModel.Inviscid;
+        var a = s.Aeroelastic;
+        a.MassRatio = 60; a.ElasticAxis = -2; a.StaticImbalance = 1.8; a.GyrationRadiusSq = 3.48; a.FrequencyRatio = 1;
+        a.SpeedIndex = 0.6; a.InitialPitchDeg = 0.5;
+        AeroelasticCommands.Enable(p, true);
+        s.Unsteady.InnerIterations = 20; s.Unsteady.InnerTolerance = 1e-3;
+        p.IterationsToRun = 300;
+        return p;
     }
 
     /// <summary>Компрессорная решётка NACA 4410: c/s = 1, угол установки 30°, угол потока на входе 40°.</summary>

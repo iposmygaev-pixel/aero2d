@@ -45,7 +45,7 @@ public sealed class DiscreteAdjoint
     {
         Solver = solver;
         if (solver.Setup.Unsteady.Enabled) throw new InvalidOperationException("Сопряжённый метод — только для стационарного расчёта");
-        if (solver.Setup.Motion.Enabled) throw new InvalidOperationException("Сопряжённый метод не поддерживает движение тела");
+        if (solver.Setup.BodyMoves) throw new InvalidOperationException("Сопряжённый метод не поддерживает движение тела");
         _second = solver.Setup.Methods.Order == SpatialOrder.Second;
         var g = NodeGraph(solver.Mesh);
         _deps = Balls(g, 2);

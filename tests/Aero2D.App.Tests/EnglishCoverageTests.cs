@@ -115,6 +115,10 @@ public class EnglishCoverageTests(ITestOutputHelper output)
                 "probe spectrum w", "probe plot w", "probe del all", "probe spectrum w");
             await Visit("template cascade", "mesh", "it 3", "cascade", "cascade report", "cascade panel", "panel", "cp", "cascade pitch 0", "cascade foo 1",
                 "cascade pitch", "cascade pitch 1.1 inlet 1.2 outlet 1.6", "cascade report", "cascade off", "cascade", "cascade report", "cascade panel", "cascade on");
+            await Visit("template flutter", "set setup.unsteady.steps 12", "mesh", "flutter", "aeroelastic", "aeroelastic report",
+                "it 2", "aeroelastic report", "aeroelastic mu -1", "aeroelastic foo 1", "aeroelastic mu", "aeroelastic vstar 0.9 max 0.2", "it 30",
+                "aeroelastic report", "aeroelastic off", "aeroelastic", "flutter", "aeroelastic on");
+            await Visit("template isogai", "set setup.unsteady.steps 2", "mesh", "it 1");
             await Visit("template cascade-euler", "set unstructured.surfacepoints 60", "set unstructured.maxcellsize 0.2", "mesh", "it 2", "cascade report", "set meshkind ogrid", "mesh");
             logs.Add(w.ConsoleLog);
             if (includeLog) Grab(logs);

@@ -192,7 +192,7 @@ public static class HighLiftOptimizer
         var errs = o.Validate(p);
         if (errs.Count > 0) throw new InvalidOperationException(string.Join("; ", errs));
         var s = p.Setup;
-        if (s.Unsteady.Enabled || s.Motion.Enabled) throw new InvalidOperationException("Оптимизация — только для стационарного расчёта без движения тела");
+        if (s.Unsteady.Enabled || s.BodyMoves) throw new InvalidOperationException("Оптимизация — только для стационарного расчёта без движения тела");
         var vars = o.Variables.Where(v => v.Enabled).ToArray();
         var pars = vars.Select(v => v.Parameter).ToArray();
         var res = new HighLiftOptimizationResult { Parameters = pars, Goal = o.Goal };

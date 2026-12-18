@@ -1,3 +1,4 @@
+using Aero2D.Core.Aeroelastic;
 using Aero2D.Core.Geometry;
 
 namespace Aero2D.Core.Solvers;
@@ -471,6 +472,11 @@ public sealed class FlowSetup
     public UnsteadySettings Unsteady { get; set; } = new();
     /// <summary>Движение тела (качание, вертикальные колебания) в нестационарном расчёте.</summary>
     public MotionSettings Motion { get; set; } = new();
+    /// <summary>Аэроупругость: профиль с двумя степенями свободы (изгиб и кручение) на пружинах.</summary>
+    public AeroelasticSettings Aeroelastic { get; set; } = new();
+    /// <summary>Тело движется (заданное движение или аэроупругий отклик): расчёт в подвижной системе координат.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool BodyMoves => Motion.Enabled || Aeroelastic.Enabled;
     /// <summary>Критерий сходимости по нормированным невязкам.</summary>
     public double ConvergenceCriterion { get; set; } = 1e-6;
     /// <summary>
@@ -613,6 +619,13 @@ public sealed class FlowSetup
             Need(Unsteady.InnerTolerance >= 0, "Допуск внутренних итераций не может быть отрицательным");
         }
         if (Motion.Enabled) Need(Motion.Frequency >= 0 && double.IsFinite(Motion.Frequency), "Частота колебаний не может быть отрицательной");
+        if (Aeroelastic.Enabled)
+        {
+            Need(!Motion.Enabled, "Заданное движение тела и аэроупругость одновременно не допускаются");
+            Need(!Axisymmetric, "Аэроупругость в осесимметричной постановке не поддерживается");
+            Need(Unsteady.Enabled, "Аэроупругий расчёт — только нестационарный (включите расчёт по времени)");
+            e.AddRange(Aeroelastic.Validate());
+        }
         Need(ConvergenceCriterion >= 0, "Критерий сходимости не может быть отрицательным");
         Need(ForceTolerance >= 0, "Допуск сходимости по силам не может быть отрицательным");
         Need(ForceWindow >= 1, "Окно сходимости по силам — не меньше 1 итерации");

@@ -166,6 +166,10 @@ public partial class MainWindow
         if (mo.Enabled)
             Log(string.Create(Ci, $"Движение тела: качание θ₀ = {mo.PitchAmplitudeDeg}° вокруг ({mo.Pivot.X:G4}; {mo.Pivot.Y:G4}), h₀ = {mo.PlungeAmplitude:G4} м, " +
                 $"f = {mo.Frequency:G4} Гц, k = {mo.ReducedFrequency(_p.Setup.Reference.Length, _p.Setup.Reference.Velocity):G3}, {1 / (mo.Frequency * u.TimeStep):F1} шагов на период"));
+        var ae = _p.Setup.Aeroelastic;
+        if (ae.Enabled)
+            Log(string.Create(Ci, $"Аэроупругость: μ = {ae.MassRatio:G4}, a = {ae.ElasticAxis:G4}, x_α = {ae.StaticImbalance:G4}, r_α² = {ae.GyrationRadiusSq:G4}, ω_h/ω_α = {ae.FrequencyRatio:G4}, V* = {ae.SpeedIndex:G4}") +
+                (s.Structure != null ? " (продолжение)" : string.Create(Ci, $", возмущение θ₀ = {ae.InitialPitchDeg:G3}°")));
         Log("  шаг    время, с  внутр.         Cl         Cd");
         int offset = _itOffset;
         var sw = Stopwatch.StartNew();
@@ -196,7 +200,9 @@ public partial class MainWindow
         });
         RefreshResidualPlot(); RefreshForcePlot();
         Log(string.Create(Ci, $"Выполнено шагов: {s.TimeStepIndex}, t = {s.PhysicalTime:G6} с ({sw.Elapsed.TotalSeconds:F1} с)."));
-        if (Reports.Unsteady(s, _p.Setup) is { } rep) Log(rep);
+        if (s.AeroelasticStop != null) Log(s.AeroelasticStop);
+        if (_p.Setup.Aeroelastic.Enabled && AeroelasticReports.Response(s, _p.Setup) is { } aer) Log(aer);
+        else if (Reports.Unsteady(s, _p.Setup) is { } rep) Log(rep);
         _animRange = null;
         SetStatus("Нестационарный расчёт завершён");
         if (_gfx is Gfx.Contours or Gfx.Vectors) ShowResults();

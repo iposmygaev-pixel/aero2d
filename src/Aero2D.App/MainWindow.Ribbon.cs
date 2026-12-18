@@ -126,6 +126,7 @@ public partial class MainWindow
         g.Large("bc", "Граничные условия", "Условия на зонах границы", () => SelectPage("bc"));
         g.Large("reference", "Опорные величины", "Опорные величины для коэффициентов", () => SelectPage("reference"));
         g.Large("motion", "Движение тела", "Качание и вертикальные колебания тела (нестационарный расчёт)", () => SelectPage("motion"));
+        g.Large("aeroelastic", "Аэроупругость", "Профиль на пружинах (изгиб и кручение): флаттер по расчёту и по теории Теодорсена", () => SelectPage("aeroelastic"));
 
         // ---- Решение ----
         t = r.Tab("Решение");
@@ -177,6 +178,7 @@ public partial class MainWindow
         g = t.Group("Отчёты");
         g.Large("forces", "Силы и моменты", "Cl, Cd, Cm, составляющие давления и трения", () => SelectPage("forces"));
         g.Large("cascade", "Решётка", "Характеристики решётки: углы входа и выхода, поворот потока, потери, повышение давления", () => SelectPage("cascade-report"));
+        g.Large("aeroelastic", "Аэроупругость", "Аэроупругий отклик: частота и демпфирование колебаний, сравнение с теорией", () => SelectPage("aeroelastic-report"));
         g.Large("export", "Экспорт", "VTK, CSV", () => SelectPage("export"));
         g.Large("image", "Изображение", "Сохранить текущий вид в PNG (Ctrl+P)", A(SaveImage));
 

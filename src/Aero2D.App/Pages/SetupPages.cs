@@ -441,7 +441,7 @@ public partial class MainWindow
             Note(string.Create(Ci, $"Приведённая частота k = ωL/(2U) = {k:G3}; период {1 / Math.Max(m.Frequency, 1e-12):G4} с = {rf.Velocity / Math.Max(m.Frequency, 1e-12) / rf.Length:G4} L/U.") +
                 " Квазистационарный режим — k < 0.05, сильная нестационарность — k > 0.2.", false);
         var problems = new List<string>();
-        if (s.Solver != SolverKind.DensityBased) problems.Add("нужен решатель на основе плотности (сжимаемый)");
+        if (s.Aeroelastic.Enabled) problems.Add("выключите аэроупругость (заданное движение и аэроупругость несовместимы)");
         var bad = s.Boundaries.Where(b => b.Type is not (BcType.Wall or BcType.PressureFarfield or BcType.Symmetry)).Select(b => b.Zone).ToList();
         if (bad.Count > 0) problems.Add("допустимы только стенка, дальнее поле и симметрия (зоны: " + string.Join(", ", bad) + ")");
         if (!s.Unsteady.Enabled) problems.Add("включите нестационарный расчёт (страница «Время»)");

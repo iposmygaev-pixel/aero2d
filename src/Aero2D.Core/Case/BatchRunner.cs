@@ -130,6 +130,8 @@ public sealed partial class BatchRunner
             Say(string.Create(Ci, $"Расчёт: {s.TimeStepIndex} шагов по времени, t = {s.PhysicalTime:G6} с, за {(DateTime.UtcNow - t0).TotalSeconds:F1} с"));
             var fu = s.Forces();
             Say(string.Create(Ci, $"  Cl = {fu.Cl:F5}  Cd = {fu.Cd:F6}  Cm = {fu.Cm:F5}"));
+            if (s.AeroelasticStop != null) Say(s.AeroelasticStop);
+            if (AeroelasticReports.Response(s, Project.Setup) is { } ar) Say(ar);
             return;
         }
         bool conv = s.Run(n, (it, r) => { Progress(0, it, r); return true; }, Cancellation);

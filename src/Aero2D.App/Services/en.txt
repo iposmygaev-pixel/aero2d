@@ -2515,3 +2515,195 @@ Cl по среднему потоку = {0}, циркуляция Γ/(W₁·c) =
 = Cascade: Hess–Smith panel method with a periodic kernel (an infinite row of blades spaced by s), incompressible potential flow without a boundary layer. The inlet flow angle comes from the condition of zone «inlet», the pitch — from the cascade settings.
 Углы — средние по расходу в сечениях входа и выхода, давление — среднее по площади. Коэффициент потерь ω = (p₀₁ − p₀₂)/(p₀₁ − p₁): в невязком расчёте — мера численной диссипации, в вязком — профильные потери. Cl и Cd — по среднему (векторно) потоку W_m = (W₁ + W₂)/2, отнесённые к ½ρ₁W_m²·c. На графике по стенке Cp отсчитывается от давления перед решёткой p₁ и отнесено к ½ρ₁W₁².
 = Angles are mass-averaged over the inlet and outlet sections, pressure is area-averaged. Loss coefficient ω = (p₀₁ − p₀₂)/(p₀₁ − p₁): in an inviscid solution it measures numerical dissipation, in a viscous one — profile losses. Cl and Cd refer to the (vector) mean flow W_m = (W₁ + W₂)/2 and are based on ½ρ₁W_m²·c. On the wall plot Cp is measured from the pressure ahead of the cascade p₁ and referred to ½ρ₁W₁².
+
+# Этап 34: аэроупругость, профиль с двумя степенями свободы
+Аэроупругость
+= Aeroelasticity
+Аэроупругость (2 степени свободы)
+= Aeroelasticity (2 degrees of freedom)
+Аэроупругий отклик
+= Aeroelastic response
+Шаг по частоте моды
+= Time step from mode frequency
+Диаграмма V–g
+= V–g diagram
+Отклик по времени
+= Response in time
+Отчёт
+= Report
+Силы по времени
+= Forces in time
+Параметры
+= Parameters
+Профиль на пружинах (изгиб и кручение): флаттер по расчёту и по теории Теодорсена
+= Airfoil on springs (plunge and pitch): flutter from the solution and from Theodorsen theory
+Аэроупругий отклик: частота и демпфирование колебаний, сравнение с теорией
+= Aeroelastic response: frequency and damping of the oscillations, comparison with theory
+Относительная масса μ
+= Mass ratio μ
+Упругая ось a, полухорд от середины
+= Elastic axis a, semichords from midchord
+Дисбаланс x_α, полухорд
+= Static imbalance x_α, semichords
+Квадрат радиуса инерции r_α²
+= Squared radius of gyration r_α²
+Отношение частот ω_h/ω_α
+= Frequency ratio ω_h/ω_α
+Приведённая скорость V*
+= Speed index V*
+Демпфирование изгиба ζ_h
+= Plunge damping ζ_h
+Демпфирование кручения ζ_α
+= Pitch damping ζ_α
+Начальное возмущение кручения θ₀, °
+= Initial pitch disturbance θ₀, °
+Начальное возмущение изгиба h₀/b
+= Initial plunge disturbance h₀/b
+Предельный угол кручения, °
+= Pitch angle limit, °
+Нагрузки от начального состояния
+= Loads relative to the initial state
+Флаттер профиля (2 степени свободы)
+= Airfoil flutter (2 degrees of freedom)
+Флаттер Изоги (случай A), трансзвук
+= Isogai flutter (case A), transonic
+Флаттер NACA 0012 (2 степени свободы)
+= NACA 0012 flutter (2 degrees of freedom)
+Изоги, случай A, M = {0}
+= Isogai, case A, M = {0}
+NACA 0012 на пружинах: изгиб и кручение, μ = 20, упругая ось на 0.4 хорды (a = −0.2), x_α = 0.1, r_α² = 0.24, ω_h/ω_α = 0.4. Несжимаемое невязкое течение, U = 30 м/с, приведённая скорость V* = 0.4 — ниже границы флаттера по теории Теодорсена (V*_F = 0.488): колебания затухают. Увеличьте V* до 0.55 — колебания начнут расти.
+= NACA 0012 on springs: plunge and pitch, μ = 20, elastic axis at 0.4 chord (a = −0.2), x_α = 0.1, r_α² = 0.24, ω_h/ω_α = 0.4. Incompressible inviscid flow, U = 30 m/s, speed index V* = 0.4 — below the flutter boundary of Theodorsen theory (V*_F = 0.488): the oscillations decay. Raise V* to 0.55 and they start to grow.
+Типовое сечение Изоги: NACA 64A010, упругая ось на полхорды впереди носка (a = −2), x_α = 1.8, r_α² = 3.48, ω_h/ω_α = 1, μ = 60. M = 0.825, уравнения Эйлера, C-сетка. Классическая задача трансзвукового провала границы флаттера; меняйте V* и M и смотрите, затухают колебания или растут.
+= Isogai typical section: NACA 64A010, elastic axis half a chord ahead of the leading edge (a = −2), x_α = 1.8, r_α² = 3.48, ω_h/ω_α = 1, μ = 60. M = 0.825, Euler equations, C-mesh. The classic transonic dip of the flutter boundary; change V* and M and see whether the oscillations decay or grow.
+аэроупругость: профиль с двумя степенями свободы (изгиб и кручение) — относительная масса, упругая ось, дисбаланс, радиус инерции, отношение частот, приведённая скорость V*, демпфирование, начальное возмущение; report — отклик по расчёту
+= aeroelasticity: airfoil with two degrees of freedom (plunge and pitch) — mass ratio, elastic axis, imbalance, radius of gyration, frequency ratio, speed index V*, damping, initial disturbance; report — response from the solution
+флаттер по теории Теодорсена: граница V*_F (k-метод), модель Вагнера–Джонса, дивергенция, моды p-k-метода
+= flutter by Theodorsen theory: boundary V*_F (k method), Wagner–Jones model, divergence, p-k modes
+Аэроупругость выключена (aeroelastic on — включить).
+= Aeroelasticity is off (aeroelastic on to enable).
+Аэроупругость: μ = {0}, a = {1}, x_α = {2}, r_α² = {3}, ω_h/ω_α = {4}, V* = {5}, ζ_h = {6}, ζ_α = {7}; шаг по времени {8} с
+= Aeroelasticity: μ = {0}, a = {1}, x_α = {2}, r_α² = {3}, ω_h/ω_α = {4}, V* = {5}, ζ_h = {6}, ζ_α = {7}; time step {8} s
+Аэроупругость: μ = {0}, a = {1}, x_α = {2}, r_α² = {3}, ω_h/ω_α = {4}, V* = {5}
+= Aeroelasticity: μ = {0}, a = {1}, x_α = {2}, r_α² = {3}, ω_h/ω_α = {4}, V* = {5}
+(продолжение)
+= (continued)
+возмущение θ₀ = {0}°
+= disturbance θ₀ = {0}°
+Аэроупругость: {0}
+= Aeroelasticity: {0}
+Нет аэроупругого расчёта: включите аэроупругость (aeroelastic on) и выполните расчёт
+= No aeroelastic solution: enable aeroelasticity (aeroelastic on) and run the solver
+Записано меньше 10 шагов — отклик не оценивается
+= Fewer than 10 steps recorded — the response is not estimated
+Неизвестный параметр аэроупругости: {0}
+= Unknown aeroelastic parameter: {0}
+Формат: aeroelastic [on|off] [mu μ] [a A] [xa Xα] [r2 R²] [sigma ωh/ωα] [vstar V*] [zh ζh] [za ζα] [pitch0 ГРАД] [plunge0 h/b] [max ГРАД] | aeroelastic report
+= Format: aeroelastic [on|off] [mu μ] [a A] [xa Xα] [r2 R²] [sigma ωh/ωα] [vstar V*] [zh ζh] [za ζα] [pitch0 DEG] [plunge0 h/b] [max DEG] | aeroelastic report
+Относительная масса μ должна быть положительной
+= The mass ratio μ must be positive
+Квадрат радиуса инерции r_α² должен быть положительным
+= The squared radius of gyration r_α² must be positive
+Нужно x_α² < r_α²: момент инерции относительно центра масс должен быть положительным
+= x_α² < r_α² is required: the moment of inertia about the centre of mass must be positive
+Отношение частот ω_h/ω_α должно быть положительным
+= The frequency ratio ω_h/ω_α must be positive
+Приведённая скорость V* должна быть положительной
+= The speed index V* must be positive
+Положение упругой оси и дисбаланс должны быть числами
+= The elastic axis position and the imbalance must be numbers
+Демпфирование — от 0 до 1
+= Damping must be from 0 to 1
+Начальное возмущение должно быть числом
+= The initial disturbance must be a number
+Предельный угол кручения не может быть отрицательным
+= The pitch angle limit cannot be negative
+Заданное движение тела и аэроупругость одновременно не допускаются
+= Prescribed body motion and aeroelasticity cannot be used together
+Аэроупругость в осесимметричной постановке не поддерживается
+= Aeroelasticity is not supported in axisymmetric problems
+Аэроупругий расчёт — только нестационарный (включите расчёт по времени)
+= An aeroelastic run must be unsteady (enable time-accurate calculation)
+выключите аэроупругость (заданное движение и аэроупругость несовместимы)
+= disable aeroelasticity (prescribed motion and aeroelasticity are incompatible)
+Аэроупругий расчёт разошёлся. Уменьшите шаг по времени.
+= The aeroelastic run diverged. Reduce the time step.
+Угол кручения превысил {0}° (t = {1} с): колебания растут — флаттер. Расчёт остановлен.
+= The pitch angle exceeded {0}° (t = {1} s): the oscillations grow — flutter. The run is stopped.
+Угол кручения превысил {0}° (t = {1} с): колебания растут — флаттер. Расчёт остановлен
+= The pitch angle exceeded {0}° (t = {1} s): the oscillations grow — flutter. The run is stopped
+Угол кручения превысил {0}° (t = {1} с): колебания растут
+= The pitch angle exceeded {0}° (t = {1} s): the oscillations grow
+флаттер
+= flutter
+Расчёт остановлен
+= The run is stopped
+Флаттер по теории Теодорсена (несжимаемый поток, тонкий профиль):
+= Flutter by Theodorsen theory (incompressible flow, thin airfoil):
+Сечение: b = {0} м, упругая ось на {1} хорды, m = {2} кг/м, I_α = {3} кг·м, f_h = {4} Гц, f_α = {5} Гц; связанные частоты в пустоте {6} и {7} Гц
+= Section: b = {0} m, elastic axis at {1} chord, m = {2} kg/m, I_α = {3} kg·m, f_h = {4} Hz, f_α = {5} Hz; coupled frequencies in vacuum {6} and {7} Hz
+граница флаттера: V*_F = {0} (U/(bω_α) = {1}), k_F = {2}, ω/ω_α = {3}; при этой конструкции U_F = {4} м/с
+= flutter boundary: V*_F = {0} (U/(bω_α) = {1}), k_F = {2}, ω/ω_α = {3}; for this structure U_F = {4} m/s
+флаттер (k-метод) до V* = 10 не найден
+= no flutter (k method) up to V* = 10
+модель Вагнера–Джонса: {0} при V* = {1}, ω/ω_α = {2}
+= Wagner–Jones model: {0} at V* = {1}, ω/ω_α = {2}
+дивергенция
+= divergence
+статической дивергенции нет (упругая ось впереди четверти хорды)
+= no static divergence (the elastic axis is ahead of the quarter chord)
+дивергенция (квазистационарно): V*_D = {0}, U_D = {1} м/с
+= divergence (quasi-steady): V*_D = {0}, U_D = {1} m/s
+при V* = {0}: моды p-k-метода — ζ = {1}, f = {2} Гц; ζ = {3}, f = {4} Гц — устойчиво
+= at V* = {0}: p-k modes — ζ = {1}, f = {2} Hz; ζ = {3}, f = {4} Hz — stable
+при V* = {0}: моды p-k-метода — ζ = {1}, f = {2} Гц; ζ = {3}, f = {4} Гц — неустойчиво (флаттер)
+= at V* = {0}: p-k modes — ζ = {1}, f = {2} Hz; ζ = {3}, f = {4} Hz — unstable (flutter)
+Аэроупругий отклик за {0} с: α от {1} до {2}°, h от {3} до {4} м
+= Aeroelastic response over {0} s: α from {1} to {2}°, h from {3} to {4} m
+кручение: f = {0} Гц, ζ = {1}
+= pitch: f = {0} Hz, ζ = {1}
+изгиб: f = {0} Гц, ζ = {1}
+= plunge: f = {0} Hz, ζ = {1}
+кручение: мало экстремумов для оценки
+= pitch: too few extrema for an estimate
+изгиб: мало экстремумов для оценки
+= plunge: too few extrema for an estimate
+колебания растут (флаттер)
+= the oscillations grow (flutter)
+колебания затухают
+= the oscillations decay
+Теория (p-k): наименее демпфированная мода f = {0} Гц, ζ = {1}
+= Theory (p-k): least damped mode f = {0} Hz, ζ = {1}
+Аэроупругость включена: нестационарный расчёт, шаг {0} с ({1} шагов — 6 периодов наименее демпфированной моды).
+= Aeroelasticity enabled: unsteady run, time step {0} s ({1} steps — 6 periods of the least damped mode).
+Аэроупругость выключена.
+= Aeroelasticity disabled.
+Шаг по времени {0} с — {1} шагов на период наименее демпфированной моды — мало, нажмите «Шаг по частоте моды».
+= Time step {0} s — {1} steps per period of the least damped mode — too few, press «Time step from mode frequency».
+Шаг по времени {0} с — {1} шагов на период наименее демпфированной моды.
+= Time step {0} s — {1} steps per period of the least damped mode.
+Допустимы только стенка, дальнее поле и симметрия (зоны: {0}).
+= Only wall, far field and symmetry are allowed (zones: {0}).
+k-метод: флаттер при V* = {0} (U/(bω_α) = {1}), k = {2}, ω/ω_α = {3}.
+= k method: flutter at V* = {0} (U/(bω_α) = {1}), k = {2}, ω/ω_α = {3}.
+Диаграмма V–g (k-метод): флаттер при V* = {0}, ω/ω_α = {1}
+= V–g diagram (k method): flutter at V* = {0}, ω/ω_α = {1}
+Диаграмма V–g (k-метод): флаттера нет
+= V–g diagram (k method): no flutter
+g, ветвь {0}
+= g, branch {0}
+ω/ω_α, ветвь {0}
+= ω/ω_α, branch {0}
+текущая V*
+= current V*
+α, теория
+= α, theory
+h/b, теория
+= h/b, theory
+Аэроупругость выключена: включите её на странице «Постановка → Аэроупругость» или командой aeroelastic on.
+= Aeroelasticity is off: enable it on the «Setup → Aeroelasticity» page or with the aeroelastic on command.
+Нет расчёта отклика: постройте сетку, получите стационарное решение и запустите нестационарный расчёт (F6).
+= No response yet: build the mesh, obtain a steady solution and start the unsteady run (F6).
+Профиль на пружинах — типовое сечение крыла: изгиб h (вертикальное смещение упругой оси) и кручение α вокруг упругой оси. Безразмерные параметры: относительная масса μ = m/(πρb²), положение упругой оси a (в полухордах от середины хорды, −0.5 — четверть хорды), дисбаланс x_α (центр масс за осью — положительно), квадрат радиуса инерции r_α², отношение частот ω_h/ω_α. Приведённая скорость V* = U/(b·ω_α·√μ) задаёт жёсткость пружин при данной скорости потока: граница флаттера — наименьшая V*, при которой колебания начинают расти.
+= An airfoil on springs is the typical section of a wing: plunge h (vertical displacement of the elastic axis) and pitch α about the elastic axis. Non-dimensional parameters: mass ratio μ = m/(πρb²), elastic axis position a (in semichords from midchord, −0.5 is the quarter chord), imbalance x_α (centre of mass behind the axis is positive), squared radius of gyration r_α², frequency ratio ω_h/ω_α. The speed index V* = U/(b·ω_α·√μ) sets the spring stiffness at the given flow speed: the flutter boundary is the lowest V* at which the oscillations start to grow.
+Расчёт ведётся в системе координат, связанной с профилем (как при заданном движении): на каждой внутренней итерации шага по времени положение профиля пересчитывается по текущим аэродинамическим нагрузкам (сильная связь), уравнения конструкции интегрируются той же схемой BDF, что и течение. Начинать удобно со стационарного решения: нагрузки отсчитываются от начального состояния, колебания возбуждаются начальной скоростью кручения α̇₀ = θ₀ω_α. Теория Теодорсена — для тонкого профиля в несжимаемом потоке; при M > 0.3 и на трансзвуке граница флаттера по расчёту ниже (трансзвуковой провал).
+= The solution is computed in a frame attached to the airfoil (as for prescribed motion): at every inner iteration of a time step the airfoil position is updated from the current aerodynamic loads (strong coupling), and the structural equations are integrated with the same BDF scheme as the flow. It is convenient to start from a steady solution: loads are measured from the initial state, and the oscillations are excited by an initial pitch rate α̇₀ = θ₀ω_α. Theodorsen theory applies to a thin airfoil in incompressible flow; at M > 0.3 and in the transonic range the computed flutter boundary is lower (the transonic dip).

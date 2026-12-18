@@ -120,13 +120,13 @@ public sealed partial class FvSolver
         F.Clear();
         double p = Flow.MomentumPressure(q);
         F[1] = p * nx; F[2] = p * ny;
-        if (_frameOn) F[3] = p * (vg.X * nx + vg.Y * ny);
+        if (_frameOn && Flow.IsCompressible) F[3] = p * (vg.X * nx + vg.Y * ny);
     }
 
     /// <summary>
     /// Невязкий поток через грань. В подвижной системе: состояния переводятся в систему грани (u − v_g),
     /// поток считается обычной схемой и возвращается к абсолютным переменным (преобразование Галилея):
-    /// импульс + ṁ·v_g, энергия + F_имп·v_g + ½|v_g|²·ṁ. Возвращает спектральный радиус (по относительной скорости),
+    /// импульс + ṁ·v_g, энергия + F_имп·v_g + ½|v_g|²·ṁ (у несжимаемой модели ṁ — объёмный поток, энергии нет). Возвращает спектральный радиус (по относительной скорости),
     /// если <paramref name="lambda"/>.
     /// </summary>
     private double ConvectiveFlux(int f, IBoundaryHandler? bh, Span<double> qL, Span<double> qR, double nx, double ny, Span<double> F, bool lambda)
@@ -143,9 +143,11 @@ public sealed partial class FvSolver
         else
         {
             NumericalFlux(qL, qR, nx, ny, F);
-            double m = F[0], fu = F[1], fv = F[2];
+            // несжимаемая модель: «массовый» поток — объёмный (F₀/β), переменные кинематические, температура
+            // переносится относительной скоростью и поправки не требует
+            double m = Flow.MassFlux(F), fu = F[1], fv = F[2];
             F[1] += m * vg.X; F[2] += m * vg.Y;
-            F[3] += fu * vg.X + fv * vg.Y + 0.5 * (vg.X * vg.X + vg.Y * vg.Y) * m;
+            if (Flow.IsCompressible) F[3] += fu * vg.X + fv * vg.Y + 0.5 * (vg.X * vg.X + vg.Y * vg.Y) * m;
         }
         double lam = lambda ? Math.Max(Flow.SpectralRadius(qL, nx, ny), Flow.SpectralRadius(qR, nx, ny)) : 0;
         qL[1] += vg.X; qL[2] += vg.Y; qR[1] += vg.X; qR[2] += vg.Y;

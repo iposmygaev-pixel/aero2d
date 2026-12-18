@@ -410,6 +410,19 @@ public partial class MainWindow
             Log(msg);
             if (changed) CascadeChanged(null);
         }, refreshPage: true);
+        RegisterCommand("aeroelastic", AeroelasticCommands.Usage, AeroelasticCommands.Help, a =>
+        {
+            string msg; bool changed;
+            try { msg = AeroelasticCommands.Run(_p, a, out changed); }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException) { Log(e.Message); return; }
+            Log(msg);
+            if (changed) { SetupChanged(); BuildOutline(); }
+        }, refreshPage: true);
+        RegisterCommand("flutter", AeroelasticCommands.FlutterUsage, AeroelasticCommands.FlutterHelp, _ =>
+        {
+            try { Log(AeroelasticCommands.Flutter(_p)); PlotVg(); }
+            catch (ArgumentException e) { Log(e.Message); }
+        });
         RegisterCommand("contour", "contour <поле>", "контуры: " + string.Join(", ", ContourFields.Keys) + " или имя поля пользователя (calc)", a =>
         {
             if (a.Length > 1 && FindCustom(a[1]) is { } cf) { ShowCustom(cf.Name); return; }

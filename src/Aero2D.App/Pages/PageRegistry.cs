@@ -70,6 +70,7 @@ public partial class MainWindow
         RegisterPagePrefix("bc:", PageBcZone);
         RegisterPage(PageReference, "reference");
         RegisterPage(PageMotion, "motion");
+        RegisterPage(PageAeroelastic, "aeroelastic");
         // Решение
         RegisterPage(PageMethods, "solution", "methods");
         RegisterPage(PageControls, "controls");
@@ -97,6 +98,7 @@ public partial class MainWindow
         RegisterPage(PageResiduals, "residuals");
         RegisterPage(PageForces, "reports", "forces");
         RegisterPage(PageCascadeReport, "cascade-report");
+        RegisterPage(PageAeroelasticReport, "aeroelastic-report");
         RegisterPage(PageExport, "export");
         RegisterPage(PageReport, "report");
         RegisterPage(PageCompare, "compare");
@@ -141,7 +143,8 @@ public partial class MainWindow
                     .Select(z => new OutlineNode(z, "bc:" + z) { Info = BcShort(s.Bc(z)?.Type) }),
             },
             new OutlineNode("Опорные величины", "reference"),
-            new OutlineNode("Движение тела", "motion") { Info = s.Motion.Enabled ? "качание" : null });
+            new OutlineNode("Движение тела", "motion") { Info = s.Motion.Enabled ? "качание" : null },
+            new OutlineNode("Аэроупругость", "aeroelastic") { Info = s.Aeroelastic.Enabled ? string.Create(Ci, $"V* = {s.Aeroelastic.SpeedIndex:G3}") : null });
         yield return new OutlineNode("Решение", "solution",
             new OutlineNode("Методы", "methods"),
             new OutlineNode("Управление", "controls"),
@@ -172,6 +175,7 @@ public partial class MainWindow
             new OutlineNode("Отчёты", "reports",
                 new OutlineNode("Силы и моменты", "forces"),
                 new OutlineNode("Решётка", "cascade-report") { Info = _p.IsCascade ? (_p.Solver != null ? "есть" : null) : "выкл." },
+                new OutlineNode("Аэроупругость", "aeroelastic-report") { Info = s.Aeroelastic.Enabled ? (_p.Solver is { AeroelasticHistory.Count: > 0 } ? "есть" : null) : "выкл." },
                 new OutlineNode("Интегралы", "integrals"),
                 new OutlineNode("Отчёт HTML/PDF", "report"),
                 new OutlineNode("Сравнение", "compare") { Info = _comparison != null ? "B" : null },
@@ -279,7 +283,7 @@ public partial class MainWindow
         {
             "geometry" => "airfoil", "cascade" => "cascade", "cascade-report" => "cascade", "mesh" => "show-mesh", "mesh-quality" => "mesh-quality", "zones" => "zones", "adapt" => "adapt",
             "setup" => "general", "general" => "general", "models" => "models", "materials" => "material",
-            "bc" => "bc", "reference" => "reference", "motion" => "motion",
+            "bc" => "bc", "reference" => "reference", "motion" => "motion", "aeroelastic" => "aeroelastic", "aeroelastic-report" => "aeroelastic",
             "solution" => "run", "methods" => "methods", "controls" => "controls", "monitors" => "monitors", "unsteady" => "unsteady",
             "init" => "init", "run" => "run", "polar" => "polar", "panel" => "panel",
             "results" => "contours", "graphics" => "view-graphics", "show-mesh" => "show-mesh", "contours" => "contours",
@@ -374,7 +378,7 @@ public partial class MainWindow
 
     private TextBlock Note(string text, bool dim = true)
     {
-        var t = new TextBlock { Text = Loc.T(text), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2) }
+        var t = new TextBlock { Text = Loc.Lines(text), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2) }
             .Res(TextBlock.ForegroundProperty, dim ? "A2DDimText" : "A2DText");
         TaskPanel.Children.Add(t);
         return t;

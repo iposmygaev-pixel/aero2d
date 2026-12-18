@@ -113,7 +113,7 @@ public static class ShapeOptimizer
         if (errs.Count > 0) throw new InvalidOperationException(string.Join("; ", errs));
         if (p.Mesh == null) throw new InvalidOperationException("Сначала постройте сетку");
         var s = p.Setup;
-        if (s.Unsteady.Enabled || s.Motion.Enabled) throw new InvalidOperationException("Оптимизация — только для стационарного расчёта без движения тела");
+        if (s.Unsteady.Enabled || s.BodyMoves) throw new InvalidOperationException("Оптимизация — только для стационарного расчёта без движения тела");
         var baseSolver0 = new FvSolver(p.Mesh, s);
         string zone = string.IsNullOrEmpty(o.Zone) ? baseSolver0.ForceZoneNames().OrderBy(z => z).FirstOrDefault() ?? "wall" : o.Zone;
         var shape = new ShapeParameterization(p.Mesh, zone, o.BumpsPerSide);

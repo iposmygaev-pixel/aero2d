@@ -141,6 +141,7 @@ public static class Labels
         ["Material.SutherlandMu0"] = "Сазерленд: μ₀, Па·с", ["Material.Prandtl"] = "Число Прандтля",
         ["Material.TurbulentPrandtl"] = "Турбулентное число Прандтля", ["Material.Density"] = "Плотность (несжим.), кг/м³",
         // ГУ
+        ["BoundaryCondition.MassFlux"] = "Плотность потока массы G, кг/(с·м²)",
         ["BoundaryCondition.Zone"] = "Зона", ["BoundaryCondition.Type"] = "Тип условия",
         ["BoundaryCondition.Mach"] = "Число Маха", ["BoundaryCondition.Pressure"] = "Давление (статич.), Па",
         ["BoundaryCondition.Temperature"] = "Температура, К", ["BoundaryCondition.Velocity"] = "Скорость, м/с",
@@ -188,6 +189,22 @@ public static class Labels
         ["AppSettings.AutosaveMinutes"] = "Автосохранение, мин (0 — выкл.)",
         // Проект
         ["Project.Name"] = "Имя проекта", ["Project.MeshKind"] = "Тип сетки", ["Project.IterationsToRun"] = "Число итераций",
+        ["UnsteadySettings.Enabled"] = "Нестационарный расчёт", ["UnsteadySettings.TimeStep"] = "Шаг по времени, с",
+        ["UnsteadySettings.Steps"] = "Число шагов за запуск", ["UnsteadySettings.InnerIterations"] = "Внутренних итераций (макс.)",
+        ["UnsteadySettings.InnerTolerance"] = "Допуск внутренних итераций", ["UnsteadySettings.Order"] = "Схема по времени",
+        ["AnimationOptions.Record"] = "Записывать кадры", ["AnimationOptions.MaxFrames"] = "Наибольшее число кадров",
+        ["AnimationOptions.FramesPerSecond"] = "Кадров в секунду", ["AnimationOptions.FixedRange"] = "Единая шкала по всем кадрам",
+        ["MotionSettings.Enabled"] = "Движение тела", ["MotionSettings.PitchAmplitudeDeg"] = "Амплитуда качания θ₀, °",
+        ["MotionSettings.PitchMeanDeg"] = "Средний доворот угла, °", ["MotionSettings.Frequency"] = "Частота, Гц",
+        ["MotionSettings.Pivot"] = "Ось качания (x, y), м", ["MotionSettings.PlungeAmplitude"] = "Амплитуда верт. колебаний h₀, м",
+        ["MotionSettings.PlungePhaseDeg"] = "Сдвиг фазы h относительно θ, °",
+        ["AeroelasticSettings.Enabled"] = "Аэроупругость (2 степени свободы)", ["AeroelasticSettings.MassRatio"] = "Относительная масса μ",
+        ["AeroelasticSettings.ElasticAxis"] = "Упругая ось a, полухорд от середины", ["AeroelasticSettings.StaticImbalance"] = "Дисбаланс x_α, полухорд",
+        ["AeroelasticSettings.GyrationRadiusSq"] = "Квадрат радиуса инерции r_α²", ["AeroelasticSettings.FrequencyRatio"] = "Отношение частот ω_h/ω_α",
+        ["AeroelasticSettings.SpeedIndex"] = "Приведённая скорость V*", ["AeroelasticSettings.DampingPlunge"] = "Демпфирование изгиба ζ_h",
+        ["AeroelasticSettings.DampingPitch"] = "Демпфирование кручения ζ_α", ["AeroelasticSettings.InitialPitchDeg"] = "Начальное возмущение кручения θ₀, °",
+        ["AeroelasticSettings.InitialPlunge"] = "Начальное возмущение изгиба h₀/b", ["AeroelasticSettings.MaxPitchDeg"] = "Предельный угол кручения, °",
+        ["AeroelasticSettings.SubtractInitialLoads"] = "Нагрузки от начального состояния",
     };
 
     private static readonly Dictionary<string, string> Enums = new()
@@ -207,15 +224,6 @@ public static class Labels
         ["SolverKind.DensityBased"] = "На основе плотности (сжимаемый)",
         ["SolverKind.PressureBasedIncompressible"] = "Несжимаемый (иск. сжимаемость)",
         ["ViscousModel.Inviscid"] = "Невязкое (Эйлер)", ["ViscousModel.Laminar"] = "Ламинарное (Навье–Стокс)",
-        ["UnsteadySettings.Enabled"] = "Нестационарный расчёт", ["UnsteadySettings.TimeStep"] = "Шаг по времени, с",
-        ["UnsteadySettings.Steps"] = "Число шагов за запуск", ["UnsteadySettings.InnerIterations"] = "Внутренних итераций (макс.)",
-        ["UnsteadySettings.InnerTolerance"] = "Допуск внутренних итераций", ["UnsteadySettings.Order"] = "Схема по времени",
-        ["AnimationOptions.Record"] = "Записывать кадры", ["AnimationOptions.MaxFrames"] = "Наибольшее число кадров",
-        ["AnimationOptions.FramesPerSecond"] = "Кадров в секунду", ["AnimationOptions.FixedRange"] = "Единая шкала по всем кадрам",
-        ["MotionSettings.Enabled"] = "Движение тела", ["MotionSettings.PitchAmplitudeDeg"] = "Амплитуда качания θ₀, °",
-        ["MotionSettings.PitchMeanDeg"] = "Средний доворот угла, °", ["MotionSettings.Frequency"] = "Частота, Гц",
-        ["MotionSettings.Pivot"] = "Ось качания (x, y), м", ["MotionSettings.PlungeAmplitude"] = "Амплитуда верт. колебаний h₀, м",
-        ["MotionSettings.PlungePhaseDeg"] = "Сдвиг фазы h относительно θ, °",
         ["TimeOrder.FirstOrder"] = "BDF1 (1-й порядок)", ["TimeOrder.SecondOrder"] = "BDF2 (2-й порядок)",
         ["ViscousModel.SpalartAllmaras"] = "Спаларт–Аллмарас (RANS)", ["ViscousModel.KOmegaSst"] = "k-ω SST (RANS)", ["ViscousModel.TransitionSst"] = "SST + переход γ–Reθ",
         ["ViscousModel.KEpsilon"] = "k-ε (RANS)",
@@ -231,7 +239,7 @@ public static class Labels
         ["BcType.Wall"] = "Стенка", ["BcType.PressureFarfield"] = "Дальнее поле (давление)", ["BcType.VelocityInlet"] = "Вход (скорость)",
         ["BcType.PressureOutlet"] = "Выход (давление)", ["BcType.Symmetry"] = "Симметрия",
         ["BcType.PressureInlet"] = "Вход (полное давление)", ["BcType.SupersonicInlet"] = "Сверхзвуковой вход", ["BcType.MassFlowInlet"] = "Вход (массовый расход)",
-        ["BoundaryCondition.MassFlux"] = "Плотность потока массы G, кг/(с·м²)", ["BcType.Interior"] = "Внутренняя",
+        ["BcType.Interior"] = "Внутренняя",
         ["MeshDensity.Coarse"] = "Грубая (быстро)", ["MeshDensity.Medium"] = "Средняя", ["MeshDensity.Fine"] = "Подробная",
         ["ViscosityLaw.Constant"] = "Постоянная", ["ViscosityLaw.Sutherland"] = "Сазерленд",
         ["IluFillLevel.Auto"] = "Авто: ILU(1); с турбулентностью — ILU(0), затем ILU(1)", ["IluFillLevel.Ilu0"] = "ILU(0)", ["IluFillLevel.Ilu1"] = "ILU(1)",
@@ -258,6 +266,12 @@ public static class Labels
     };
 
     /// <summary>Подпись свойства: по-русски из словаря, по-английски — имя свойства в читаемом виде.</summary>
+    /// <summary>Ключи подписей значений перечислений (для проверки в тестах).</summary>
+    internal static IReadOnlyCollection<string> EnumKeys => Enums.Keys;
+
+    /// <summary>Есть ли подпись свойства.</summary>
+    internal static bool HasProp(Type owner, string name) => Props.ContainsKey(owner.Name + "." + name);
+
     public static string Prop(Type owner, string name) =>
         Loc.English ? Loc.Humanize(name) : Props.TryGetValue(owner.Name + "." + name, out var s) ? s : name;
 

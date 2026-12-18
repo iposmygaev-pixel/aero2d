@@ -126,6 +126,7 @@ public partial class MainWindow
             ForcePlot.Refresh();
             return;
         }
+        if (PlotAeroResponse()) return;
         if (_p.Setup.Unsteady.Enabled && _p.Solver is { TimeHistory.Count: > 0 } us)
         {
             ForcePlot.Series.Clear();

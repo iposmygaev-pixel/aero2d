@@ -153,7 +153,7 @@ public sealed partial class FvSolver
             _zone[z.Id] = BoundaryHandlers.Create(bc, _bctx);
         }
 
-        if (setup.Motion.Enabled) CheckMotionSupported();
+        if (setup.BodyMoves) CheckMotionSupported();
         _qFree = _bctx.Freestream(free);
         _qScale = new double[NVar];
         ConservativeScales = new double[NVar];
@@ -222,7 +222,7 @@ public sealed partial class FvSolver
     /// </summary>
     private void CreateFarfieldVortex()
     {
-        if (!Setup.Methods.FarfieldVortex || Axisymmetric || Setup.Motion.Enabled || FreestreamSpeed <= 0 || Mesh.IsPeriodic) return;
+        if (!Setup.Methods.FarfieldVortex || Axisymmetric || Setup.BodyMoves || FreestreamSpeed <= 0 || Mesh.IsPeriodic) return;
         if (FreestreamMach >= 0.95 || _buoyancy != null) return;
         var farfields = _zone.OfType<FarfieldBoundary>().ToList();
         if (farfields.Count == 0 || !_zone.Any(h => h.IsWall)) return;

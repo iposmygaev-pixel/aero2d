@@ -380,6 +380,15 @@ public sealed class IconView : Control
                 Poly(Yellow, Dark, 1.1, 3, 22, 22, 3, 29, 10, 10, 29);
                 for (int i = 0; i < 6; i++) { double t = 6 + i * 3; Line(Dark, 1, t, 22 - (t - 3) + 3, t + 2.5, 22 - (t - 3) + 5.5); }
                 break;
+            case "aeroelastic":
+                // профиль на пружине изгиба (зигзаг сверху) и стрелка кручения
+                Line(Gray, 1.1, 16, 2, 16, 4);
+                Line(Dark, 1.2, 16, 4, 13, 6, 19, 8, 13, 10, 19, 12, 16, 14);
+                Airfoil(4, 18, 24, 0.15, 0.12, Body, Dark, 1.2);
+                Circle(Orange, null, 16, 17.5, 1.6);
+                Curve(Orange, 1.6, 9, 27, 13, 30, 20, 30, 24, 26);
+                Poly(Orange, null, 0, 22, 25, 26, 23.5, 25.5, 28);
+                break;
             case "motion":
                 Airfoil(4, 19, 22, 0.15, 0.22, Body, Dark, 1.2);
                 Curve(Orange, 1.8, 22, 4, 28, 7, 30, 13, 28, 19);
