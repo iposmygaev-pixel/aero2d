@@ -57,6 +57,7 @@ public partial class MainWindow
         // Геометрия и сетка
         RegisterPage(PageGeometry, "geometry");
         RegisterPagePrefix("body:", PageBody);
+        RegisterPage(PageCascade, "cascade");
         RegisterPage(PageMesh, "mesh");
         RegisterPage(PageMeshQuality, "mesh-quality");
         RegisterPage(PageZones, "zones");
@@ -95,6 +96,7 @@ public partial class MainWindow
         RegisterPage(PageXy, "plots", "xy");
         RegisterPage(PageResiduals, "residuals");
         RegisterPage(PageForces, "reports", "forces");
+        RegisterPage(PageCascadeReport, "cascade-report");
         RegisterPage(PageExport, "export");
         RegisterPage(PageReport, "report");
         RegisterPage(PageCompare, "compare");
@@ -117,7 +119,7 @@ public partial class MainWindow
             Dynamic = () => _p.Bodies.Select((b, i) => new OutlineNode(b.Name, "body:" + i)
             {
                 Info = b.Source switch { BodySource.Naca => "NACA " + b.NacaCode, BodySource.Circle => "круг", BodySource.Ellipse => "эллипс", _ => "точки" },
-            }),
+            }).Append(new OutlineNode("Решётка", "cascade") { Info = _p.Cascade.Enabled ? string.Create(Ci, $"s = {_p.Cascade.Pitch:G3}") : "выкл." }),
         };
         yield return new OutlineNode("Сетка", "mesh",
             new OutlineNode("Качество", "mesh-quality"),
@@ -169,6 +171,7 @@ public partial class MainWindow
                 new OutlineNode("Невязки", "residuals")),
             new OutlineNode("Отчёты", "reports",
                 new OutlineNode("Силы и моменты", "forces"),
+                new OutlineNode("Решётка", "cascade-report") { Info = _p.IsCascade ? (_p.Solver != null ? "есть" : null) : "выкл." },
                 new OutlineNode("Интегралы", "integrals"),
                 new OutlineNode("Отчёт HTML/PDF", "report"),
                 new OutlineNode("Сравнение", "compare") { Info = _comparison != null ? "B" : null },
@@ -274,7 +277,7 @@ public partial class MainWindow
         if (key.StartsWith("bc:", StringComparison.Ordinal)) return "zone-colors";
         return key switch
         {
-            "geometry" => "airfoil", "mesh" => "show-mesh", "mesh-quality" => "mesh-quality", "zones" => "zones", "adapt" => "adapt",
+            "geometry" => "airfoil", "cascade" => "cascade", "cascade-report" => "cascade", "mesh" => "show-mesh", "mesh-quality" => "mesh-quality", "zones" => "zones", "adapt" => "adapt",
             "setup" => "general", "general" => "general", "models" => "models", "materials" => "material",
             "bc" => "bc", "reference" => "reference", "motion" => "motion",
             "solution" => "run", "methods" => "methods", "controls" => "controls", "monitors" => "monitors", "unsteady" => "unsteady",

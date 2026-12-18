@@ -1,4 +1,5 @@
 using Aero2D.Core.Case;
+using Aero2D.Core.Geometry;
 using Aero2D.Core.Solvers;
 
 namespace Aero2D.Core.Post;
@@ -30,17 +31,24 @@ public static class PlotData
         var lines = new List<PlotLine>();
         bool channel = p.MeshKind == MeshKind.Channel;
         var (x0, c) = WallScale(p, zone);
+        // решётка: координата — вдоль хорды лопатки, сторона — относительно хорды, Cp — от давления перед решёткой
+        var chord = p.IsCascade ? CascadeChord(p) : null;
         if (p.Solver is { } s && p.Mesh?.FindZone(zone) is { } z)
         {
             var upper = new List<(double, double)>(); var lower = new List<(double, double)>();
             var rf = p.Setup.Reference;
+            double pRef = rf.Pressure, qRef = rf.DynamicPressure;
+            if (chord != null && q == WallQuantity.Cp && p.CascadeReport() is { } cr)
+            {
+                pRef = cr.Inlet.StaticPressure; qRef = 0.5 * cr.Inlet.Density * cr.Inlet.Velocity.LengthSq;
+            }
             bool inviscid = p.Setup.Viscous == ViscousModel.Inviscid;
             foreach (int f in p.Mesh.ZoneFaces(z.Id))
             {
                 int cell = p.Mesh.Owner[f];
                 double val = q switch
                 {
-                    WallQuantity.Cp => (s.Pressure(cell) - rf.Pressure) / rf.DynamicPressure,
+                    WallQuantity.Cp => (s.Pressure(cell) - pRef) / qRef,
                     WallQuantity.Cf => inviscid ? 0 : s.WallShear(f).TauW / rf.DynamicPressure,
                     WallQuantity.YPlus => inviscid ? 0 : s.WallShear(f).YPlus,
                     WallQuantity.HeatFlux => s.WallHeatFlux(f).Q,
@@ -51,6 +59,7 @@ public static class PlotData
                 };
                 if (!double.IsFinite(val)) continue;
                 var fc = p.Mesh.FaceCenter[f];
+                if (chord is { } ch) { var (xc, up) = ch.Map(fc); (up ? upper : lower).Add((xc, val)); continue; }
                 // внешняя нормаль стенки (из жидкости) смотрит внутрь тела: верхняя поверхность — нормаль вниз
                 bool isUpper = channel || p.Mesh.FaceNormal[f].Y < 0;
                 (isUpper ? upper : lower).Add(((fc.X - x0) / c, val));
@@ -62,12 +71,35 @@ public static class PlotData
         if (p.PanelResult is { } pr && q is WallQuantity.Cp or WallQuantity.Cf && !channel)
         {
             var up = new List<(double, double)>(); var lo = new List<(double, double)>();
-            foreach (var sp in pr.Surface) (sp.Upper ? up : lo).Add((sp.X, q == WallQuantity.Cp ? sp.Cp : sp.Cf));
+            foreach (var sp in pr.Surface)
+            {
+                double v = q == WallQuantity.Cp ? sp.Cp : sp.Cf;
+                if (chord is { } ch) { var (xc, isUp) = ch.Map(new Vec2(sp.X, sp.Y)); (isUp ? up : lo).Add((xc, v)); }
+                else (sp.Upper ? up : lo).Add((sp.X, v));
+            }
             up.Sort(); lo.Sort();
             lines.Add(new PlotLine("Панельный метод, верх", up));
             lines.Add(new PlotLine("Панельный метод, низ", lo));
         }
         return lines;
+    }
+
+    /// <summary>Хорда лопатки решётки: точка → (доля хорды от носка, верхняя ли сторона — слева от хорды).</summary>
+    private sealed record ChordMap(Vec2 Le, Vec2 E, double C)
+    {
+        public (double X, bool Upper) Map(Vec2 q)
+        {
+            var d = q - Le;
+            return (Vec2.Dot(d, E) / C, E.X * d.Y - E.Y * d.X > 0);
+        }
+    }
+
+    private static ChordMap? CascadeChord(Project p)
+    {
+        if (p.Bodies.Count == 0) return null;
+        var (le, te) = Parametric.ChordLine(p.Bodies[0].Build());
+        double c = Vec2.Dist(le, te);
+        return c > 0 ? new ChordMap(le, (te - le) / c, c) : null;
     }
 
     /// <summary>Начало отсчёта и масштаб по x для зоны стенки: передняя кромка и хорда тела, для канала — (0, 1).</summary>

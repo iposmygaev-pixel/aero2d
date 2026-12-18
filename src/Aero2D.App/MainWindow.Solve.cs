@@ -278,7 +278,7 @@ public partial class MainWindow
             var sw = Stopwatch.StartNew();
             var res = PanelCase.Run(_p);
             Log($"Панельный метод ({sw.Elapsed.TotalMilliseconds:F0} мс):");
-            Log(Reports.Panel(res, _p.Panel));
+            Log(_p.IsCascade && _p.CascadePanelResult is { } cr ? Reports.CascadePanel(cr, _p.Cascade.Pitch) : Reports.Panel(res, _p.Panel));
             _wallQuantity = 0;
             if (_p.Solver == null) PlotPanelOnly(res);
             else PlotWall();
@@ -297,13 +297,24 @@ public partial class MainWindow
     private void PlotPanelOnly(PanelResult res)
     {
         XyPlot.Series.Clear();
-        XyPlot.Title = string.Create(Ci, $"Панельный метод: Cp, α = {_p.Panel.AlphaDeg:G4}°");
+        XyPlot.Title = _p.IsCascade && _p.CascadePanelResult is { } cr
+            ? string.Create(Ci, $"Панельный метод решётки: Cp, β₁ = {cr.InletAngleDeg:G4}°")
+            : string.Create(Ci, $"Панельный метод: Cp, α = {_p.Panel.AlphaDeg:G4}°");
         XyPlot.XLabel = "x/c"; XyPlot.YLabel = "Cp"; XyPlot.InvertY = true; XyPlot.LogY = false;
-        var up = new PlotSeries { Name = "Верх", Color = PlotView.Palette[0] };
-        var lo = new PlotSeries { Name = "Низ", Color = PlotView.Palette[1] };
-        foreach (var sp in res.Surface) (sp.Upper ? up : lo).Points.Add(new Point(sp.X, sp.Cp));
-        foreach (var sr in new[] { up, lo }) sr.Points.Sort((a, b) => a.X.CompareTo(b.X));
-        XyPlot.Series.Add(up); XyPlot.Series.Add(lo);
+        if (_p.IsCascade && _p.Bodies.Count > 0)
+        {
+            // решётка: точки лопатки в координатах области — по хорде и сторонам, как на графике по стенке
+            int k = 0;
+            foreach (var line in PlotData.Wall(_p, _p.Bodies[0].Zone, WallQuantity.Cp)) XyPlot.Series.Add(Series(line, k++));
+        }
+        else
+        {
+            var up = new PlotSeries { Name = "Верх", Color = PlotView.Palette[0] };
+            var lo = new PlotSeries { Name = "Низ", Color = PlotView.Palette[1] };
+            foreach (var sp in res.Surface) (sp.Upper ? up : lo).Points.Add(new Point(sp.X, sp.Cp));
+            foreach (var sr in new[] { up, lo }) sr.Points.Sort((a, b) => a.X.CompareTo(b.X));
+            XyPlot.Series.Add(up); XyPlot.Series.Add(lo);
+        }
         XyPlot.Refresh();
         ViewTabs.SelectedIndex = 2;
     }

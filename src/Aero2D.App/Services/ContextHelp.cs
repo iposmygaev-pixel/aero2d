@@ -7,6 +7,7 @@ public static class ContextHelp
     {
         ("body:", "Геометрия"),
         ("geometry", "Геометрия"),
+        ("cascade", "Решётка профилей"), ("cascade-report", "Решётка профилей"),
         ("mesh-quality", "Качество сетки"),
         ("adapt", "Адаптация"),
         ("zones", "Сетка"),

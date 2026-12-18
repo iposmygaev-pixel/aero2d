@@ -395,11 +395,21 @@ public partial class MainWindow
         RegisterCommand("redo", "redo", "повторить отменённое изменение", _ => UndoRedo(true));
         RegisterCommand("stop", "stop", "остановить расчёт", _ => Stop());
         RegisterCommand("forces", "forces", "отчёт по силам", _ => Log(_p.Solver != null ? ForceReport() : "Нет решения."));
-        RegisterCommand("panel", "panel [alpha]", "панельный метод", a =>
+        RegisterCommand("panel", "panel [alpha]", "панельный метод (для решётки — панельный метод решётки, угол — из условия входа)", a =>
         {
             if (a.Length > 1) _p.Panel.AlphaDeg = double.Parse(a[1], Ci);
             RunPanel();
         });
+        RegisterCommand("cascade", CascadeCommands.Usage, CascadeCommands.Help, a =>
+        {
+            string sub = a.Length > 1 ? a[1].ToLowerInvariant() : "";
+            if (sub == "panel") { RunPanel(); return; }
+            string msg; bool changed;
+            try { msg = CascadeCommands.Run(_p, a, out changed); }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException) { Log(e.Message); return; }
+            Log(msg);
+            if (changed) CascadeChanged(null);
+        }, refreshPage: true);
         RegisterCommand("contour", "contour <поле>", "контуры: " + string.Join(", ", ContourFields.Keys) + " или имя поля пользователя (calc)", a =>
         {
             if (a.Length > 1 && FindCustom(a[1]) is { } cf) { ShowCustom(cf.Name); return; }

@@ -170,7 +170,7 @@ public sealed class Project
     /// <summary>Характеристики решётки по текущему решению (null — не решётка или нет решения).</summary>
     public Post.CascadeReport? CascadeReport()
     {
-        if (!IsCascade || Solver == null || Solver.Mesh != Mesh || Bodies.Count == 0) return null;
+        if (!IsCascade || Solver == null || Mesh == null || Solver.Mesh != Mesh || !Mesh.IsPeriodic || Bodies.Count == 0) return null;
         var (le, te) = Parametric.ChordLine(Bodies[0].Build());
         return Post.CascadeReport.Compute(Solver, Cascade.Pitch, Vec2.Dist(le, te), CascadeSpec.InletZone, CascadeSpec.OutletZone);
     }

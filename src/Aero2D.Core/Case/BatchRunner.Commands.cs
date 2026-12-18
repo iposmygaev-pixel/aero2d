@@ -82,6 +82,9 @@ public sealed partial class BatchRunner
         Register("calc", PostCommands.CalcUsage, PostCommands.CalcHelp, a => Say(PostCommands.Calc(Project.Setup, Project.Solver, a)));
         Register("probe", PostCommands.ProbeUsage, PostCommands.ProbeHelp, a => Say(PostCommands.Probe(Project.Setup, Project.Solver, a)));
         Register("integrate", PostCommands.IntegrateUsage, PostCommands.IntegrateHelp, a => Say(PostCommands.Integrate(Solver(), a).ToString()));
+        Register("cascade", CascadeCommands.Usage, CascadeCommands.Help, a => Say(CascadeCommands.Run(Project, a, out _)));
+        Register("panel", "panel", "панельный метод (для решётки — панельный метод решётки)", a =>
+            Say(Project.IsCascade ? CascadeCommands.Run(Project, new[] { "cascade", "panel" }, out _) : Reports.Panel(PanelCase.Run(Project), Project.Panel)));
         Register("polar", "polar ОТ ДО ШАГ", "поляра по углу потока", a =>
         {
             NeedMesh();

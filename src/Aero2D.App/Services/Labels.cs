@@ -90,6 +90,9 @@ public static class Labels
         ["MeshImportSettings.Path"] = "Файл сетки", ["MeshImportSettings.Format"] = "Формат",
         ["MeshImportSettings.Scale"] = "Масштаб координат", ["MeshImportSettings.Naming"] = "Имена зон",
         ["MeshImportSettings.MergeTolerance"] = "Допуск слияния узлов (доля размера)",
+        ["MeshImportSettings.Periodic"] = "Периодические пары (зона1:зона2)",
+        ["CascadeSpec.Enabled"] = "Решётка профилей", ["CascadeSpec.Pitch"] = "Шаг решётки s, м",
+        ["CascadeSpec.InletDistance"] = "Вход перед лопаткой, хорд", ["CascadeSpec.OutletDistance"] = "Выход за лопаткой, хорд",
         // Адаптация
         ["AdaptSettings.Criterion"] = "Критерий", ["AdaptSettings.Field"] = "Величина",
         ["AdaptSettings.RefineFraction"] = "Доля измельчаемых ячеек", ["AdaptSettings.Threshold"] = "Порог индикатора (0 — по доле)",
