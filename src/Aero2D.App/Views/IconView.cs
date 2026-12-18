@@ -247,6 +247,13 @@ public sealed class IconView : Control
 
             // геометрия
             case "airfoil": Airfoil(2, 18, 28, 0.2, 0.14, Body, Dark, 1.4); break;
+            case "cascade":
+                // три лопатки решётки (ряд вдоль вертикали, угол установки) и стрелка потока
+                Airfoil(9, 23, 16, 0.14, 0.55, Body, Dark, 1.1);
+                Airfoil(9, 14.5, 16, 0.14, 0.55, Body, Dark, 1.1);
+                Airfoil(9, 6, 16, 0.14, 0.55, Body, Dark, 1.1);
+                Arrow(Blue, 1.4, 1, 24, 6, 20, 2.6);
+                break;
             case "add-body":
                 Airfoil(2, 14, 20, 0.15, 0.08, Body, Dark, 1.2);
                 Airfoil(19, 20, 10, 0.12, -0.35, Body, Dark, 1.1);

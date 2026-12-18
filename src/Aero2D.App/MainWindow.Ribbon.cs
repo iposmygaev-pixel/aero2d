@@ -77,6 +77,7 @@ public partial class MainWindow
         g = t.Group("Тела");
         g.Large("airfoil", "Параметры тел", "Код NACA, хорда, угол установки, положение", () => SelectPage("geometry"));
         g.Large("add-body", "Добавить тело", "Добавить второе тело (например, закрылок)", AddBody);
+        g.Large("cascade", "Решётка", "Решётка профилей: шаг, периодические границы межлопаточного канала", () => SelectPage("cascade"));
         Busy(g.Large("import", "Импорт .dat", "Добавить тело из файла координат", A(() => ImportDat(_p.Bodies.Count))));
         g = t.Group("Вид");
         g.Large("show-geometry", "Показать геометрию", "", ShowGeometry);
@@ -175,6 +176,7 @@ public partial class MainWindow
         });
         g = t.Group("Отчёты");
         g.Large("forces", "Силы и моменты", "Cl, Cd, Cm, составляющие давления и трения", () => SelectPage("forces"));
+        g.Large("cascade", "Решётка", "Характеристики решётки: углы входа и выхода, поворот потока, потери, повышение давления", () => SelectPage("cascade-report"));
         g.Large("export", "Экспорт", "VTK, CSV", () => SelectPage("export"));
         g.Large("image", "Изображение", "Сохранить текущий вид в PNG (Ctrl+P)", A(SaveImage));
 

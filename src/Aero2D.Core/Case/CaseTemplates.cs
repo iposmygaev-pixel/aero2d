@@ -235,6 +235,36 @@ public static class CaseTemplates
             "NACA 4412 и однощелевой закрылок NACA 4415 (хорда 0.3, 30°), угол установки 4°. M = 0.2, уравнения Эйлера, " +
             "треугольная сетка. Предкрылок снимает пик разрежения у носка основного профиля.",
             () => SlottedFlap("Профиль с предкрылком и закрылком", FlapKind.SingleSlotted, slat: true)));
+
+        Register(new("cascade", "Решётка профилей, несжимаемое невязкое течение",
+            "Компрессорная решётка NACA 4410: густота c/s = 1, угол установки 30°, угол потока на входе 40°. Расчётная область — " +
+            "один межлопаточный канал с периодическими границами, треугольная сетка, несжимаемый невязкий решатель. " +
+            "Результаты — узел «Решётка» (углы, поворот потока, потери); панельный метод решётки даёт ту же картину за доли секунды.",
+            () => Cascade(SolverKind.PressureBasedIncompressible)));
+
+        Register(new("cascade-euler", "Решётка профилей, сжимаемое течение (Эйлер)",
+            "Та же решётка NACA 4410 (c/s = 1, установка 30°, вход 40°), M₁ = 0.5, уравнения Эйлера, вход — скорость и температура, " +
+            "выход — статическое давление. Коэффициент потерь показывает численную диссипацию схемы.",
+            () => Cascade(SolverKind.DensityBased)));
+    }
+
+    /// <summary>Компрессорная решётка NACA 4410: c/s = 1, угол установки 30°, угол потока на входе 40°.</summary>
+    private static Project Cascade(SolverKind kind)
+    {
+        bool comp = kind == SolverKind.DensityBased;
+        var p = new Project { Name = comp ? "Решётка NACA 4410, M₁ = 0.5" : "Решётка NACA 4410 (несжимаемая)", MeshKind = MeshKind.Triangular };
+        var b = p.Bodies[0];
+        b.NacaCode = "4410"; b.AngleDeg = -30;
+        p.Unstructured.SurfacePoints = 200; p.Unstructured.MaxCellSize = 0.06;
+        var s = p.Setup;
+        s.Solver = kind; s.Viscous = ViscousModel.Inviscid;
+        if (!comp) { s.Material.Density = 1.225; s.Material.Viscosity = 1.79e-5; }
+        foreach (var bc in s.Boundaries.Where(x => x.Type == BcType.PressureFarfield)) { bc.FlowAngleDeg = 40; bc.Velocity = 30; bc.Mach = 0.5; }
+        p.EnableCascade(true);
+        s.Controls.CflMax = comp ? 200 : 1e4; s.Controls.CflRamp = 1.3; s.Controls.FirstOrderIterations = 10;
+        s.ConvergenceCriterion = 1e-7;
+        p.IterationsToRun = 400;
+        return p;
     }
 
     /// <summary>

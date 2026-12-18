@@ -18,7 +18,13 @@ public sealed class DelaunayMesher
     private int _last;
 
     // ---- сегменты ----
-    private sealed class Seg { public int A, B, Orig; public string Zone = ""; }
+    private sealed class Seg
+    {
+        public int A, B, Orig; public string Zone = "";
+        /// <summary>Периодический двойник: делится вместе с этим сегментом (точки сторон совпадают после сдвига).</summary>
+        public Seg? Partner;
+        public bool Dead;
+    }
     private readonly List<Seg> _segs = new();
     private readonly Dictionary<long, Seg> _segByKey = EdgeKey.Map<Seg>();
     private bool _walls;
@@ -48,6 +54,14 @@ public sealed class DelaunayMesher
 
     private readonly List<Vec2> _boundaryPts = new();
     private readonly List<(int, int, string)> _pendingSegs = new();
+    private readonly List<(int, int)> _pendingLinks = new();
+
+    /// <summary>
+    /// Связать два сегмента (номера — в порядке добавления по всем контурам) как периодические: сегмент b — копия a,
+    /// сдвинутая на постоянный вектор. При дроблении оба делятся пополам одновременно, и узлы сторон совпадают
+    /// после сдвига — грани сшиваются в периодические.
+    /// </summary>
+    public void LinkSegments(int a, int b) => _pendingLinks.Add((a, b));
 
     public sealed class Result
     {
@@ -68,11 +82,13 @@ public sealed class DelaunayMesher
         var map = new int[_boundaryPts.Count];
         for (int i = 0; i < _boundaryPts.Count; i++) map[i] = InsertPoint(_boundaryPts[i]); // совпадающие точки сливаются
         int origId = 0;
+        var created = new List<Seg>(_pendingSegs.Count);
         foreach (var (a, b, z) in _pendingSegs)
         {
             var s = new Seg { A = map[a], B = map[b], Zone = z, Orig = origId++ };
-            _segs.Add(s); _segByKey[Key(s.A, s.B)] = s;
+            _segs.Add(s); _segByKey[Key(s.A, s.B)] = s; created.Add(s);
         }
+        foreach (var (a, b) in _pendingLinks) { created[a].Partner = created[b]; created[b].Partner = created[a]; }
         // 1. Восстановление границ (конформная триангуляция Делоне)
         _walls = false;
         _segs.RemoveAll(s => s.A == s.B); // нулевые отрезки (повторяющиеся точки контура)
@@ -84,7 +100,7 @@ public sealed class DelaunayMesher
             if (missing.Count == 0) break;
             if (pass == 60 || _p.Count > MaxPoints)
                 throw new InvalidOperationException("Не удалось восстановить границы: контуры пересекаются или касаются друг друга");
-            foreach (var s in missing) SplitSegment(s);
+            foreach (var s in missing) if (!s.Dead) SplitSegment(s);
         }
         // 2. Определение треугольников области
         for (int t = 0; t < _alive.Count; t++) if (_alive[t]) _in[t] = (sbyte)(Inside(Centroid(t)) ? 1 : 0);
@@ -114,7 +130,7 @@ public sealed class DelaunayMesher
             {
                 bool any = false;
                 foreach (var s in enc)
-                    if (Vec2.Dist(_p[s.A], _p[s.B]) > 2 * MinLength) { SplitSegment(s, queue); any = true; }
+                    if (!s.Dead && Vec2.Dist(_p[s.A], _p[s.B]) > 2 * MinLength) { SplitSegment(s, queue); any = true; }
                 if (any && _alive[t]) queue.Enqueue(t);
                 continue;
             }
@@ -307,15 +323,31 @@ public sealed class DelaunayMesher
 
     private void SplitSegment(Seg s, Queue<int>? queue = null)
     {
+        var partner = s.Partner;
+        var t = partner != null ? (_p[partner.A] + _p[partner.B] - _p[s.A] - _p[s.B]) * 0.5 : Vec2.Zero;
+        var (s1, s2) = SplitOne(s, queue);
+        if (partner == null || partner.Dead) return;
+        var (p1, p2) = SplitOne(partner, queue);
+        // половины-двойники: середина половины после сдвига совпадает с серединой двойника
+        var m1 = (_p[s1.A] + _p[s1.B]) * 0.5 + t;
+        bool direct = Vec2.Dist(m1, (_p[p1.A] + _p[p1.B]) * 0.5) <= Vec2.Dist(m1, (_p[p2.A] + _p[p2.B]) * 0.5);
+        var (q1, q2) = direct ? (p1, p2) : (p2, p1);
+        s1.Partner = q1; q1.Partner = s1; s2.Partner = q2; q2.Partner = s2;
+    }
+
+    private (Seg, Seg) SplitOne(Seg s, Queue<int>? queue)
+    {
         var a = _p[s.A]; var b = _p[s.B];
         var m = (a + b) * 0.5;
         _segByKey.Remove(Key(s.A, s.B));
         _segs.Remove(s);
+        s.Dead = true;
         int mi = InsertPoint(m, queue);
         var s1 = new Seg { A = s.A, B = mi, Zone = s.Zone, Orig = s.Orig };
         var s2 = new Seg { A = mi, B = s.B, Zone = s.Zone, Orig = s.Orig };
         _segs.Add(s1); _segs.Add(s2);
         _segByKey[Key(s1.A, s1.B)] = s1; _segByKey[Key(s2.A, s2.B)] = s2;
+        return (s1, s2);
     }
 
     private List<Seg> Encroached(Vec2 q)

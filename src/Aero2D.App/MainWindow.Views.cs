@@ -34,6 +34,7 @@ public partial class MainWindow
         Graphics.SetMesh(null);
         Graphics.Title = "Геометрия";
         Graphics.Subtitle = _p.Name;
+        Graphics.Overlays = CascadeOverlays();
         Graphics.ShowContours = Graphics.ShowVectors = false;
         ViewTabs.SelectedIndex = 0;
         Graphics.Refresh();
@@ -43,7 +44,7 @@ public partial class MainWindow
     {
         if (_p.Mesh == null) { ShowGeometry(); return; }
         _gfx = Gfx.Mesh;
-        Graphics.Streamlines = null; Graphics.ProbeLine = null; Graphics.Overlays = null; Graphics.Hairs = null;
+        Graphics.Streamlines = null; Graphics.ProbeLine = null; Graphics.Overlays = CascadeOverlays(); Graphics.Hairs = null;
         bool same = Graphics.Mesh == _p.Mesh;
         Graphics.Bodies = _p.MeshKind == MeshKind.Channel ? Array.Empty<Polyline>() : SafeBodies();
         if (!same) Graphics.SetMesh(_p.Mesh);
@@ -63,7 +64,7 @@ public partial class MainWindow
         var m = _p.Mesh;
         if (m == null) return;
         if (Graphics.Mesh != m) { Graphics.SetMesh(m); Graphics.Fit(); }
-        Graphics.Overlays = null; Graphics.Hairs = null;
+        Graphics.Overlays = CascadeOverlays(); Graphics.Hairs = null;
         Graphics.Bodies = _p.MeshKind == MeshKind.Channel ? Array.Empty<Polyline>() : SafeBodies();
         Graphics.HighlightCells = null;
         ViewTabs.SelectedIndex = 0;

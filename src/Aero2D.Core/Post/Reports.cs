@@ -82,6 +82,27 @@ public static class Reports
         return sb.ToString().TrimEnd();
     }
 
+    /// <summary>Результат панельного метода решётки: углы, поворот потока, отношение скоростей, повышение давления, Cl.</summary>
+    public static string CascadePanel(CascadePanelResult r, double pitch)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine(string.Create(Ci, $"Решётка, панельный метод (несжимаемый потенциальный поток), шаг s = {pitch:G4} м"));
+        sb.AppendLine(string.Create(Ci, $"  Угол потока на входе β₁ = {r.InletAngleDeg:F2}°, на выходе β₂ = {r.OutletAngleDeg:F2}°, поворот Δβ = {r.DeflectionDeg:F2}°"));
+        sb.AppendLine(string.Create(Ci, $"  Средний поток β_m = {r.MeanAngleDeg:F2}°, W₂/W₁ = {r.VelocityRatio:F4}, (p₂ − p₁)/q₁ = {r.PressureRise:F4}"));
+        sb.Append(string.Create(Ci, $"  Cl по среднему потоку = {r.Cl:F4}, циркуляция Γ/(W₁·c) = {r.Circulation:F4}"));
+        return sb.ToString();
+    }
+
+    /// <summary>Сравнение характеристик решётки по расчёту МКО и панельным методом (одна строка на величину).</summary>
+    public static string CascadeComparison(CascadeReport r, CascadePanelResult pr)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("Сравнение (МКО / панельный метод):");
+        sb.AppendLine(string.Create(Ci, $"  β₂ = {r.Outlet.AngleDeg:F2}° / {pr.OutletAngleDeg:F2}°, поворот {r.DeflectionDeg:F2}° / {pr.DeflectionDeg:F2}°"));
+        sb.Append(string.Create(Ci, $"  W₂/W₁ = {r.VelocityRatio:F4} / {pr.VelocityRatio:F4}, Cl = {r.Cl:F4} / {pr.Cl:F4}"));
+        return sb.ToString();
+    }
+
     /// <summary>
     /// Итоги нестационарного расчёта: при движении тела — первые гармоники Cl и Cm по последним периодам,
     /// иначе — средние и амплитуды по второй половине записи, частота и число Струхаля. null — записано меньше 10 шагов.

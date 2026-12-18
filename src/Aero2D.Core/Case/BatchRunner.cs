@@ -134,7 +134,8 @@ public sealed partial class BatchRunner
         }
         bool conv = s.Run(n, (it, r) => { Progress(0, it, r); return true; }, Cancellation);
         var f = s.Forces();
-        Say(string.Create(Ci, $"Расчёт: {s.Iteration} итераций за {(DateTime.UtcNow - t0).TotalSeconds:F1} с, {(conv ? "сошёлся" : "не сошёлся")} ({s.StopReason})"));
+        string why = string.IsNullOrEmpty(s.StopReason) ? "" : $" ({s.StopReason})";
+        Say(string.Create(Ci, $"Расчёт: {s.Iteration} итераций за {(DateTime.UtcNow - t0).TotalSeconds:F1} с, {(conv ? "сошёлся" : "не сошёлся")}{why}"));
         Say(string.Create(Ci, $"  Cl = {f.Cl:F5}  Cd = {f.Cd:F6}  Cm = {f.Cm:F5}"));
     }
 

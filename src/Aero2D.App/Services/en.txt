@@ -2346,3 +2346,172 @@ f = {0} Гц, St = f·L/U = {1}
 = {0}, {1}: volume {2} m³; ∫ = {3}; average {4}
 м²
 = m²
+# Этап 33: решётки профилей, периодические границы
+Решётка
+= Cascade
+Решётка…
+= Cascade…
+выкл.
+= off
+Решётка профилей
+= Airfoil cascade
+Характеристики решётки
+= Cascade performance
+Панельный метод решётки
+= Cascade panel method
+Граничное условие входа
+= Inlet boundary condition
+Распределение Cp
+= Cp distribution
+В консоль
+= To console
+usage:ХОРД
+= CHORDS
+Решётка профилей, несжимаемое невязкое течение
+= Airfoil cascade, incompressible inviscid flow
+Решётка профилей, сжимаемое течение (Эйлер)
+= Airfoil cascade, compressible flow (Euler)
+Решётка NACA 4410 (несжимаемая)
+= NACA 4410 cascade (incompressible)
+Решётка NACA 4410, M₁ = 0.5
+= NACA 4410 cascade, M₁ = 0.5
+Компрессорная решётка NACA 4410: густота c/s = 1, угол установки 30°, угол потока на входе 40°. Расчётная область — один межлопаточный канал с периодическими границами, треугольная сетка, несжимаемый невязкий решатель. Результаты — узел «Решётка» (углы, поворот потока, потери); панельный метод решётки даёт ту же картину за доли секунды.
+= Compressor cascade of NACA 4410 blades: solidity c/s = 1, stagger angle 30°, inlet flow angle 40°. The domain is a single blade passage with periodic boundaries, triangular mesh, incompressible inviscid solver. Results are in the «Cascade» node (angles, flow deflection, losses); the cascade panel method gives the same picture in a fraction of a second.
+Та же решётка NACA 4410 (c/s = 1, установка 30°, вход 40°), M₁ = 0.5, уравнения Эйлера, вход — скорость и температура, выход — статическое давление. Коэффициент потерь показывает численную диссипацию схемы.
+= The same NACA 4410 cascade (c/s = 1, stagger 30°, inlet 40°), M₁ = 0.5, Euler equations, inlet — velocity and temperature, outlet — static pressure. The loss coefficient shows the numerical dissipation of the scheme.
+решётка профилей: включить или выключить, шаг (м), расстояния от лопатки до входа и выхода (в хордах); report — углы, поворот и потери по расчёту, panel — панельный метод решётки
+= airfoil cascade: enable or disable, pitch (m), distances from the blade to the inlet and outlet (in chords); report — angles, deflection and losses from the solution, panel — cascade panel method
+панельный метод (для решётки — панельный метод решётки, угол — из условия входа)
+= panel method (for a cascade — the cascade panel method, angle from the inlet condition)
+панельный метод (для решётки — панельный метод решётки)
+= panel method (for a cascade — the cascade panel method)
+cascade [on|off] [pitch ШАГ] [inlet ХОРД] [outlet ХОРД] | cascade report | cascade panel
+= cascade [on|off] [pitch STEP] [inlet CHORDS] [outlet CHORDS] | cascade report | cascade panel
+Формат: cascade [on|off] [pitch ШАГ] [inlet ХОРД] [outlet ХОРД] | cascade report | cascade panel
+= Format: cascade [on|off] [pitch STEP] [inlet CHORDS] [outlet CHORDS] | cascade report | cascade panel
+Неизвестный параметр решётки: {0}
+= Unknown cascade parameter: {0}
+Шаг решётки должен быть положительным
+= Cascade pitch must be positive
+Расстояние до входа должно быть положительным
+= The inlet distance must be positive
+Расстояние до выхода должно быть положительным
+= The outlet distance must be positive
+Нет расчёта решётки: включите решётку, постройте сетку и выполните расчёт
+= No cascade solution: enable the cascade, build the mesh and run the solver
+Решётка не включена (cascade on) или сетка не треугольная и не гибридная
+= The cascade is not enabled (cascade on) or the mesh is neither triangular nor hybrid
+Нет решения: постройте сетку и выполните расчёт.
+= No solution: build the mesh and run the solver.
+Решётка выключена (cascade on — включить).
+= Cascade is off (cascade on to enable).
+Решётка не включена: Геометрия → Решётка.
+= Cascade is not enabled: Geometry → Cascade.
+Решётка включена: вход и выход канала — по условиям набегающего потока, сетка — треугольная.
+= Cascade enabled: the passage inlet and outlet follow the freestream conditions, the mesh is triangular.
+Решётка выключена.
+= Cascade disabled.
+Решётка: шаг s = {0} м, вход за {1} хорды, выход за {2} хорды
+= Cascade: pitch s = {0} m, inlet {1} chords upstream, outlet {2} chords downstream
+нужна треугольная или гибридная сетка
+= a triangular or hybrid mesh is needed
+Решётка: шаг s = {0} м, хорда c = {1} м, густота c/s = {2}
+= Cascade: pitch s = {0} m, chord c = {1} m, solidity c/s = {2}
+Угол потока на входе β₁ = {0}°, на выходе β₂ = {1}°, поворот Δβ = {2}°
+= Inlet flow angle β₁ = {0}°, outlet β₂ = {1}°, deflection Δβ = {2}°
+Скорость на входе W₁ = {0} м/с, на выходе W₂ = {1} м/с, W₂/W₁ = {2}
+= Inlet velocity W₁ = {0} m/s, outlet W₂ = {1} m/s, W₂/W₁ = {2}
+Число Маха на входе M₁ = {0}, на выходе M₂ = {1}
+= Inlet Mach number M₁ = {0}, outlet M₂ = {1}
+Коэффициент потерь ω = (p₀₁ − p₀₂)/(p₀₁ − p₁) = {0}
+= Loss coefficient ω = (p₀₁ − p₀₂)/(p₀₁ − p₁) = {0}
+Повышение давления (p₂ − p₁)/(p₀₁ − p₁) = {0}
+= Static pressure rise (p₂ − p₁)/(p₀₁ − p₁) = {0}
+Расход на шаг {0} кг/(с·м), небаланс {1} %
+= Mass flow per pitch {0} kg/(s·m), imbalance {1} %
+Сила на лопатку Fx = {0} Н/м, Fy = {1} Н/м
+= Blade force Fx = {0} N/m, Fy = {1} N/m
+По среднему потоку (β_m = {0}°): Cl = {1}, Cd = {2}
+= Based on the mean flow (β_m = {0}°): Cl = {1}, Cd = {2}
+Решётка, панельный метод (несжимаемый потенциальный поток), шаг s = {0} м
+= Cascade, panel method (incompressible potential flow), pitch s = {0} m
+Средний поток β_m = {0}°, W₂/W₁ = {1}, (p₂ − p₁)/q₁ = {2}
+= Mean flow β_m = {0}°, W₂/W₁ = {1}, (p₂ − p₁)/q₁ = {2}
+Cl по среднему потоку = {0}, циркуляция Γ/(W₁·c) = {1}
+= Cl based on the mean flow = {0}, circulation Γ/(W₁·c) = {1}
+Сравнение (МКО / панельный метод):
+= Comparison (FVM / panel method):
+β₂ = {0}° / {1}°, поворот {2}° / {3}°
+= β₂ = {0}° / {1}°, deflection {2}° / {3}°
+Решётка: β₁ = {0}°, β₂ = {1}°, поворот {2}°, W₂/W₁ = {3}, (p₂ − p₁)/q₁ = {4}
+= Cascade: β₁ = {0}°, β₂ = {1}°, deflection {2}°, W₂/W₁ = {3}, (p₂ − p₁)/q₁ = {4}
+Панельный метод решётки: Cp, β₁ = {0}°
+= Cascade panel method: Cp, β₁ = {0}°
+Хорда c = {0} м, густота c/s = {1}, угол установки λ = {2}° (к оси x), угол потока на входе β₁ = {3}°, угол атаки i = β₁ − λ = {4}°.
+= Chord c = {0} m, solidity c/s = {1}, stagger angle λ = {2}° (to the x axis), inlet flow angle β₁ = {3}°, incidence i = β₁ − λ = {4}°.
+Хорда c = {0} м, густота c/s = {1}, угол установки λ = {2}° (к оси x).
+= Chord c = {0} m, solidity c/s = {1}, stagger angle λ = {2}° (to the x axis).
+Сетка: {0} ячеек, периодических граней {1}.
+= Mesh: {0} cells, {1} periodic faces.
+Периодические границы: «{0}» ↔ «{1}», {2} граней, сдвиг ({3}, {4}) м.
+= Periodic boundaries: «{0}» ↔ «{1}», {2} faces, translation ({3}, {4}) m.
+Решётка профилей: шаг, периодические границы межлопаточного канала
+= Airfoil cascade: pitch, periodic boundaries of the blade passage
+Характеристики решётки: углы входа и выхода, поворот потока, потери, повышение давления
+= Cascade performance: inlet and outlet angles, flow deflection, losses, pressure rise
+Решётка строится треугольной или гибридной сеткой: выберите её на странице «Сетка».
+= A cascade is meshed with a triangular or hybrid mesh: choose it on the «Mesh» page.
+Решётка профилей строится треугольной или гибридной сеткой: выберите её на странице «Сетка».
+= An airfoil cascade is meshed with a triangular or hybrid mesh: choose it on the «Mesh» page.
+Решётка профилей несовместима с осесимметричной постановкой
+= An airfoil cascade is incompatible with the axisymmetric formulation
+Шаг решётки слишком мал: соседние лопатки пересекаются
+= The cascade pitch is too small: neighbouring blades overlap
+Лопатка решётки должна быть направлена по потоку: задняя кромка правее передней
+= The cascade blade must point downstream: the trailing edge to the right of the leading edge
+Для решётки нужна лопатка (тело)
+= A cascade needs a blade (body)
+Адаптация сетки с периодическими границами (решётка профилей) не поддерживается: измельчите сетку параметрами генератора
+= Adaptation of a mesh with periodic boundaries (airfoil cascade) is not supported: refine the mesh with the generator settings
+Движение тела в решётке (с периодическими границами) не поддерживается
+= Body motion in a cascade (with periodic boundaries) is not supported
+Нет зоны входа.
+= There is no inlet zone.
+Через зону «{0}» нет расхода
+= There is no mass flow through zone «{0}»
+Периодическая пара «{0}»: ожидается «зона1:зона2»
+= Periodic pair «{0}»: «zone1:zone2» expected
+Периодическая пара: зона «{0}» указана дважды
+= Periodic pair: zone «{0}» is given twice
+Периодическая пара: зоны «{0}» нет
+= Periodic pair: there is no zone «{0}»
+Зона «{0}» уже входит в периодическую пару
+= Zone «{0}» is already in a periodic pair
+Периодические зоны «{0}» ({1} гр.) и «{2}» ({3} гр.) не совпадают: разное число граней
+= Periodic zones «{0}» ({1} faces) and «{2}» ({3} faces) do not match: different numbers of faces
+Периодические зоны «{0}» и «{1}» не совпадают после сдвига на ({2}; {3}): для грани в ({4}; {5}) нет пары
+= Periodic zones «{0}» and «{1}» do not match after the translation by ({2}; {3}): the face at ({4}; {5}) has no partner
+Периодические зоны «{0}» и «{1}»: ячейка касается обеих — по шагу нужно не меньше двух ячеек
+= Periodic zones «{0}» and «{1}»: a cell touches both — at least two cells across the period are needed
+Сетка уже содержит периодические границы
+= The mesh already has periodic boundaries
+Периодические пары (зона1:зона2)
+= Periodic pairs (zone1:zone2)
+Шаг решётки s, м
+= Cascade pitch s, m
+Вход перед лопаткой, хорд
+= Inlet ahead of the blade, chords
+Выход за лопаткой, хорд
+= Outlet behind the blade, chords
+Решётка — бесконечный ряд одинаковых лопаток с шагом s вдоль оси y. Расчётная область — один межлопаточный канал: вход слева, выход справа, нижняя и верхняя границы проходят по средней линии между соседними лопатками и периодичны (верхняя — копия нижней, сдвинутая на шаг). Лопатка — первое тело: угол установки задаётся на его странице, угол потока на входе — в условии зоны «inlet». Сетка — треугольная или гибридная, периодические стороны сшиваются в одну сетку.
+= A cascade is an infinite row of identical blades spaced by the pitch s along the y axis. The domain is a single blade passage: inlet on the left, outlet on the right, the lower and upper boundaries follow the mid-line between neighbouring blades and are periodic (the upper one is a copy of the lower one shifted by the pitch). The blade is the first body: its stagger angle is set on its page, the inlet flow angle — in the condition of zone «inlet». The mesh is triangular or hybrid; the periodic sides are stitched into one mesh.
+Панельный метод решётки (Хесс–Смит с периодическим ядром) за доли секунды даёт угол выхода, поворот потока и распределение давления несжимаемого потенциального течения — удобно для начального приближения: расчёт МКО начинается с этого поля. Адаптация сетки и движение тела для решётки не поддерживаются.
+= The cascade panel method (Hess–Smith with a periodic kernel) gives the outlet angle, flow deflection and pressure distribution of incompressible potential flow in a fraction of a second — a good initial guess: the FVM solution starts from this field. Mesh adaptation and body motion are not supported for cascades.
+Решётка профилей: внешняя граница — межлопаточный канал (параметры «Дальнее поле» не используются), периодические стороны сшиваются. Шаг — на странице «Решётка».
+= Airfoil cascade: the outer boundary is the blade passage (the «Far field» settings are not used), the periodic sides are stitched. The pitch is set on the «Cascade» page.
+Периодические пары — зоны, которые сшиваются между собой (например, «periodic-lower:periodic-upper»; несколько пар — через запятую): стороны должны совпадать после сдвига, грань к грани. Сдвиг определяется по зонам, сшитые грани становятся внутренними.
+= Periodic pairs are zones stitched to each other (for example «periodic-lower:periodic-upper»; several pairs separated by commas): the sides must coincide face to face after a translation. The translation is found from the zones; stitched faces become interior faces.
+Решётка: панельный метод Хесса–Смита с периодическим ядром (бесконечный ряд лопаток с шагом s), несжимаемый потенциальный поток без пограничного слоя. Угол потока на входе — из условия зоны «inlet», шаг — из параметров решётки.
+= Cascade: Hess–Smith panel method with a periodic kernel (an infinite row of blades spaced by s), incompressible potential flow without a boundary layer. The inlet flow angle comes from the condition of zone «inlet», the pitch — from the cascade settings.
+Углы — средние по расходу в сечениях входа и выхода, давление — среднее по площади. Коэффициент потерь ω = (p₀₁ − p₀₂)/(p₀₁ − p₁): в невязком расчёте — мера численной диссипации, в вязком — профильные потери. Cl и Cd — по среднему (векторно) потоку W_m = (W₁ + W₂)/2, отнесённые к ½ρ₁W_m²·c. На графике по стенке Cp отсчитывается от давления перед решёткой p₁ и отнесено к ½ρ₁W₁².
+= Angles are mass-averaged over the inlet and outlet sections, pressure is area-averaged. Loss coefficient ω = (p₀₁ − p₀₂)/(p₀₁ − p₁): in an inviscid solution it measures numerical dissipation, in a viscous one — profile losses. Cl and Cd refer to the (vector) mean flow W_m = (W₁ + W₂)/2 and are based on ½ρ₁W_m²·c. On the wall plot Cp is measured from the pressure ahead of the cascade p₁ and referred to ½ρ₁W₁².

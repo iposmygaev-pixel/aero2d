@@ -72,14 +72,14 @@ public static class Cgns
         Section("QuadElements", Quad4, quad.Select(t => t.n).ToList());
 
         var zbc = Group("ZoneBC", "ZoneBC_t", "MT");
-        foreach (var zone in m.Zones)
+        foreach (var (zoneName, zoneEdges) in m.BoundaryZoneEdges())
         {
-            var edges = m.ZoneFaces(zone.Id).Select(fc => new[] { m.FaceN0[fc], m.FaceN1[fc] }).ToList();
+            var edges = zoneEdges.Select(e => new[] { e.N0, e.N1 }).ToList();
             if (edges.Count == 0) continue;
-            string name = UniqueName(zone.Name, z);
+            string name = UniqueName(zoneName, z);
             int first = next;
             Section(name, Bar2, edges);
-            var bc = Group(name, "BC_t", "C1", C1(bcType?.Invoke(zone.Name) ?? GuessBcType(zone.Name)));
+            var bc = Group(name, "BC_t", "C1", C1(bcType?.Invoke(zoneName) ?? GuessBcType(zoneName)));
             bc["PointRange"] = Group("PointRange", "IndexRange_t", "I4", new[] { first, next - 1 }, new ulong[] { 2, 1 });
             bc["GridLocation"] = Group("GridLocation", "GridLocation_t", "C1", C1("EdgeCenter"));
             zbc[name] = bc;

@@ -16,6 +16,8 @@ public sealed partial class FvSolver
     {
         if (!Flow.IsCompressible)
             throw new NotSupportedException("Движение тела доступно только для решателя на основе плотности (сжимаемого)");
+        if (Mesh.IsPeriodic)
+            throw new NotSupportedException("Движение тела в решётке (с периодическими границами) не поддерживается");
         foreach (var z in Mesh.Zones)
             if (_zone[z.Id] is not (WallBoundary or FarfieldBoundary or SymmetryBoundary))
                 throw new NotSupportedException($"Движение тела: зона «{z.Name}» должна быть стенкой, симметрией или дальним полем");

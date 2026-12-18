@@ -172,6 +172,18 @@ public partial class MainWindow
     private void PagePanel(string tag)
     {
         TaskTitle.Text = "Панельный метод";
+        if (_p.IsCascade)
+        {
+            var g0 = NewGrid();
+            g0.AddObject(_p.Panel, "Panels");
+            Note("Решётка: панельный метод Хесса–Смита с периодическим ядром (бесконечный ряд лопаток с шагом s), несжимаемый " +
+                 "потенциальный поток без пограничного слоя. Угол потока на входе — из условия зоны «inlet», шаг — из параметров решётки.");
+            var cr = Row();
+            cr.Children.Add(MakeButton("Рассчитать", () => RunPanel(), accent: true));
+            cr.Children.Add(MakeButton("Решётка…", () => SelectPage("cascade")));
+            if (_p.CascadePanelResult is { } cpr) Report(Reports.CascadePanel(cpr, _p.Cascade.Pitch));
+            return;
+        }
         var g = NewGrid();
         g.AddObject(_p.Panel, "AlphaDeg", "Reynolds", "Mach", "Panels", "ForcedTransitionUpper", "ForcedTransitionLower");
         Note("Метод Хесса–Смита (источники + вихрь, условие Кутты) с поправкой Кармана–Цяня; пограничный слой: Туэйтс → переход по Мишелю → турбулентный слой Хеда; сопротивление по Сквайру–Янгу. Расчёт занимает доли секунды. Угол атаки отсчитывается от хорды профиля «Тело 1» без угла установки.");

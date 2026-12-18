@@ -26,6 +26,26 @@ public sealed class MeshImportSettings
     public ZoneNaming Naming { get; set; } = ZoneNaming.FromFile;
     /// <summary>Допуск слияния совпадающих узлов (доля размера области), для многоблочных Plot3D-сеток и разрезов O/C-сеток.</summary>
     public double MergeTolerance { get; set; } = 1e-8;
+    /// <summary>
+    /// Периодические пары зон «A:B» через запятую (грани зоны B — грани зоны A со сдвигом): после импорта они
+    /// сшиваются и становятся внутренними. Пусто — без периодических границ.
+    /// </summary>
+    public string Periodic { get; set; } = "";
+
+    /// <summary>Разбор списка пар «A:B, C:D».</summary>
+    public static List<(string A, string B)> ParsePeriodic(string? text)
+    {
+        var res = new List<(string, string)>();
+        if (string.IsNullOrWhiteSpace(text)) return res;
+        foreach (var part in text.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var ab = part.Split(':', StringSplitOptions.TrimEntries);
+            if (ab.Length != 2 || ab[0].Length == 0 || ab[1].Length == 0)
+                throw new ArgumentException($"Периодическая пара «{part}»: ожидается «зона1:зона2»");
+            res.Add((ab[0], ab[1]));
+        }
+        return res;
+    }
 }
 
 /// <summary>
@@ -288,22 +308,21 @@ public static partial class MeshImport
         var sb = new StringBuilder();
         var ci = CultureInfo.InvariantCulture;
         sb.Append("$MeshFormat\n2.2 0 8\n$EndMeshFormat\n");
-        sb.Append("$PhysicalNames\n").Append(m.Zones.Count + 1).Append('\n');
-        foreach (var z in m.Zones) sb.Append("1 ").Append(z.Id + 1).Append(" \"").Append(z.Name).Append("\"\n");
-        sb.Append("2 ").Append(m.Zones.Count + 1).Append(" \"fluid\"\n$EndPhysicalNames\n");
+        var zones = m.BoundaryZoneEdges();
+        sb.Append("$PhysicalNames\n").Append(zones.Count + 1).Append('\n');
+        for (int zi = 0; zi < zones.Count; zi++) sb.Append("1 ").Append(zi + 1).Append(" \"").Append(zones[zi].Zone).Append("\"\n");
+        sb.Append("2 ").Append(zones.Count + 1).Append(" \"fluid\"\n$EndPhysicalNames\n");
         sb.Append("$Nodes\n").Append(m.NodeCount).Append('\n');
         for (int i = 0; i < m.NodeCount; i++)
             sb.Append(i + 1).Append(' ').Append(m.Nodes[i].X.ToString("R", ci)).Append(' ').Append(m.Nodes[i].Y.ToString("R", ci)).Append(" 0\n");
         sb.Append("$EndNodes\n");
-        int nb = m.FaceCount - m.InternalFaceCount;
+        int nb = zones.Sum(z => z.Edges.Count);
         sb.Append("$Elements\n").Append(nb + m.CellCount).Append('\n');
         int id = 1;
-        for (int f = m.InternalFaceCount; f < m.FaceCount; f++)
-        {
-            int z = m.FaceZoneId[f] + 1;
-            sb.Append(id++).Append(" 1 2 ").Append(z).Append(' ').Append(z).Append(' ').Append(m.FaceN0[f] + 1).Append(' ').Append(m.FaceN1[f] + 1).Append('\n');
-        }
-        int fluid = m.Zones.Count + 1;
+        for (int zi = 0; zi < zones.Count; zi++)
+            foreach (var (n0, n1) in zones[zi].Edges)
+                sb.Append(id++).Append(" 1 2 ").Append(zi + 1).Append(' ').Append(zi + 1).Append(' ').Append(n0 + 1).Append(' ').Append(n1 + 1).Append('\n');
+        int fluid = zones.Count + 1;
         foreach (var cell in m.Cells)
         {
             if (cell.Length is 3 or 4)
@@ -423,12 +442,12 @@ public static partial class MeshImport
         sb.Append("NPOIN= ").Append(m.NodeCount).Append('\n');
         for (int i = 0; i < m.NodeCount; i++)
             sb.Append(m.Nodes[i].X.ToString("R", ci)).Append(' ').Append(m.Nodes[i].Y.ToString("R", ci)).Append(' ').Append(i).Append('\n');
-        sb.Append("NMARK= ").Append(m.Zones.Count).Append('\n');
-        foreach (var z in m.Zones)
+        var zones = m.BoundaryZoneEdges();
+        sb.Append("NMARK= ").Append(zones.Count).Append('\n');
+        foreach (var (name, edges) in zones)
         {
-            var faces = Enumerable.Range(m.InternalFaceCount, m.FaceCount - m.InternalFaceCount).Where(f => m.FaceZoneId[f] == z.Id).ToList();
-            sb.Append("MARKER_TAG= ").Append(z.Name).Append('\n').Append("MARKER_ELEMS= ").Append(faces.Count).Append('\n');
-            foreach (int f in faces) sb.Append("3 ").Append(m.FaceN0[f]).Append(' ').Append(m.FaceN1[f]).Append('\n');
+            sb.Append("MARKER_TAG= ").Append(name).Append('\n').Append("MARKER_ELEMS= ").Append(edges.Count).Append('\n');
+            foreach (var (n0, n1) in edges) sb.Append("3 ").Append(n0).Append(' ').Append(n1).Append('\n');
         }
         File.WriteAllText(path, sb.ToString());
     }

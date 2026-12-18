@@ -217,11 +217,12 @@ public sealed partial class FvSolver
 
     /// <summary>
     /// Вихрь дальнего поля: плоский расчёт без движения тела, с дозвуковым (или несжимаемым) набегающим потоком,
-    /// стенкой и дальним полем. В несжимаемом решателе с плавучестью поправки нет (циркуляция не связана с подъёмной силой).
+    /// стенкой и дальним полем. В несжимаемом решателе с плавучестью поправки нет (циркуляция не связана с подъёмной силой),
+    /// в решётке (периодические границы) — тоже: поле одиночного вихря не периодично.
     /// </summary>
     private void CreateFarfieldVortex()
     {
-        if (!Setup.Methods.FarfieldVortex || Axisymmetric || Setup.Motion.Enabled || FreestreamSpeed <= 0) return;
+        if (!Setup.Methods.FarfieldVortex || Axisymmetric || Setup.Motion.Enabled || FreestreamSpeed <= 0 || Mesh.IsPeriodic) return;
         if (FreestreamMach >= 0.95 || _buoyancy != null) return;
         var farfields = _zone.OfType<FarfieldBoundary>().ToList();
         if (farfields.Count == 0 || !_zone.Any(h => h.IsWall)) return;

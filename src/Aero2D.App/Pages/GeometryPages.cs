@@ -216,11 +216,13 @@ public partial class MainWindow
                 }
                 break;
             case MeshKind.Imported:
-                g2.AddObject(_p.Import, "Path", "Format", "Scale", "Naming", "MergeTolerance");
+                g2.AddObject(_p.Import, "Path", "Format", "Scale", "Naming", "MergeTolerance", "Periodic");
                 Button("Выбрать файл…", () => _ = Safe(ImportMeshDialog));
                 Note("Gmsh: формат 2.2 или 4.1, текстовый или двоичный (треугольники, четырёхугольники; для элементов высокого порядка берутся угловые узлы). " +
                      "Зоны границ — физические группы линий. SU2: ASCII, NDIME= 2, ячейки 5 и 9, зоны — маркеры (MARKER_TAG). CGNS: файл HDF5, двумерная база; неструктурированные зоны (TRI, QUAD, MIXED; зоны границ — разделы BAR и ГУ ZoneBC) и структурированные (ГУ — диапазоны индексов). Plot3D: текстовый или двоичный (записи Фортрана или поток C, одинарная или двойная точность, с iblank или без — вариант определяется по размеру файла), один или несколько блоков, 2D или 3D (берётся плоскость k = 1); " +
                      "совпадающие узлы (разрезы O/C-сеток, стыки блоков) сливаются. В Plot3D нет имён границ — удобно называть зоны по контурам.");
+                Note("Периодические пары — зоны, которые сшиваются между собой (например, «periodic-lower:periodic-upper»; несколько пар — через запятую): " +
+                     "стороны должны совпадать после сдвига, грань к грани. Сдвиг определяется по зонам, сшитые грани становятся внутренними.");
                 break;
             case MeshKind.Channel:
                 g2.AddObject(_p.Channel);
@@ -228,6 +230,11 @@ public partial class MainWindow
                 break;
         }
         g2.Changed += name => { if (name is "Farfield" or "TargetYPlus" or "AutoLayerCount") ShowPage(tag); };
+        if (_p.Cascade.Enabled && _p.MeshKind is MeshKind.Triangular or MeshKind.Hybrid)
+            Note("Решётка профилей: внешняя граница — межлопаточный канал (параметры «Дальнее поле» не используются), периодические стороны сшиваются. Шаг — на странице «Решётка».", false);
+        if (_p.Mesh is { IsPeriodic: true } pm)
+            foreach (var pp in pm.Periodic)
+                Note(string.Create(Ci, $"Периодические границы: «{pp.ZoneA}» ↔ «{pp.ZoneB}», {pp.Faces.Length} граней, сдвиг ({pp.Translation.X:G4}, {pp.Translation.Y:G4}) м."));
         AsyncButton("Построить сетку", BuildMesh, true);
         if (_p.Mesh != null) Button("Показать сетку", ShowMesh);
     }

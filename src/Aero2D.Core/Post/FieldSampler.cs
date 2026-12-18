@@ -68,7 +68,7 @@ public sealed class FieldSampler
             var list = new List<int>(m.CellFaces[c].Length);
             foreach (int f in m.CellFaces[c])
             {
-                if (f >= m.InternalFaceCount) continue;
+                if (f >= m.InternalFaceCount || m.IsPeriodicFace(f)) continue;
                 list.Add(m.Owner[f] == c ? m.Neighbour[f] : m.Owner[f]);
             }
             _cellNeighbours[c] = list.ToArray();
@@ -115,10 +115,10 @@ public sealed class FieldSampler
                 int f = faces[(kk + step) % nf];
                 bool own = m.Owner[f] == c;
                 var n = own ? m.FaceNormal[f] : -m.FaceNormal[f];
-                if (Vec2.Dot(n, p - m.FaceCenter[f]) <= 0) continue;
+                if (Vec2.Dot(n, p - m.FaceCenterFrom(f, c)) <= 0) continue;
                 outside = true;
                 int nb = own ? m.Neighbour[f] : m.Owner[f];
-                if (nb >= 0) { next = nb; break; }
+                if (nb >= 0 && !m.IsPeriodicFace(f)) { next = nb; break; }
             }
             if (!outside) return Inside(c, p) ? c : -1;
             if (next < 0) return -1;

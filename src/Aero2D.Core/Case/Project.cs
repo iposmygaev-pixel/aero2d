@@ -129,6 +129,8 @@ public sealed class Project
     public List<BodySpec> Bodies { get; set; } = new() { new BodySpec() };
     /// <summary>Профиль со щелевым закрылком: при выбранном виде тела строятся по его параметрам.</summary>
     public HighLiftSpec HighLift { get; set; } = new();
+    /// <summary>Решётка профилей: область — межлопаточный канал с периодическими границами (треугольная или гибридная сетка).</summary>
+    public CascadeSpec Cascade { get; set; } = new();
     public MeshKind MeshKind { get; set; } = MeshKind.CGrid;
     public StructuredMeshSettings Structured { get; set; } = new();
     public UnstructuredMeshSettings Unstructured { get; set; } = new();
@@ -162,6 +164,16 @@ public sealed class Project
     [JsonIgnore] public Mesh2D? Mesh { get; set; }
     [JsonIgnore] public FvSolver? Solver { get; set; }
     [JsonIgnore] public PanelResult? PanelResult { get; set; }
+    /// <summary>Последний расчёт панельным методом решётки (углы, поворот потока), только в сеансе.</summary>
+    [JsonIgnore] public CascadePanelResult? CascadePanelResult { get; set; }
+
+    /// <summary>Характеристики решётки по текущему решению (null — не решётка или нет решения).</summary>
+    public Post.CascadeReport? CascadeReport()
+    {
+        if (!IsCascade || Solver == null || Mesh == null || Solver.Mesh != Mesh || !Mesh.IsPeriodic || Bodies.Count == 0) return null;
+        var (le, te) = Parametric.ChordLine(Bodies[0].Build());
+        return Post.CascadeReport.Compute(Solver, Cascade.Pitch, Vec2.Dist(le, te), CascadeSpec.InletZone, CascadeSpec.OutletZone);
+    }
 
     public static FlowSetup DefaultSetup()
     {
@@ -176,8 +188,51 @@ public sealed class Project
 
     public IEnumerable<Polyline> BuildBodies() => Bodies.Select(b => b.Build());
 
+    /// <summary>Расчёт решётки профилей (область — межлопаточный канал).</summary>
+    [JsonIgnore] public bool IsCascade => Cascade.Enabled && MeshKind is MeshKind.Triangular or MeshKind.Hybrid;
+
+    /// <summary>
+    /// Включить или выключить решётку. При включении структурированная сетка заменяется треугольной, а входу и выходу
+    /// канала назначаются условия по набегающему потоку (первое дальнее поле или вход): вход — скорость, угол и температура
+    /// (скорость — по числу Маха, если задано оно), выход — статическое давление, равное опорному. Уже настроенные зоны входа и выхода
+    /// не меняются. Сетка и решение сбрасываются.
+    /// </summary>
+    public void EnableCascade(bool on)
+    {
+        if (Cascade.Enabled == on) return;
+        Cascade.Enabled = on;
+        Mesh = null; Solver = null; PanelResult = null; CascadePanelResult = null;
+        if (!on) return;
+        if (MeshKind is not (MeshKind.Triangular or MeshKind.Hybrid)) MeshKind = MeshKind.Triangular;
+        var src = Setup.Boundaries.FirstOrDefault(b => b.Type == BcType.PressureFarfield)
+               ?? Setup.Boundaries.FirstOrDefault(b => b.Type is BcType.VelocityInlet or BcType.PressureInlet or BcType.MassFlowInlet);
+        var inl = Setup.Bc(CascadeSpec.InletZone);
+        if (inl == null || inl.Type is not (BcType.VelocityInlet or BcType.PressureInlet or BcType.MassFlowInlet))
+        {
+            Setup.Boundaries.Remove(inl!);
+            inl = new BoundaryCondition { Zone = CascadeSpec.InletZone, Type = BcType.VelocityInlet };
+            if (src != null)
+            {
+                inl.Temperature = src.Temperature; inl.Pressure = src.Pressure; inl.FlowAngleDeg = src.FlowAngleDeg;
+                inl.TurbIntensity = src.TurbIntensity; inl.TurbViscosityRatio = src.TurbViscosityRatio;
+                inl.Velocity = src.Type == BcType.PressureFarfield && Setup.Solver == SolverKind.DensityBased
+                    ? src.Mach * Math.Sqrt(Setup.Material.Gamma * Setup.Material.R * src.Temperature) : src.Velocity;
+            }
+            Setup.Boundaries.Add(inl);
+        }
+        var outl = Setup.Bc(CascadeSpec.OutletZone);
+        if (outl == null || outl.Type != BcType.PressureOutlet)
+        {
+            Setup.Boundaries.Remove(outl!);
+            // давление выхода — то же, что опорное (давление условия входа): Cp отсчитывается от давления за решёткой
+            outl = new BoundaryCondition { Zone = CascadeSpec.OutletZone, Type = BcType.PressureOutlet, Pressure = inl.Pressure, Temperature = inl.Temperature };
+            Setup.Boundaries.Add(outl);
+        }
+    }
+
     public Mesh2D BuildMesh()
     {
+        if (Setup.Axisymmetric && IsCascade) throw new InvalidOperationException("Решётка профилей несовместима с осесимметричной постановкой");
         var m = BuildPlanarMesh();
         // осесимметричная задача: остаётся полуплоскость y ≥ 0, грани на оси — зона «axis» (условие симметрии)
         return Setup.Axisymmetric && MeshKind != MeshKind.Imported ? AxisCut.Cut(m) : m;
@@ -191,6 +246,7 @@ public sealed class Project
             case MeshKind.OGrid:
             case MeshKind.CGrid:
             {
+                if (Cascade.Enabled) throw new InvalidOperationException("Решётка профилей строится треугольной или гибридной сеткой: выберите её на странице «Сетка».");
                 if (Bodies.Count != 1) throw new InvalidOperationException("Структурированные O/C-сетки строятся для одного тела. Для нескольких тел используйте треугольную или гибридную сетку.");
                 Structured.WallZone = Bodies[0].Zone;
                 var body = Bodies[0].Build();
@@ -211,10 +267,15 @@ public sealed class Project
                     double mu = Setup.Material.Mu(rf.Pressure / (rf.Density * Setup.Material.R));
                     u.FirstLayerHeight = YPlus.FirstLayerHeight(u.TargetYPlus, rf.Velocity, rf.Density, mu, Bodies[0].Chord);
                 }
-                return UnstructuredGenerator.Generate(Bodies.Select(b => new BodyDef { Shape = b.Build(), Zone = b.Zone }).ToList(), u);
+                var defs = Bodies.Select(b => new BodyDef { Shape = b.Build(), Zone = b.Zone }).ToList();
+                return Cascade.Enabled ? CascadeGenerator.Generate(defs, u, Cascade) : UnstructuredGenerator.Generate(defs, u);
             }
             case MeshKind.Imported:
-                return MeshImport.Load(Import);
+            {
+                var m = MeshImport.Load(Import);
+                var pairs = MeshImportSettings.ParsePeriodic(Import.Periodic);
+                return pairs.Count > 0 ? m.WithPeriodic(pairs) : m;
+            }
             case MeshKind.Channel:
             {
                 var c = Channel;
@@ -256,10 +317,12 @@ public sealed class Project
         { b.Mach = ff.Mach; b.Velocity = ff.Velocity; b.FlowAngleDeg = ff.FlowAngleDeg; b.Pressure = ff.Pressure; b.Temperature = ff.Temperature; b.TurbViscosityRatio = ff.TurbViscosityRatio; b.TurbIntensity = ff.TurbIntensity; }
     }
 
-    /// <summary>Опорные величины: по первому дальнему полю/входу, длина — хорда первого тела.</summary>
+    /// <summary>Опорные величины: по первому дальнему полю/входу (в решётке — по входу канала), длина — хорда первого тела.</summary>
     public void UpdateReference()
     {
-        var src = Setup.Boundaries.FirstOrDefault(b => b.Type == BcType.PressureFarfield)
+        // в решётке — по входу канала (дальнее поле исходной постановки в сетке решётки не участвует)
+        var src = (IsCascade ? Setup.Bc(CascadeSpec.InletZone) : null)
+               ?? Setup.Boundaries.FirstOrDefault(b => b.Type == BcType.PressureFarfield)
                ?? Setup.Boundaries.FirstOrDefault(b => b.Type is BcType.VelocityInlet or BcType.SupersonicInlet or BcType.PressureInlet or BcType.MassFlowInlet);
         if (src != null) Setup.ComputeReferenceFrom(src);
         if (MeshKind == MeshKind.Imported)
@@ -323,6 +386,8 @@ public static class CaseIO
         public int OriginalNodes { get; set; }
         public int[]? CellFamily { get; set; }
         public int[][]? Families { get; set; }
+        /// <summary>Периодические пары зон «A:B» (их грани записаны в Boundary с обеих сторон).</summary>
+        public string[]? Periodic { get; set; }
     }
 
     private sealed class FileDto
@@ -339,18 +404,20 @@ public static class CaseIO
         var dto = new FileDto { Project = p };
         if (p.Mesh is { } m)
         {
+            var edges = m.BoundaryZoneEdges();
             var md = new MeshDto
             {
                 Xy = m.Nodes.SelectMany(v => new[] { v.X, v.Y }).ToArray(),
                 Cells = m.Cells,
-                Zones = m.Zones.Select(z => z.Name).ToArray(),
+                Zones = edges.Select(z => z.Zone).ToArray(),
+                Periodic = m.IsPeriodic ? m.Periodic.Select(pp => pp.ZoneA + ":" + pp.ZoneB).ToArray() : null,
                 Levels = m.CellLevel,
                 OriginalNodes = m.History?.OriginalNodeCount ?? 0,
                 CellFamily = m.History?.CellFamily,
                 Families = m.History?.FamiliesToArrays(),
             };
             var b = new List<int>();
-            for (int f = m.InternalFaceCount; f < m.FaceCount; f++) { b.Add(m.FaceN0[f]); b.Add(m.FaceN1[f]); b.Add(m.FaceZoneId[f]); }
+            for (int z = 0; z < edges.Count; z++) foreach (var (n0, n1) in edges[z].Edges) { b.Add(n0); b.Add(n1); b.Add(z); }
             md.Boundary = b.ToArray();
             dto.Mesh = md;
             if (p.Solver != null && p.Solver.Mesh == m) { dto.Data = p.Solver.ExportState(); dto.Iteration = p.Solver.Iteration; }
@@ -369,6 +436,7 @@ public static class CaseIO
             var tags = EdgeKey.Map<string>();
             for (int i = 0; i + 2 < md.Boundary.Length; i += 3) tags[DelaunayMesher.Key(md.Boundary[i], md.Boundary[i + 1])] = md.Zones[md.Boundary[i + 2]];
             p.Mesh = new Mesh2D(nodes, md.Cells, (a, b) => tags.TryGetValue(DelaunayMesher.Key(a, b), out var z) ? z : null);
+            if (md.Periodic is { Length: > 0 } per) p.Mesh = p.Mesh.WithPeriodic(MeshImportSettings.ParsePeriodic(string.Join(",", per)));
             if (md.Levels is { } lv && lv.Length == p.Mesh.CellCount) p.Mesh.CellLevel = lv;
             if (p.Mesh.CellLevel != null && md.OriginalNodes > 0 && md.OriginalNodes <= p.Mesh.NodeCount)
                 p.Mesh.History = RefinementHistory.FromArrays(md.OriginalNodes, md.CellFamily, md.Families, p.Mesh.CellCount);

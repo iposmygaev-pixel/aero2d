@@ -113,6 +113,9 @@ public class EnglishCoverageTests(ITestOutputHelper output)
                 "integrate foo", "integrate zone wall nx2", "integrate line 0 0 1");
             await Visit("template cylinder-re100", "set setup.unsteady.steps 16", "set setup.unsteady.inneriterations 1", "mesh", "probe add w 3 0.5 v", "it 1",
                 "probe spectrum w", "probe plot w", "probe del all", "probe spectrum w");
+            await Visit("template cascade", "mesh", "it 3", "cascade", "cascade report", "cascade panel", "panel", "cp", "cascade pitch 0", "cascade foo 1",
+                "cascade pitch", "cascade pitch 1.1 inlet 1.2 outlet 1.6", "cascade report", "cascade off", "cascade", "cascade report", "cascade panel", "cascade on");
+            await Visit("template cascade-euler", "set unstructured.surfacepoints 60", "set unstructured.maxcellsize 0.2", "mesh", "it 2", "cascade report", "set meshkind ogrid", "mesh");
             logs.Add(w.ConsoleLog);
             if (includeLog) Grab(logs);
         }
