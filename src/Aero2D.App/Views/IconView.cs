@@ -389,6 +389,14 @@ public sealed class IconView : Control
                 Curve(Orange, 1.6, 9, 27, 13, 30, 20, 30, 24, 26);
                 Poly(Orange, null, 0, 22, 25, 26, 23.5, 25.5, 28);
                 break;
+            case "solid":
+                // сечение трубы: стенка (штриховка), полость, тепловые стрелки наружу
+                Circle(Gray, Dark, 16, 16, 9.5);
+                for (int i = 0; i < 4; i++) { double a = i * Math.PI / 2 + Math.PI / 4; Line(Dark, 0.9, 16 + 5.2 * Math.Cos(a), 16 + 5.2 * Math.Sin(a), 16 + 9 * Math.Cos(a), 16 + 9 * Math.Sin(a)); }
+                Circle(Paper, Dark, 16, 16, 5);
+                Circle(Red, null, 16, 16, 2.2);
+                Arrow(Orange, 1.6, 26, 16, 31, 16, 2.4); Arrow(Orange, 1.6, 16, 6, 16, 1, 2.4);
+                break;
             case "motion":
                 Airfoil(4, 19, 22, 0.15, 0.22, Body, Dark, 1.2);
                 Curve(Orange, 1.8, 22, 4, 28, 7, 30, 13, 28, 19);

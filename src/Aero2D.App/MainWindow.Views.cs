@@ -28,7 +28,7 @@ public partial class MainWindow
     private void ShowGeometry()
     {
         _gfx = Gfx.Geometry;
-        Graphics.Streamlines = null; Graphics.ProbeLine = null; Graphics.Overlays = null; Graphics.Hairs = null;
+        Graphics.Streamlines = null; Graphics.ProbeLine = null; Graphics.Overlays = null; Graphics.Hairs = null; Graphics.Solids = null;
         if (_p.MeshKind == MeshKind.Imported && _p.Mesh != null) { ShowMesh(); return; }
         Graphics.Bodies = _p.MeshKind is MeshKind.Channel or MeshKind.Imported && _p.Mesh == null ? Array.Empty<Polyline>() : SafeBodies();
         Graphics.SetMesh(null);
@@ -45,6 +45,7 @@ public partial class MainWindow
         if (_p.Mesh == null) { ShowGeometry(); return; }
         _gfx = Gfx.Mesh;
         Graphics.Streamlines = null; Graphics.ProbeLine = null; Graphics.Overlays = CascadeOverlays(); Graphics.Hairs = null;
+        Graphics.Solids = SolidsView(false);
         bool same = Graphics.Mesh == _p.Mesh;
         Graphics.Bodies = _p.MeshKind == MeshKind.Channel ? Array.Empty<Polyline>() : SafeBodies();
         if (!same) Graphics.SetMesh(_p.Mesh);
@@ -65,6 +66,7 @@ public partial class MainWindow
         if (m == null) return;
         if (Graphics.Mesh != m) { Graphics.SetMesh(m); Graphics.Fit(); }
         Graphics.Overlays = CascadeOverlays(); Graphics.Hairs = null;
+        Graphics.Solids = SolidsView(true);
         Graphics.Bodies = _p.MeshKind == MeshKind.Channel ? Array.Empty<Polyline>() : SafeBodies();
         Graphics.HighlightCells = null;
         ViewTabs.SelectedIndex = 0;
@@ -86,10 +88,33 @@ public partial class MainWindow
         ApplyField(cv, Fields.ToNodes(m, cv));
     }
 
+    /// <summary>Предпросмотр сетки твёрдых тел до расчёта (по сетке газа, для которой построен).</summary>
+    private (Mesh2D Fluid, List<Mesh2D> Meshes)? _solidPreview;
+
+    /// <summary>Твёрдые тела на графике: сетки и, для поля «Температура», значения в узлах; null — тел нет.</summary>
+    private List<(Mesh2D Mesh, double[]? NodeValues)>? SolidsView(bool values)
+    {
+        if (_p.Solver?.Conjugate is { } cht && _p.Solver.Mesh == _p.Mesh)
+        {
+            bool t = values && FindCustom(_customField) == null && _field == FieldKind.Temperature;
+            return cht.Solids.Select(sc => (sc.Mesh, t ? sc.NodeValues() : null)).ToList();
+        }
+        if (_solidPreview is { } pv && pv.Fluid == _p.Mesh && _p.Setup.Solids.Any(z => z.Enabled))
+            return pv.Meshes.Select(m => (m, (double[]?)null)).ToList();
+        return null;
+    }
+
     private void ApplyField(double[] cv, double[] nv)
     {
         Graphics.Banded = _banded; Graphics.Levels = _levels;
-        Graphics.SetField(cv, nv, _autoRange ? null : _rangeMin, _autoRange ? null : _rangeMax);
+        double? lo = _autoRange ? null : _rangeMin, hi = _autoRange ? null : _rangeMax;
+        if (_autoRange && Graphics.Solids?.Any(x => x.NodeValues != null) == true)
+        {
+            // шкала — общая для газа и твёрдых тел
+            var all = cv.Concat(Graphics.Solids.Where(x => x.NodeValues != null).SelectMany(x => x.NodeValues!)).Where(double.IsFinite).ToList();
+            if (all.Count > 0) { lo = all.Min(); hi = all.Max(); }
+        }
+        Graphics.SetField(cv, nv, lo, hi);
         Graphics.ShowContours = true;
         Graphics.ShowVectors = _gfx == Gfx.Vectors;
         Graphics.ShowMesh = _contourMesh;

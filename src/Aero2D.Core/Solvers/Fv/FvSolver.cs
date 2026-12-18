@@ -150,6 +150,12 @@ public sealed partial class FvSolver
         foreach (var z in mesh.Zones)
         {
             var bc = setup.Bc(z.Name) ?? throw new InvalidOperationException($"Не задано граничное условие для зоны «{z.Name}»");
+            // стенка с твёрдым телом: тепловое условие задаётся по граням (сопряжение), состояние на стенке — как у теплообмена наружу
+            if (bc.Type == BcType.Wall && setup.Solids.Any(sz => sz.Enabled && sz.Zone == z.Name))
+            {
+                bc = bc.Clone();
+                bc.Thermal = WallThermal.Convection;
+            }
             _zone[z.Id] = BoundaryHandlers.Create(bc, _bctx);
         }
 
@@ -435,6 +441,7 @@ public sealed partial class FvSolver
         var swr = System.Diagnostics.Stopwatch.StartNew();
         UpdateWallViscosity();
         UpdateFarfieldVortex();
+        UpdateConjugate();
         ComputeResidual(second);
         Timing[3] += swr.Elapsed.TotalMilliseconds;
         var scaled = PseudoTime.BeforeStep(ScaledResidual(), second);

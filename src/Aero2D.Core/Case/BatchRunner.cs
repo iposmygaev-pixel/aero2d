@@ -132,6 +132,7 @@ public sealed partial class BatchRunner
             Say(string.Create(Ci, $"  Cl = {fu.Cl:F5}  Cd = {fu.Cd:F6}  Cm = {fu.Cm:F5}"));
             if (s.AeroelasticStop != null) Say(s.AeroelasticStop);
             if (AeroelasticReports.Response(s, Project.Setup) is { } ar) Say(ar);
+            if (ConjugateReports.Results(s) is { } crt) Say(crt);
             return;
         }
         bool conv = s.Run(n, (it, r) => { Progress(0, it, r); return true; }, Cancellation);
@@ -139,6 +140,7 @@ public sealed partial class BatchRunner
         string why = string.IsNullOrEmpty(s.StopReason) ? "" : $" ({s.StopReason})";
         Say(string.Create(Ci, $"Расчёт: {s.Iteration} итераций за {(DateTime.UtcNow - t0).TotalSeconds:F1} с, {(conv ? "сошёлся" : "не сошёлся")}{why}"));
         Say(string.Create(Ci, $"  Cl = {f.Cl:F5}  Cd = {f.Cd:F6}  Cm = {f.Cm:F5}"));
+        if (ConjugateReports.Results(s) is { } cr) Say(cr);
     }
 
     private void Export(string what, string path)
@@ -158,6 +160,7 @@ public sealed partial class BatchRunner
             case "csv": NeedMesh(); Fields.ExportCellCsv(path, Project.Mesh!, Solver()); break;
             case "hist": Fields.ExportHistoryCsv(path, Solver()); break;
             case "probes": File.WriteAllText(path, Solver().Probes.ToCsv(), utf8); break;
+            case "solid": File.WriteAllText(path, ConjugateReports.ToCsv(Solver()), utf8); break;
             case "wall": File.WriteAllText(path, PlotData.WallCsv(Solver(), Project.Bodies.Count > 0 ? Project.Bodies[0].Zone : "wall"), utf8); break;
             default: throw new ArgumentException("неизвестный вид экспорта: " + what);
         }

@@ -84,6 +84,7 @@ public sealed partial class BatchRunner
         Register("integrate", PostCommands.IntegrateUsage, PostCommands.IntegrateHelp, a => Say(PostCommands.Integrate(Solver(), a).ToString()));
         Register("aeroelastic", AeroelasticCommands.Usage, AeroelasticCommands.Help, a => Say(AeroelasticCommands.Run(Project, a, out _)));
         Register("flutter", AeroelasticCommands.FlutterUsage, AeroelasticCommands.FlutterHelp, _ => Say(AeroelasticCommands.Flutter(Project)));
+        Register("solid", SolidCommands.Usage, SolidCommands.Help, a => Say(SolidCommands.Run(Project, a, out _)));
         Register("cascade", CascadeCommands.Usage, CascadeCommands.Help, a => Say(CascadeCommands.Run(Project, a, out _)));
         Register("panel", "panel", "панельный метод (для решётки — панельный метод решётки)", a =>
             Say(Project.IsCascade ? CascadeCommands.Run(Project, new[] { "cascade", "panel" }, out _) : Reports.Panel(PanelCase.Run(Project), Project.Panel)));
@@ -160,7 +161,7 @@ public sealed partial class BatchRunner
             foreach (var l in lines) Project.Experiments.Add(ExperimentCurve.From(l, t));
             Say($"Загружено кривых: {lines.Count}");
         });
-        Register("export", "export vtk|csv|hist|probes|wall|polar|series|sensitivity|optimization|flapopt|msh|su2|cgns ФАЙЛ", "экспорт", a => Export(Arg(a, 1).ToLowerInvariant(), PathArg(a, 2)));
+        Register("export", "export vtk|csv|hist|probes|solid|wall|polar|series|sensitivity|optimization|flapopt|msh|su2|cgns ФАЙЛ", "экспорт", a => Export(Arg(a, 1).ToLowerInvariant(), PathArg(a, 2)));
         Register("save", "save ФАЙЛ.a2d", "сохранить проект (с сеткой и решением)", a => { var f = PathArg(a, 1); CaseIO.Save(f, Project); Say("Записан " + f); });
         Register("set", "set ПУТЬ ЗНАЧЕНИЕ", "задать параметр проекта, например set structured.surfacepoints 80, set bodies.0.nacacode 2412, set setup.controls.cflmax 200", a =>
         {

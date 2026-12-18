@@ -1,4 +1,5 @@
 using Aero2D.Core.Aeroelastic;
+using Aero2D.Core.Conjugate;
 using Aero2D.Core.Geometry;
 
 namespace Aero2D.Core.Solvers;
@@ -474,6 +475,8 @@ public sealed class FlowSetup
     public MotionSettings Motion { get; set; } = new();
     /// <summary>Аэроупругость: профиль с двумя степенями свободы (изгиб и кручение) на пружинах.</summary>
     public AeroelasticSettings Aeroelastic { get; set; } = new();
+    /// <summary>Твёрдые тела внутри стенок: теплопроводность и сопряжённый теплообмен с газом.</summary>
+    public List<SolidZone> Solids { get; set; } = new();
     /// <summary>Тело движется (заданное движение или аэроупругий отклик): расчёт в подвижной системе координат.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool BodyMoves => Motion.Enabled || Aeroelastic.Enabled;
@@ -625,6 +628,19 @@ public sealed class FlowSetup
             Need(!Axisymmetric, "Аэроупругость в осесимметричной постановке не поддерживается");
             Need(Unsteady.Enabled, "Аэроупругий расчёт — только нестационарный (включите расчёт по времени)");
             e.AddRange(Aeroelastic.Validate());
+        }
+        var solids = Solids.Where(z => z.Enabled).ToList();
+        if (solids.Count > 0)
+        {
+            Need(!Axisymmetric, "Сопряжённый теплообмен в осесимметричной постановке не поддерживается");
+            Need(Viscous != ViscousModel.Inviscid, "Сопряжённый теплообмен требует вязкого расчёта (теплопроводность газа)");
+            Need(Solver == SolverKind.DensityBased || EnergyEquation, "Сопряжённый теплообмен требует уравнения энергии (включите его на странице «Модели»)");
+            foreach (var z in solids)
+            {
+                Need(Bc(z.Zone) is { Type: BcType.Wall }, $"Твёрдое тело: зона «{z.Zone}» — не стенка");
+                e.AddRange(z.Validate());
+            }
+            Need(solids.Select(z => z.Zone).Distinct().Count() == solids.Count, "Твёрдое тело задано для одной зоны дважды");
         }
         Need(ConvergenceCriterion >= 0, "Критерий сходимости не может быть отрицательным");
         Need(ForceTolerance >= 0, "Допуск сходимости по силам не может быть отрицательным");

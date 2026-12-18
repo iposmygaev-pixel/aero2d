@@ -49,6 +49,8 @@ public static class ViewPalette
     /// <summary>Растровые цвета (ARGB) графического окна.</summary>
     public static uint PaperArgb => Dark ? 0xFF1B1F24u : 0xFFFFFFFFu;
     public static uint PlainCellArgb => Dark ? 0xFF262B32u : 0xFFF4F6F9u;
+    /// <summary>Заливка твёрдого тела без поля (сопряжённый теплообмен).</summary>
+    public static uint SolidArgb => Dark ? 0xFF5B5347u : 0xFFD9CDB8u;
     public static uint MeshEdgeArgb(bool overContours) => overContours ? (Dark ? 0x60FFFFFFu : 0x60000000u) : (Dark ? 0xFF7C8592u : 0xFF5A6270u);
     public static uint WallArgb => Dark ? 0xFFE4E8ECu : 0xFF000000u;
 

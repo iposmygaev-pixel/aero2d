@@ -153,8 +153,6 @@ public static class Labels
         ["BoundaryCondition.Thermal"] = "Тепловое условие", ["BoundaryCondition.WallHeatFlux"] = "Тепловой поток в газ, Вт/м²",
         ["BoundaryCondition.HeatTransferCoefficient"] = "Теплоотдача снаружи h, Вт/(м²·К)", ["BoundaryCondition.ExternalTemperature"] = "Температура снаружи, К",
         ["BoundaryCondition.WallThickness"] = "Толщина стенки δ, м", ["BoundaryCondition.WallConductivity"] = "Теплопроводность стенки λ, Вт/(м·К)",
-        ["WallThermal.Adiabatic"] = "Теплоизолированная", ["WallThermal.Temperature"] = "Заданная температура",
-        ["WallThermal.HeatFlux"] = "Заданный тепловой поток", ["WallThermal.Convection"] = "Теплоотдача через стенку",
         // Опорные
         ["ReferenceValues.Area"] = "Площадь (хорда×1 м), м²", ["ReferenceValues.Length"] = "Длина, м",
         ["ReferenceValues.Velocity"] = "Скорость, м/с", ["ReferenceValues.Density"] = "Плотность, кг/м³",
@@ -205,10 +203,24 @@ public static class Labels
         ["AeroelasticSettings.DampingPitch"] = "Демпфирование кручения ζ_α", ["AeroelasticSettings.InitialPitchDeg"] = "Начальное возмущение кручения θ₀, °",
         ["AeroelasticSettings.InitialPlunge"] = "Начальное возмущение изгиба h₀/b", ["AeroelasticSettings.MaxPitchDeg"] = "Предельный угол кручения, °",
         ["AeroelasticSettings.SubtractInitialLoads"] = "Нагрузки от начального состояния",
+        // Твёрдые тела (сопряжённый теплообмен)
+        ["SolidZone.Enabled"] = "Твёрдое тело в стенке", ["SolidZone.Material"] = "Материал",
+        ["SolidZone.Conductivity"] = "Теплопроводность λ, Вт/(м·К)", ["SolidZone.HeatSource"] = "Источник тепла, Вт/м",
+        ["SolidZone.Cavity"] = "Круглая полость", ["SolidZone.CavityRadius"] = "Радиус полости, м",
+        ["SolidZone.CavityCenter"] = "Центр полости (x, y), м (NaN — центр тела)", ["SolidZone.CavityCondition"] = "Условие в полости",
+        ["SolidZone.CavityTemperature"] = "Температура полости, К", ["SolidZone.CavityHeatFlux"] = "Поток из полости в тело, Вт/м²",
+        ["SolidZone.CellSize"] = "Размер ячейки внутри тела, м (0 — авто)",
     };
 
     private static readonly Dictionary<string, string> Enums = new()
     {
+        ["WallThermal.Adiabatic"] = "Теплоизолированная", ["WallThermal.Temperature"] = "Заданная температура",
+        ["WallThermal.HeatFlux"] = "Заданный тепловой поток", ["WallThermal.Convection"] = "Теплоотдача через стенку",
+        ["SolidMaterial.Custom"] = "Свой (λ задаётся)", ["SolidMaterial.Steel"] = "Углеродистая сталь (45)",
+        ["SolidMaterial.StainlessSteel"] = "Нержавеющая сталь (16)", ["SolidMaterial.Aluminium"] = "Алюминий (205)",
+        ["SolidMaterial.Copper"] = "Медь (390)", ["SolidMaterial.Titanium"] = "Титан (22)", ["SolidMaterial.Glass"] = "Стекло (1.0)",
+        ["SolidMaterial.Ceramic"] = "Керамика (2.5)",
+        ["CavityCondition.Temperature"] = "Заданная температура", ["CavityCondition.HeatFlux"] = "Заданный тепловой поток",
         ["FarfieldShape.Circle"] = "Окружность", ["FarfieldShape.Rectangle"] = "Прямоугольник (аэродинамическая труба)",
         ["BodySource.Naca"] = "Профиль NACA", ["BodySource.Points"] = "Точки (импорт)", ["BodySource.Circle"] = "Круг",
         ["BodySource.Ellipse"] = "Эллипс", ["BodySource.Cst"] = "Профиль CST", ["BodySource.Parsec"] = "Профиль PARSEC",
@@ -268,6 +280,7 @@ public static class Labels
     /// <summary>Подпись свойства: по-русски из словаря, по-английски — имя свойства в читаемом виде.</summary>
     /// <summary>Ключи подписей значений перечислений (для проверки в тестах).</summary>
     internal static IReadOnlyCollection<string> EnumKeys => Enums.Keys;
+    internal static IReadOnlyCollection<string> PropKeys => Props.Keys;
 
     /// <summary>Есть ли подпись свойства.</summary>
     internal static bool HasProp(Type owner, string name) => Props.ContainsKey(owner.Name + "." + name);

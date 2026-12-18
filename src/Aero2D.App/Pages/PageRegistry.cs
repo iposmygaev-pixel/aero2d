@@ -71,6 +71,7 @@ public partial class MainWindow
         RegisterPage(PageReference, "reference");
         RegisterPage(PageMotion, "motion");
         RegisterPage(PageAeroelastic, "aeroelastic");
+        RegisterPage(PageSolids, "solids");
         // Решение
         RegisterPage(PageMethods, "solution", "methods");
         RegisterPage(PageControls, "controls");
@@ -99,6 +100,7 @@ public partial class MainWindow
         RegisterPage(PageForces, "reports", "forces");
         RegisterPage(PageCascadeReport, "cascade-report");
         RegisterPage(PageAeroelasticReport, "aeroelastic-report");
+        RegisterPage(PageSolidsReport, "solids-report");
         RegisterPage(PageExport, "export");
         RegisterPage(PageReport, "report");
         RegisterPage(PageCompare, "compare");
@@ -144,7 +146,8 @@ public partial class MainWindow
             },
             new OutlineNode("Опорные величины", "reference"),
             new OutlineNode("Движение тела", "motion") { Info = s.Motion.Enabled ? "качание" : null },
-            new OutlineNode("Аэроупругость", "aeroelastic") { Info = s.Aeroelastic.Enabled ? string.Create(Ci, $"V* = {s.Aeroelastic.SpeedIndex:G3}") : null });
+            new OutlineNode("Аэроупругость", "aeroelastic") { Info = s.Aeroelastic.Enabled ? string.Create(Ci, $"V* = {s.Aeroelastic.SpeedIndex:G3}") : null },
+            new OutlineNode("Твёрдые тела", "solids") { Info = s.Solids.Count(z => z.Enabled) is > 0 and var ns ? $"{ns} шт." : null });
         yield return new OutlineNode("Решение", "solution",
             new OutlineNode("Методы", "methods"),
             new OutlineNode("Управление", "controls"),
@@ -176,6 +179,7 @@ public partial class MainWindow
                 new OutlineNode("Силы и моменты", "forces"),
                 new OutlineNode("Решётка", "cascade-report") { Info = _p.IsCascade ? (_p.Solver != null ? "есть" : null) : "выкл." },
                 new OutlineNode("Аэроупругость", "aeroelastic-report") { Info = s.Aeroelastic.Enabled ? (_p.Solver is { AeroelasticHistory.Count: > 0 } ? "есть" : null) : "выкл." },
+                new OutlineNode("Твёрдые тела", "solids-report") { Info = s.Solids.Any(z => z.Enabled) ? (_p.Solver?.Conjugate != null ? "есть" : null) : "нет" },
                 new OutlineNode("Интегралы", "integrals"),
                 new OutlineNode("Отчёт HTML/PDF", "report"),
                 new OutlineNode("Сравнение", "compare") { Info = _comparison != null ? "B" : null },
@@ -283,7 +287,7 @@ public partial class MainWindow
         {
             "geometry" => "airfoil", "cascade" => "cascade", "cascade-report" => "cascade", "mesh" => "show-mesh", "mesh-quality" => "mesh-quality", "zones" => "zones", "adapt" => "adapt",
             "setup" => "general", "general" => "general", "models" => "models", "materials" => "material",
-            "bc" => "bc", "reference" => "reference", "motion" => "motion", "aeroelastic" => "aeroelastic", "aeroelastic-report" => "aeroelastic",
+            "bc" => "bc", "reference" => "reference", "motion" => "motion", "aeroelastic" => "aeroelastic", "aeroelastic-report" => "aeroelastic", "solids" => "solid", "solids-report" => "solid",
             "solution" => "run", "methods" => "methods", "controls" => "controls", "monitors" => "monitors", "unsteady" => "unsteady",
             "init" => "init", "run" => "run", "polar" => "polar", "panel" => "panel",
             "results" => "contours", "graphics" => "view-graphics", "show-mesh" => "show-mesh", "contours" => "contours",

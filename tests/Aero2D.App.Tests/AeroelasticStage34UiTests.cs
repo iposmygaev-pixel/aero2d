@@ -186,6 +186,11 @@ public class PropertyLabelsTests
         var wrong = Aero2D.App.Services.Labels.EnumKeys
             .Where(key => !types.TryGetValue(key[..key.IndexOf('.')], out var ts) || !ts.Any(t => t.IsEnum)).ToList();
         Assert.True(wrong.Count == 0, "Не подписи перечислений: " + string.Join(", ", wrong));
+        // и наоборот: подписи свойств — у свойств, а не у значений перечислений (иначе списки показывают сырые имена)
+        var notProps = Aero2D.App.Services.Labels.PropKeys
+            .Where(key => !types.TryGetValue(key[..key.IndexOf('.')], out var ts) ||
+                          !ts.Any(t => !t.IsEnum && t.GetProperty(key[(key.IndexOf('.') + 1)..]) != null)).ToList();
+        Assert.True(notProps.Count == 0, "Не подписи свойств: " + string.Join(", ", notProps));
         Assert.True(Aero2D.App.Services.Labels.HasProp(typeof(Aero2D.Core.Solvers.UnsteadySettings), "TimeStep"));
         Assert.True(Aero2D.App.Services.Labels.HasProp(typeof(Aero2D.Core.Aeroelastic.AeroelasticSettings), "SpeedIndex"));
     }

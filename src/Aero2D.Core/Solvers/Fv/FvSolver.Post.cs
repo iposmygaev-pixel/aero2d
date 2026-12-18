@@ -198,8 +198,28 @@ public sealed partial class FvSolver
         var h = _zone[Mesh.FaceZoneId[f]];
         if (!SolvesEnergy || !_viscous || !h.IsNoSlipWall) return (0, double.NaN);
         int c = Mesh.Owner[f];
+        double kd = WallConductance(f);
+        double ti = TemperatureAt(c);
+        var heat = FaceHeat(f, h);
+        if (heat.Mode == WallHeatMode.Computed)
+        {
+            double tw = h.Condition.Thermal == WallThermal.Temperature ? h.Condition.WallTemperature : ti;
+            return (kd * (tw - ti), tw);
+        }
+        double q = heat.Flux(ti, kd);
+        return (q, ti + q / kd);
+    }
+
+    /// <summary>
+    /// Теплопроводность между центром пристенной ячейки и стенкой k/d, Вт/(м²·К) (у стенки μt = 0; с пристенными
+    /// функциями — по аналогии Рейнольдса). Та же, что в потоке тепла через грань.
+    /// </summary>
+    public double WallConductance(int f)
+    {
+        var h = _zone[Mesh.FaceZoneId[f]];
+        int c = Mesh.Owner[f];
         var nn = Mesh.FaceNormal[f] / Mesh.FaceLength[f];
-        double d = Math.Max(Math.Abs(Vec2.Dot(Mesh.CellCenter[c] - Mesh.FaceCenter[f], nn)), 1e-300);
+        double d = Math.Max(Math.Abs(Vec2.Dot(Mesh.CellCenter[c] - Mesh.FaceCenter[f], nn)), 1e-14);
         var mat = Setup.Material;
         double k = HeatCapacity * Mu[c] / mat.Prandtl; // у стенки μt = 0
         if (_wf && SolvesEnergy)
@@ -209,15 +229,7 @@ public sealed partial class FvSolver
             double ut = (V - nn * Vec2.Dot(V, nn)).Length;
             k += HeatCapacity * (WallViscosity(f, Cell(c), Mu[c], ut, d) - Mu[c]) / mat.TurbulentPrandtl;
         }
-        double ti = TemperatureAt(c);
-        var heat = h.Heat;
-        if (heat.Mode == WallHeatMode.Computed)
-        {
-            double tw = h.Condition.Thermal == WallThermal.Temperature ? h.Condition.WallTemperature : ti;
-            return (k * (tw - ti) / d, tw);
-        }
-        double q = heat.Flux(ti, k / d);
-        return (q, ti + q * d / k);
+        return k / d;
     }
 
     /// <summary>Тепловой поток из стенок зоны в газ на 1 м размаха, Вт.</summary>

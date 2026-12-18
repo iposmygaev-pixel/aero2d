@@ -184,7 +184,7 @@ public sealed partial class FvSolver
         }
         double mu = cR >= 0 ? 0.5 * (Mu[cL] + Mu[cR]) : Mu[cL];
         double mut = cR >= 0 ? 0.5 * (MuT[cL] + MuT[cR]) : BoundaryEddyViscosity(f);
-        var heat = bh?.Heat ?? WallHeat.Computed;
+        var heat = FaceHeat(f, bh);
         double dn = heat.Mode == WallHeatMode.Robin ? Math.Max(Math.Abs(dv.X * nx + dv.Y * ny), 1e-14) : 0;
         double radius = Axisymmetric ? Mesh.FaceCenter[f].Y : 0;
         Flow.ViscousFlux(new ViscousFace(qf, gx, gy, nx, ny, mu, mut, heat, Q.AsSpan(cL * nv, nv), dn, radius), Fv);
@@ -229,7 +229,7 @@ public sealed partial class FvSolver
         double dn = Math.Max(Math.Abs(Vec2.Dot(dv, nrm)), 1e-14);
         double mu = cR >= 0 ? 0.5 * (Mu[cL] + Mu[cR]) : Mu[cL];
         double mut = cR >= 0 ? 0.5 * (MuT[cL] + MuT[cR]) : BoundaryEddyViscosity(f);
-        Flow.CompactViscousFlux(qL, qR, nrm.X, nrm.Y, dn, mu, mut, bh?.Heat ?? WallHeat.Computed, Fv);
+        Flow.CompactViscousFlux(qL, qR, nrm.X, nrm.Y, dn, mu, mut, FaceHeat(f, bh), Fv);
         if (Turbulence != null)
         {
             double rf = 0.5 * (Flow.Density(qL) + Flow.Density(qR));

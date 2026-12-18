@@ -49,6 +49,11 @@ public sealed class GraphicsView : Control
 
     /// <summary>Дополнительные контуры поверх поля (например, исходная и оптимизированная форма): точки, цвет ARGB, толщина, пунктир.</summary>
     public List<(Vec2[] Points, uint Color, double Width, bool Dashed)>? Overlays { get; set; }
+    /// <summary>
+    /// Твёрдые тела (сопряжённый теплообмен): сетка и значения в узлах в той же шкале, что и поле газа
+    /// (null — заливка цветом тела). Тела с сеткой не закрашиваются поверх.
+    /// </summary>
+    public List<(Mesh2D Mesh, double[]? NodeValues)>? Solids { get; set; }
 
     /// <summary>
     /// «Щетина» по стенке: из точки по нормали отрезок длиной, пропорциональной |значению|, наружу при значении &gt; 0;
@@ -360,6 +365,7 @@ public sealed class GraphicsView : Control
                         FillTri(sx[a], sy[a], sx[bb], sy[bb], sx[cc], sy[cc], 0, 0, 0, null, c, hl ? 0xFFFF8080 : fillPlain);
                 }
             }
+            if (Solids != null) RasterizeSolids(contours, lut, lo, inv, sc, ox, oy);
             // рёбра сетки
             if (ShowMesh)
             {
@@ -384,6 +390,31 @@ public sealed class GraphicsView : Control
         using var fb = _bmp!.Lock();
         for (int y = 0; y < _bh; y++)
             Marshal.Copy(_pix, y * _bw, fb.Address + y * fb.RowBytes, _bw);
+    }
+
+    private void RasterizeSolids(bool contours, uint[] lut, double lo, double inv, double sc, double ox, double oy)
+    {
+        uint plain = ViewPalette.SolidArgb;
+        foreach (var (sm, nv) in Solids!)
+        {
+            int nn = sm.NodeCount;
+            var sx = new double[nn]; var sy = new double[nn];
+            for (int i = 0; i < nn; i++) { sx[i] = (sm.Nodes[i].X - _center.X) * sc + ox; sy[i] = oy - (sm.Nodes[i].Y - _center.Y) * sc; }
+            bool values = contours && nv?.Length == nn;
+            foreach (var cell in sm.Cells)
+                for (int k = 1; k + 1 < cell.Length; k++)
+                {
+                    int a = cell[0], b = cell[k], c = cell[k + 1];
+                    if (values)
+                        FillTri(sx[a], sy[a], sx[b], sy[b], sx[c], sy[c], (nv![a] - lo) * inv, (nv[b] - lo) * inv, (nv[c] - lo) * inv, lut, -1, 0);
+                    else
+                        FillTri(sx[a], sy[a], sx[b], sy[b], sx[c], sy[c], 0, 0, 0, null, -1, plain);
+                }
+            if (!ShowMesh) continue;
+            uint col = ViewPalette.MeshEdgeArgb(values);
+            for (int f = 0; f < sm.InternalFaceCount; f++)
+                Line(sx[sm.FaceN0[f]], sy[sm.FaceN0[f]], sx[sm.FaceN1[f]], sy[sm.FaceN1[f]], col, 1);
+        }
     }
 
     private uint[] BuildLut()
@@ -583,7 +614,7 @@ public sealed class GraphicsView : Control
     {
         if (Bodies.Count == 0) return;
         var pen = new Pen(ViewPalette.Ink, Mesh == null ? 1.6 : 1.0);
-        var fill = ViewPalette.Body(Mesh != null);
+        var fill = Solids != null ? null : ViewPalette.Body(Mesh != null);
         foreach (var b in Bodies)
         {
             var g = new StreamGeometry();
